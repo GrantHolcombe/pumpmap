@@ -180,7 +180,8 @@ domain `send.pumpmap.app`. Copy it only when step 11 is open (it goes straight i
   the Worker answers every request.
 - Workers & Pages → *Create* → Worker `pumpmap-edge` → paste `cloudflare/edge/worker.js` →
   Deploy. **Settings → Domains & Routes**: route `pumpmap.app/*`, zone
-  `pumpmap.app`. **Variables**: `API_ORIGIN` = the api stack's FunctionUrl, `SITE_ORIGIN` =
+  `pumpmap.app`; in the same list, **disable** the `workers.dev` address and Preview URLs
+  (they're a second way in that skips the route). **Variables**: `API_ORIGIN` = the api stack's FunctionUrl, `SITE_ORIGIN` =
   the web stack's WebsiteOrigin (plain text).
 - 🧑 The shared secret: run `.venv\Scripts\python scripts\new_secret.py` in `backend/`, paste it
   into the Worker as a **Secret** named `ORIGIN_SECRET` *and* into step 11's **OriginSecret**,
