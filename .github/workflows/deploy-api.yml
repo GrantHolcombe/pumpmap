@@ -52,6 +52,8 @@ jobs:
       always() && github.ref == 'refs/heads/main' &&
       (needs.checks.result == 'success' || (needs.checks.result == 'skipped' && inputs.image_tag != ''))
     runs-on: ubuntu-24.04-arm
+    # CloudFormation carries on by itself if this times out; check the stack before re-running.
+    timeout-minutes: 20
     # No GitHub "environment" here on purpose: it would change the identity GitHub presents to
     # AWS (sub = ...:environment:production), and the deploy role trusts ...:ref:refs/heads/main.
     steps:
