@@ -96,6 +96,25 @@ test("quick-pick weights: scaled to the exercise, fixed, or off", async ({ page,
   await expect(page.getByRole("group", { name: "Quick-pick weight" })).toHaveCount(0);
 });
 
+test("new PR celebration: stays until Nice! is tapped", async ({ page, signIn }) => {
+  makeBeta(await signIn());
+  await chooseVariant(page, "New PR celebration", "Stays until you tap");
+  await openExercise(page, "Bench Press");
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("135");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await page.getByRole("button", { name: "Fill from last: 135 lb × 8 reps × 3 sets" }).click();
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("150");
+  await page.getByRole("button", { name: "Log it" }).click();
+
+  const celebration = page.getByRole("dialog", { name: "New PR" });
+  await expect(celebration).toContainText("150 lb × 8 reps × 3 sets");
+  await page.waitForTimeout(3500); // longer than the auto variant waits
+  await expect(celebration).toBeVisible();
+  await expect(celebration.getByRole("button", { name: "Nice!" })).toBeFocused();
+  await celebration.getByRole("button", { name: "Nice!" }).click();
+  await expect(celebration).toBeHidden();
+});
+
 test("a slow page load shows the full-screen loader, then the page", async ({ page, signIn }) => {
   await signIn();
   // Hold the routines list for a second: longer than the loader's 300 ms threshold.

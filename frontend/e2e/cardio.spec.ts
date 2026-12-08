@@ -21,7 +21,9 @@ test("log time on a cardio machine, beat it, and see it in the week", async ({ p
   await expect(page.getByText("New PR if you log this")).toBeVisible();
   await expect(page.getByText("+5 min")).toBeVisible();
   await page.getByRole("button", { name: "Log it" }).click();
-  await expect(page.getByRole("status")).toContainText("New PR! Longest time");
+  await expect(page.getByRole("status")).toContainText("Longest time");
+  await page.getByText("New PR!").click(); // a tap clears the celebration early
+  await expect(page.getByText("New PR!")).toBeHidden();
 
   // Fixing a time.
   await page.getByRole("button", { name: "Edit 25 min" }).click();

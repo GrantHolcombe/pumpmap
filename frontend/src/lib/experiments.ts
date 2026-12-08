@@ -37,6 +37,16 @@ export const EXPERIMENTS = [
     ],
     default: "scaled",
   },
+  {
+    id: "pr-celebration",
+    label: "New PR celebration",
+    description: "How the full-screen “New PR!” with confetti goes away.",
+    variants: [
+      { id: "auto", label: "Clears itself after 3 seconds" },
+      { id: "tap", label: "Stays until you tap “Nice!”" },
+    ],
+    default: "auto",
+  },
 ] as const satisfies readonly Experiment[];
 
 export type ExperimentId = (typeof EXPERIMENTS)[number]["id"];
