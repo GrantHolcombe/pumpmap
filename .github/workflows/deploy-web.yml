@@ -1,7 +1,8 @@
 name: deploy-web
 
 # Builds the PWA and uploads it to the S3 bucket the pumpmap-edge Worker serves from. Runs on
-# every push to main that touches the frontend, or by hand ("Run workflow"). See infra/README.md.
+# every push to main that touches the frontend, or by hand ("Run workflow"). Nothing ships until
+# checks.yml's web and e2e jobs pass on this commit. See infra/README.md.
 on:
   push:
     branches: [main]
@@ -22,8 +23,14 @@ env:
   AWS_REGION: us-west-2
 
 jobs:
-  deploy:
+  checks:
     if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/checks.yml
+    with:
+      only: web e2e
+
+  deploy:
+    needs: checks
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -36,7 +43,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm test
+      # npm test already ran in the checks job.
       # Same-origin API: the Worker routes /api to Lambda, so no VITE_API_BASE.
       - run: npm run build
 

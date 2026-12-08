@@ -1,22 +1,32 @@
 name: checks
 
-# Pull requests only (Grant, 2026-12-03). It used to run again on the push to main after each
-# merge: the same code tested twice, and the deploys never waited for that second run anyway.
-# Anything going to main should come through a PR so these run first.
+# Runs on every pull request, and the deploys call it (workflow_call) as their gate: deploy-api
+# runs api, image and e2e, deploy-web runs web and e2e, and neither ships unless those pass. So a
+# change merged through a PR is tested twice on purpose: the deploy's own run is what protects
+# production, including from a push straight to main.
 on:
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      only:
+        description: Space-separated jobs to run (api image web e2e). Empty runs them all.
+        type: string
+        default: ""
 
-# A new push to a PR cancels that PR's run still in progress.
+# A new push to a PR cancels that PR's run still in progress. A deploy's gate is never cancelled:
+# the group includes the calling workflow, so deploy-api and deploy-web don't share one, and a
+# cancelled gate would skip that deploy.
 concurrency:
-  group: checks-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
   api:
+    if: inputs.only == '' || contains(format(' {0} ', inputs.only), ' api ')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -51,6 +61,7 @@ jobs:
       - run: pytest -q
 
   image:
+    if: inputs.only == '' || contains(format(' {0} ', inputs.only), ' image ')
     # Builds the API's container image natively on ARM64 (what Lambda will run), then uses it
     # the way a deploy will: migrate, sync the catalog, start the server, call it.
     runs-on: ubuntu-24.04-arm
@@ -103,6 +114,7 @@ jobs:
         run: docker logs api || true
 
   web:
+    if: inputs.only == '' || contains(format(' {0} ', inputs.only), ' web ')
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -122,6 +134,7 @@ jobs:
 
   # Browser tests: the real API and app against a throwaway Postgres (frontend/e2e/README.md).
   e2e:
+    if: inputs.only == '' || contains(format(' {0} ', inputs.only), ' e2e ')
     runs-on: ubuntu-latest
     services:
       postgres:
