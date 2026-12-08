@@ -313,10 +313,6 @@ a:focus-visible {
   font-weight: 600;
   box-shadow: 0 6px 24px rgb(0 0 0 / 0.3);
 }
-.toast.pr {
-  background: var(--accent);
-  color: var(--accent-text);
-}
 
 /* Visually hidden, still read by screen readers. */
 .sr-only {

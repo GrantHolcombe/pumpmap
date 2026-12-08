@@ -130,8 +130,14 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   decides "beat / match / below"; ties and the very first entry are never records). On the log
   form a `.nudge` card under the steppers updates live: neutral for match/below, green title for
   beating last time, orange border and title when the lift would be a new PR. History rows that
-  set a record get a "PR" `.tag` and list which records; a new PR shows an orange `.toast.pr`
-  for 3.5 s instead of the green "Logged".
+  set a record get a "PR" `.tag` and list which records.
+- **New PR celebration** (`components/PrCelebration.vue`, `lib/confetti.ts`; Grant, 2026-12-08):
+  instead of the green "Logged" toast, a new PR takes over the screen: the loader's dark overlay,
+  a huge orange "New PR!" in the middle with the records and the lift under it, and confetti
+  bursting from behind the text to fill the screen (about 3 s). How it goes away is a beta
+  experiment ("New PR celebration"; default **clears itself after 3 s**, a tap anywhere sooner;
+  the other variant stays until "Nice!" is tapped). Escape clears either. Reduced motion: no
+  confetti, the text fades in.
 - **Day view:** "View a day" next to the Recent heading switches it to one day (heading shows
   the day; date field plus ‹ › arrows, › disabled on today; "Back to recent" returns). The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so

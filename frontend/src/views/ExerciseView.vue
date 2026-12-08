@@ -5,6 +5,7 @@ import ConfirmDialog from "../components/ConfirmDialog.vue";
 import DateField from "../components/DateField.vue";
 import EditEntryDialog, { type EntryPatch } from "../components/EditEntryDialog.vue";
 import ExerciseFormDialog from "../components/ExerciseFormDialog.vue";
+import PrCelebration from "../components/PrCelebration.vue";
 import RestTimer from "../components/RestTimer.vue";
 import SetsEditor from "../components/SetsEditor.vue";
 import Stepper from "../components/Stepper.vue";
@@ -72,7 +73,9 @@ const logs = ref<LogEntry[]>([]);
 const error = ref("");
 const saving = ref(false);
 const toast = ref("");
-const toastKind = ref<"ok" | "pr">("ok");
+// A new PR gets the full-screen celebration instead of a toast (components/PrCelebration.vue).
+const celebration = ref<{ records: string; lift: string; note?: string } | null>(null);
+const prDismiss = useExperiment("pr-celebration");
 const unit = computed(() => session.user?.unit ?? "lb");
 
 // Quick: one weight x reps, done for every set. Per set: each set has its own weight and reps.
@@ -334,14 +337,15 @@ async function save() {
       enqueue({ client_id: body.client_id, user_id: session.user.id, exercise_id: props.id, unit: unit.value, body });
       const queued = pending.value.find((p) => p.client_id === body.client_id);
       const set = queued && records.value.get(queued.id);
-      showToast(set ? `New PR! ${recordText(set)} · saved on this phone` : "Saved on this phone · syncs when you have signal", set ? "pr" : "ok");
+      if (set && queued) celebrate(set, queued, "Saved on this phone · syncs when you have signal");
+      else showToast("Saved on this phone · syncs when you have signal");
       if (queued) afterLogged(queued);
       return;
     }
     logs.value = sortLogs(mergeById(logs.value, [entry]));
     loadWorkout();
     const set = records.value.get(entry.id);
-    if (set) showToast(`New PR! ${recordText(set)}`, "pr");
+    if (set) celebrate(set, entry);
     else showToast(isToday.value ? "Logged" : `Logged for ${formatDay(logDay.value)}`);
     afterLogged(entry);
   } catch (e) {
@@ -441,11 +445,15 @@ async function deleteExercise() {
 }
 
 let toastTimer: number | undefined;
-function showToast(message: string, kind: "ok" | "pr" = "ok") {
+function showToast(message: string) {
   toast.value = message;
-  toastKind.value = kind;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.value = ""), kind === "pr" ? 3500 : 1800);
+  toastTimer = window.setTimeout(() => (toast.value = ""), 1800);
+}
+
+function celebrate(kinds: PRKind[], entry: LogEntry, note?: string) {
+  toast.value = "";
+  celebration.value = { records: recordText(kinds), lift: formatEntry(entry), note };
 }
 
 const time = (iso: string) =>
@@ -704,9 +712,10 @@ const time = (iso: string) =>
       This can't be undone.
     </ConfirmDialog>
 
-    <div v-if="toast" class="toast" :class="{ pr: toastKind === 'pr' }" role="status">
+    <div v-if="toast" class="toast" role="status">
       {{ toast }}
     </div>
+    <PrCelebration :celebration="celebration" :dismiss="prDismiss" @close="celebration = null" />
   </main>
 </template>
 

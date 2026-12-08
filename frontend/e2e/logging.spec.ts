@@ -26,7 +26,11 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   await page.getByLabel("Weight (lb)", { exact: true }).fill("145");
   await expect(page.getByText("New PR if you log this")).toBeVisible();
   await page.getByRole("button", { name: "Log it" }).click();
-  await expect(page.getByRole("status")).toContainText("New PR!");
+  // A PR takes over the screen (New PR!, the records, the lift, confetti), then clears itself.
+  const celebration = page.getByRole("status").filter({ hasText: "New PR!" });
+  await expect(celebration).toContainText("Heaviest weight");
+  await expect(celebration).toContainText("145 lb × 8 reps × 3 sets");
+  await expect(celebration).toBeHidden({ timeout: 5000 });
 
   // The week summary: Acute load and the muscle-group rows count this week's sets.
   await page.getByRole("button", { name: "Back" }).click();
