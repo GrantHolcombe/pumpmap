@@ -4,7 +4,8 @@ name: deploy-api
 # CloudFormation stack with ImageTag = this commit. Every other stack parameter (the secrets too)
 # keeps its value, so nothing is typed in the console and the stack always matches what's
 # running. Runs on every push to main that touches the API, or by hand ("Run workflow").
-# See infra/README.md.
+# Nothing ships until checks.yml's api, image and e2e jobs pass on this commit (a rollback skips
+# them: it deploys an image that already passed). See infra/README.md.
 on:
   push:
     branches: [main]
@@ -38,8 +39,18 @@ env:
   REPOSITORY: pumpmap-api
 
 jobs:
+  checks:
+    if: github.ref == 'refs/heads/main' && inputs.image_tag == ''
+    uses: ./.github/workflows/checks.yml
+    with:
+      only: api image e2e
+
   deploy:
-    if: github.ref == 'refs/heads/main'
+    needs: checks
+    # Tests passed, or this is a rollback (which skips them). always() lets a skipped gate through.
+    if: >-
+      always() && github.ref == 'refs/heads/main' &&
+      (needs.checks.result == 'success' || (needs.checks.result == 'skipped' && inputs.image_tag != ''))
     runs-on: ubuntu-24.04-arm
     # No GitHub "environment" here on purpose: it would change the identity GitHub presents to
     # AWS (sub = ...:environment:production), and the deploy role trusts ...:ref:refs/heads/main.

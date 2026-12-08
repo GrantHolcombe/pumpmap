@@ -26,8 +26,10 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   and the `Dockerfile`; bump them together. Dependabot sends a weekly grouped update PR.
 - **Every push to `main` that touches `backend/` or `frontend/` deploys to production**
   (`deploy-api.yml` via `aws cloudformation deploy` with only `ImageTag` changed;
-  `deploy-web.yml` to S3). Ask Grant before pushing to `main`; docs-only pushes don't deploy.
-  Rollback: run deploy-api with `image_tag`.
+  `deploy-web.yml` to S3), but only after the deploy's own test gate passes: both call
+  `checks.yml` (`workflow_call`; api, image and e2e for the API, web and e2e for the web app), so a
+  failing test stops a deploy even on a direct push. Ask Grant before pushing to `main`; docs-only
+  pushes don't deploy. Rollback: run deploy-api with `image_tag` (skips the gate).
 - **Beta testers** (`app_user.beta`, migration 0008) can switch UI experiments in Settings > Beta
   (`frontend/src/lib/experiments.ts`). Opt someone in with `python -m app.beta add <email>` in
   `backend/` (against prod: the same way as the catalog sync; Grant runs it). New UI ideas that
@@ -73,8 +75,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
 - Before pushing: `ruff check . && ruff format --check . && pytest` in `backend/` (pytest needs
   `TEST_DATABASE_URL`, a database it may wipe), and `npm test && npm run build && npm run e2e` in
   `frontend/` (e2e uses the same test database; don't run both at once). CI
-  (`.github/workflows/checks.yml`) runs all of it on every pull request (not again on the merge to
-  `main`): jobs api, image, web and e2e. So changes reach `main` through a PR, docs included.
+  (`.github/workflows/checks.yml`) runs all of it on every pull request (jobs api, image, web and e2e),
+  and the deploys run their share again on `main` as their gate. Changes still reach `main`
+  through a PR, docs included.
 - The API runs on AWS Lambda as a container image (Lambda Web Adapter + uvicorn, ARM64,
   us-west-2 next to Neon) behind a Function URL, with Cloudflare in front. Keep the app
   host-agnostic (no Lambda-specific code), so the same image can move to Fargate or Fly.io.
