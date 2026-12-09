@@ -18,7 +18,7 @@ dependencies = [
   # FastAPI's built-in telemetry calls get_logger() in a way opentelemetry-api 1.46.0 rejects,
   # so every request fails with a TypeError (fastapi 0.165.0 and 0.165.1, 2026-12-04). Lift the
   # cap once a FastAPI release works with 1.46.
-  "opentelemetry-api<1.46",
+  "opentelemetry-api<1.47",
 ]
 
 [project.optional-dependencies]
