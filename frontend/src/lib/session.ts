@@ -27,6 +27,10 @@ export interface User {
   custom_exercise_limit?: number | null;
   /** This account can buy Pro (Stripe set up and the rollout switch on). */
   billing_enabled?: boolean;
+  /** Body stats are opt-in health data (lib/body-stats.ts): when this person agreed, and to
+   *  which version of the wording. Null (or missing on older sessions) means off. */
+  body_stats_consent_at?: string | null;
+  body_stats_consent_version?: number | null;
 }
 
 const KEY = "pumpmap.session";

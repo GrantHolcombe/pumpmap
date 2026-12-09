@@ -21,7 +21,15 @@ from sqlalchemy.orm import selectinload
 from app import auth
 from app.auth import DB, CurrentUser
 from app.config import get_settings
-from app.models import EmailLoginCode, Exercise, LogEntry, Routine, WebauthnCredential, Workout
+from app.models import (
+    BodyStat,
+    EmailLoginCode,
+    Exercise,
+    LogEntry,
+    Routine,
+    WebauthnCredential,
+    Workout,
+)
 from app.stripe_api import get_stripe
 
 router = APIRouter(prefix="/api/me", tags=["account"])
@@ -48,6 +56,11 @@ def export(user: CurrentUser, db: DB) -> dict:
         .where(WebauthnCredential.user_id == user.id)
         .order_by(WebauthnCredential.created_at)
     ).all()
+    body_stats = db.scalars(
+        select(BodyStat)
+        .where(BodyStat.user_id == user.id)
+        .order_by(BodyStat.measured_at, BodyStat.id)
+    ).all()
     entries = db.scalars(
         select(LogEntry)
         .where(LogEntry.user_id == user.id)
@@ -71,6 +84,23 @@ def export(user: CurrentUser, db: DB) -> dict:
             }
             for p in passkeys
         ],
+        # Health data, only kept while body stats are on: when they were turned on (and to
+        # which consent wording) and every measurement. Null when they're off.
+        "body_stats": None
+        if user.body_stats_consent_at is None
+        else {
+            "consented_at": user.body_stats_consent_at.isoformat(),
+            "consent_version": user.body_stats_consent_version,
+            "measurements": [
+                {
+                    "measured_at": b.measured_at.isoformat(),
+                    "kind": b.kind,
+                    "value": _number(b.value),
+                    "unit": b.unit,
+                }
+                for b in body_stats
+            ],
+        },
         "custom_exercises": [
             {"name": e.name, "equipment": e.equipment, "muscle_group": e.muscle_group}
             for e in custom

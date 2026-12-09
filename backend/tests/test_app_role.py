@@ -22,7 +22,7 @@ def test_role_is_a_plain_login():
 
 
 def test_rows_in_app_tables_only():
-    for table in ("app_user", "email_login_code", "exercise", "log_entry", "log_set"):
+    for table in ("app_user", "email_login_code", "exercise", "log_entry", "log_set", "body_stat"):
         for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
             assert query("SELECT has_table_privilege(:r, :t, :p)", r=ROLE, t=table, p=priv), (
                 table,

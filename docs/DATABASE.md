@@ -18,6 +18,7 @@ erDiagram
     routine |o--o{ workout : "started"
     app_user ||--o{ webauthn_credential : "signs in with"
     app_user |o--o{ webauthn_challenge : "adding a passkey"
+    app_user ||--o{ body_stat : "measures (opt-in)"
 
     app_user {
         int id PK
@@ -38,6 +39,17 @@ erDiagram
         varchar stripe_customer_id UK
         varchar stripe_subscription_id UK
         bytea passkey_user_handle UK "random 32 bytes; passkeys carry it, not the email"
+        timestamptz body_stats_consent_at "when body stats were turned on; NULL = off"
+        smallint body_stats_consent_version "consent wording agreed to"
+    }
+    body_stat {
+        int id PK
+        int user_id FK "cascade delete"
+        varchar kind "weight | body_fat | height"
+        numeric value "range checked per kind and unit"
+        varchar unit "lb | kg, %, in | cm; as entered"
+        timestamptz measured_at
+        timestamptz created_at
     }
     webauthn_credential {
         int id PK
@@ -150,6 +162,17 @@ erDiagram
   is made. The check `webauthn_challenge_user` keeps `register` challenges tied to a user and
   `signin` ones to nobody (sign-in passkeys are discoverable, so nobody types an email). Sign-in
   challenges back the per-IP rate limit (60 an hour).
+- **Body stats** (migration `0014`, `backend/app/routers/body_stats.py`): **body_stat** is one
+  measurement of weight (lb/kg), body fat (%) or height (in/cm), kept in the unit it was entered
+  in like `log_entry`. It's consumer health data (Washington's My Health My Data Act), so it's
+  opt-in: the API refuses to store or return any until `body_stats_consent_at` is set (POST
+  `/api/body-stats/consent`, with the version of the wording agreed to, checked against
+  `BODY_STATS_CONSENT_VERSION`), and turning body stats off (DELETE `/api/body-stats`) deletes
+  every row and clears both consent columns in one transaction. Check
+  `app_user_body_stats_consent` keeps the two columns NULL together; `body_stat_kind_unit_value`
+  allows only each kind's units and a plausible adult range (the API checks the same ranges
+  first, so a typo gets a 422, not a 500). Index `(user_id, kind, measured_at)`. Values never go
+  in logs or emails. They're in the export, and cascade with the account.
 - **exercise**: two kinds in one table so log entries point at either the same way.
   - *Catalog* (`user_id` NULL): the shared list, managed from `backend/catalog/exercises.csv` with
     `python -m app.catalog --apply` (see `backend/catalog/README.md`). Removing a row sets

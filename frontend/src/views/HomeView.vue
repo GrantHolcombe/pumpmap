@@ -187,6 +187,13 @@ function toggleEquipment(type: string) {
           <path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3" />
         </svg>
       </RouterLink>
+      <RouterLink to="/body" class="btn btn-ghost icon-btn" aria-label="Body stats">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="4" />
+          <path d="M8 9.5a5 5 0 0 1 8 0" />
+          <path d="M12 9.5l1.5-2" />
+        </svg>
+      </RouterLink>
       <RouterLink to="/settings" class="btn btn-ghost icon-btn" aria-label="Settings">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
           <circle cx="12" cy="12" r="3" />

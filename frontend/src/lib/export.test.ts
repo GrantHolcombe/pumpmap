@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { csvField, entryRows, exportFileName, localParts, logCsv, type ExportedEntry } from "./export";
+import { bodyStatsCsv, csvField, entryRows, exportFileName, localParts, logCsv, type ExportedEntry } from "./export";
 
 const entry = (over: Partial<ExportedEntry> = {}): ExportedEntry => ({
   performed_at: "2026-12-03T02:30:00+00:00",
@@ -95,4 +95,28 @@ describe("logCsv", () => {
 
 it("names the file by today's date", () => {
   expect(exportFileName(new Date("2026-12-03T12:00:00Z"))).toMatch(/^pumpmap-log-2026-12-0[34]\.csv$/);
+});
+
+describe("bodyStatsCsv", () => {
+  it("is one row per measurement, in the unit entered and the phone's time zone", () => {
+    const csv = bodyStatsCsv(
+      [
+        { measured_at: "2026-12-03T02:30:00+00:00", kind: "weight", value: 181.4, unit: "lb" },
+        { measured_at: "2026-12-04T15:00:00+00:00", kind: "body_fat", value: 18.5, unit: "%" },
+        { measured_at: "2026-12-04T15:00:00+00:00", kind: "height", value: 178, unit: "cm" },
+      ],
+      "America/Los_Angeles",
+    );
+    expect(csv.startsWith("﻿")).toBe(true);
+    expect(csv.slice(1).trim().split("\r\n")).toEqual([
+      "Date,Time,Measurement,Value,Unit",
+      "2026-12-02,18:30,Weight,181.4,lb",
+      "2026-12-04,07:00,Body fat,18.5,%",
+      "2026-12-04,07:00,Height,178,cm",
+    ]);
+  });
+
+  it("names the file for what's in it", () => {
+    expect(exportFileName(new Date(2026, 11, 8, 12), "body-stats")).toBe("pumpmap-body-stats-2026-12-08.csv");
+  });
 });

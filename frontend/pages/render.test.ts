@@ -267,6 +267,26 @@ describe("the legal pages as written", () => {
     expect(xml).not.toContain("/legal/terms/");
   });
 
+  it("publishes the Consumer Health Data Notice and links it from the policy and the landing page", () => {
+    const notice = page("/legal/health-data/").html;
+    expect(notice).not.toContain("noindex");
+    expect(notice).not.toContain("<strong>Draft.</strong>");
+    expect(notice).toContain("Effective December 8, 2026");
+    expect(sitemap(built, "https://pumpmap.app")).toContain("/legal/health-data/");
+    expect(page("/legal/privacy/").html).toContain('href="/legal/health-data/"');
+    // Washington's My Health My Data Act wants it linked from the homepage, apart from the policy.
+    expect(fs.readFileSync(path.join(frontend, "pages", "landing.html"), "utf8")).toContain(
+      '<a href="/legal/health-data/">Consumer Health Data</a>',
+    );
+  });
+
+  it("names body stats wherever it lists what's kept and deleted", () => {
+    const privacy = page("/legal/privacy/").html;
+    expect(privacy).toContain("Body stats, only if you turn them on");
+    expect(privacy).not.toMatch(/don't collect your location, body measurements/);
+    expect(privacy).toContain("workouts, routines and body stats");
+  });
+
   it("quotes what the server actually does", () => {
     const privacy = page("/legal/privacy/").html;
     expect(privacy).toMatch(/works once, for 10 minutes/);

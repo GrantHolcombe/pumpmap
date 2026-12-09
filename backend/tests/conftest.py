@@ -60,6 +60,7 @@ def clean_db():
         # Not TRUNCATE ... CASCADE: exercise references app_user, so that would empty the
         # whole catalog too.
         conn.execute(text("DELETE FROM log_entry"))
+        conn.execute(text("DELETE FROM body_stat"))
         conn.execute(text("DELETE FROM exercise WHERE user_id IS NOT NULL"))
         conn.execute(text("DELETE FROM email_login_code"))
         conn.execute(text("DELETE FROM stripe_event"))

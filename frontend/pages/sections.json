@@ -55,6 +55,11 @@
         "description": "Sign in with Face ID, a fingerprint or your screen lock instead of an email code."
       },
       {
+        "slug": "body-stats",
+        "title": "Body stats",
+        "description": "Log your weight, body fat % and height, chart how they change, and turn them off."
+      },
+      {
         "slug": "your-data",
         "title": "Your data",
         "description": "What PumpMap stores about you, and how to get a copy or have it deleted."
@@ -70,6 +75,11 @@
         "slug": "privacy",
         "title": "Privacy Policy",
         "description": "What PumpMap collects, why, who helps run it, and what you can ask us to do with your data."
+      },
+      {
+        "slug": "health-data",
+        "title": "Consumer Health Data Notice",
+        "description": "The health data PumpMap keeps (body stats and your log), why, who handles it, and your rights."
       },
       {
         "slug": "terms",

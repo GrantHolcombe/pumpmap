@@ -13,6 +13,36 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-08: Body stats are health data, so they're opt-in
+
+**Situation:** My gym notes asked for logging body weight, body fat % and height with trend
+charts. When I wrote the card, I asked whether storing them had privacy or legal consequences.
+They do: under Washington's My Health My Data Act and similar laws in Nevada and Connecticut, body
+measurements are consumer health data, which needs opt-in consent, its own notice and deletion
+on request. HIPAA doesn't apply, but these laws cover apps. I held the card until I'd reviewed
+the consent wording and the policy changes, rather than letting the feature ship first and the
+paperwork follow.
+
+**Decision:**
+- **Off by default, consent first.** The app asks before anything can be stored, and the API
+  refuses every body-stats call until it has a consent on record. The record keeps the time and
+  the **version** of the wording agreed to, so if the wording changes, everyone is asked again.
+- **Turning it off deletes the data.** Withdrawing consent and deleting are one action (behind a
+  confirm), rather than "off" quietly keeping old measurements.
+- **A separate Consumer Health Data Notice**, linked from the landing page footer as the
+  Washington law asks, not just a section in the Privacy Policy. The policy was updated in the
+  same change.
+- **Free, not Pro.** It's basic logging, and volume for bodyweight exercises will depend on it.
+- Body stats never go into logs or emails, and a test checks that the values never reach the
+  logs.
+
+**Why:** Privacy rules are cheapest to follow while the schema is still being designed:
+consent, export and cascade-delete fit into the first migration rather than being retrofitted
+onto live data. Versioned consent is a small column now that avoids not knowing later who agreed
+to what.
+
+---
+
 ## 2026-12-04: Locked out of my own account by the sign-in rate limit
 
 **Situation:** While debugging the iPhone's one-tap code suggestion, I signed in over and over.

@@ -16,6 +16,11 @@ countries.</p>
     (or time, for cardio), the unit, and when you did it; the custom exercises, workouts and
     routines you create. We use this only to show it back to you and to work out your charts,
     records and summaries.</li>
+  <li><strong>Body stats, only if you turn them on:</strong> your body weight, body fat % and
+    height, each with the day it was measured and its unit, and when you agreed to us keeping
+    them (and which version of that agreement). They're off until you turn them on and agree, and
+    turning them off deletes them. See <a href="#health-information">Your training log and health
+    information</a>.</li>
   <li><strong>Signing in:</strong> there are no passwords. To sign you in we email a 6-digit code
     that works once, for {{signinCodeMinutes}} minutes. We store only a scrambled (hashed) form of
     the code, with the time and the IP address that asked for it, to stop abuse; these records are
@@ -45,15 +50,21 @@ we don't use cookies, and we don't sell, rent or share your data for advertising
 
 <h2 id="health-information">Your training log and health information</h2>
 <p>Your log is a record of your physical activity, and some laws (for example Washington's My
-Health My Data Act) may treat information like it as consumer health data. Whether or not it is,
-we treat it with that care:</p>
+Health My Data Act) may treat information like it as consumer health data. Body stats (your
+weight, body fat % and height) are consumer health data. We treat all of it with that care, and
+our <a href="/legal/health-data/">Consumer Health Data Notice</a> covers it in full:</p>
 <ul>
   <li>We collect only what you enter, only to provide the app to you: showing your history and
-    working out your charts, records and summaries.</li>
+    working out your charts, records and summaries (body stats also feed the volume of bodyweight
+    and assisted exercises).</li>
+  <li>Body stats are collected only with your consent, asked for in the app before you can enter
+    any. You can withdraw it at any time by turning body stats off in Settings, which deletes them
+    straight away.</li>
   <li>We don't sell it, share it with anyone for advertising, or use it to draw conclusions about
-    your health. The only companies that handle it are the ones that host the app for us (listed
-    below), under contract and only to run {{appName}}.</li>
-  <li>We don't collect your location, body measurements, or anything from other apps or devices.</li>
+    your health. We never put body stats in emails or in the technical logs. The only companies
+    that handle it are the ones that host the app for us (listed below), under contract and only
+    to run {{appName}}.</li>
+  <li>We don't collect your location, or anything from other apps or devices.</li>
   <li>You can get a copy of it, or have it deleted, at any time (see
     <a href="#your-rights">Your choices and rights</a>).</li>
 </ul>
@@ -62,6 +73,8 @@ we treat it with that care:</p>
 <ul>
   <li>To sign you in and keep your log tied to your account.</li>
   <li>To save your log and show it back to you, with your charts, records and summaries.</li>
+  <li>If you turn on body stats, to show them back to you, chart them, and work out the volume of
+    bodyweight and assisted exercises.</li>
   <li>To run Pro subscriptions: billing, renewals and receipts (sent by Stripe).</li>
   <li>To keep the app secure and working, and to answer you when you contact us.</li>
 </ul>
@@ -74,7 +87,7 @@ plus Stripe's receipts and billing notices.</p>
 <ul>
   <li><strong>Amazon Web Services:</strong> runs the app's servers and keeps the technical logs
     (United States).</li>
-  <li><strong>Neon:</strong> our database, which holds your account and log (United States).</li>
+  <li><strong>Neon:</strong> our database, which holds your account, log and body stats (United States).</li>
   <li><strong>Cloudflare:</strong> delivers the app securely. It sees your IP address to route
     requests, and uses it to tell which country you're in, because the app is only offered in
     {{countries}}.</li>
@@ -93,14 +106,17 @@ viewed so it opens without signal. Signing out removes the sign-in and the cache
 checkout and billing pages may set their own cookies.</p>
 
 <h2 id="retention">How long we keep it</h2>
-<p>We keep your account and log for as long as you have an account. When you delete your account
+<p>We keep your account and log for as long as you have an account, and body stats for as long as
+they're turned on. When you delete your account
 (in Settings, or by asking us), we delete it and everything in it straight away (your log, custom
-exercises, workouts and routines), and cancel any Pro subscription. Technical logs are deleted automatically after
+exercises, workouts, routines and body stats), and cancel any Pro subscription. Turning body
+stats off deletes them straight away too. Technical logs are deleted automatically after
 {{logRetentionDays}} days. Stripe keeps payment records as its own legal obligations require.</p>
 
 <h2 id="your-rights">Your choices and rights</h2>
 <p>You can edit or delete any entry in the app at any time. In Settings &gt; Your data you can
-download your whole log as a spreadsheet, and delete your account and everything in it. To get
+download your whole log (and your body stats, if they're on) as a spreadsheet, and delete your
+account and everything in it. Turning body stats off withdraws your consent and deletes them. To get
 anything else we hold, correct it, or make any other request, email
 <a href="mailto:{{supportEmail}}">{{supportEmail}}</a> from the address you sign in with, and
 we'll respond within 30 days. Depending on where you live

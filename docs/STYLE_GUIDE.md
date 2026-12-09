@@ -153,6 +153,17 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   with " · Pro" after their label. The API's 402 opens the same dialog. Go Pro (`/pro`) puts the
   auto-renewal terms directly under Subscribe and links Terms and Refunds; Settings > Plan shows
   the plan in words and opens Stripe's portal for everything else (card, cancel, receipts).
+- **Body stats** (`views/BodyView.vue`, `/body`; Grant, 2026-12-08): opt-in health data. Until
+  someone agrees, the screen is only the consent card (`BodyStatsConsent.vue`): what's kept, why,
+  who stores it, how to undo it, a link to the Consumer Health Data Notice, then **Not now**
+  (ghost) and **Turn on body stats** (primary). Nothing else asks for consent, and nothing is
+  stored first. Once on: a segmented Weight / Body fat / Height, the add form (a value box with
+  its unit beside it, height as feet + inches for lb users, a DateField and Save), stat cards
+  (Latest, Since first, Entries), the progress chart's style for weight and body fat (no chart
+  for height), and History rows that edit on tap with × to delete, like an exercise's.
+  Settings has a **Body stats** switch: on opens the consent card, off is a danger
+  `ConfirmDialog` ("Turn off and delete"). That deletes more than one item, but it's the
+  person's way to withdraw consent, so it's one confirm, not the type-your-email dialog.
 - **Feedback:** errors in `.error` with `role="alert"`; success as a short `.toast`
   (`role="status"`).
 - **Landing page** (`frontend/pages/landing.html`, signed out at `/`): the app's tokens, and the

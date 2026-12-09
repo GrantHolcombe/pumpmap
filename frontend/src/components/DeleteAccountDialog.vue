@@ -30,8 +30,8 @@ function confirm() {
   <AppModal :open="open" title="Delete your account?" :busy="busy" placement="top" @close="emit('cancel')">
     <form id="delete-account-form" class="stack fields" @submit.prevent="confirm">
       <p>
-        This deletes your account and everything in it: your whole log, custom exercises, workouts
-        and routines. It can't be undone.
+        This deletes your account and everything in it: your whole log, custom exercises, workouts,
+        routines and body stats. It can't be undone.
       </p>
       <p v-if="subscribed">
         Your Pro subscription is cancelled now, and you won't be charged again.
