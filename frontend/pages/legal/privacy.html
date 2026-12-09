@@ -33,8 +33,8 @@ countries.</p>
     sign-in attempt also creates a one-time challenge, stored with the time and the IP address that
     asked for it, to stop abuse; these are cleared once they're {{signinRecordDays}} day old.
     Removing a passkey in Settings, or deleting your account, deletes its record.</li>
-  <li><strong>Email link clicks:</strong> links in emails we send through Resend pass through a
-    Resend address that records which link was clicked, with the time and the device and network
+  <li><strong>Email link clicks:</strong> links in our emails pass through our email
+    provider's address, which records which link was clicked, with the time and the device and network
     details your mail app sends (such as IP address and browser type), so we can see which emails
     are useful. We don't record whether an email was opened.</li>
   <li><strong>If you subscribe to Pro:</strong> your plan, its status, billing period and renewal
@@ -83,20 +83,23 @@ codes and, if you subscribe, one confirmation with your plan's renewal terms and
 plus Stripe's receipts and billing notices.</p>
 
 <h2 id="who-helps">Who helps us run the app</h2>
-<p>These services process data for us, only as needed to provide the app:</p>
+<p>These kinds of service providers process data for us, under contract and only as needed to
+provide the app:</p>
 <ul>
-  <li><strong>Amazon Web Services:</strong> runs the app's servers and keeps the technical logs
-    (United States).</li>
-  <li><strong>Neon:</strong> our database, which holds your account, log and body stats (United States).</li>
-  <li><strong>Cloudflare:</strong> delivers the app securely. It sees your IP address to route
-    requests, and uses it to tell which country you're in, because the app is only offered in
-    {{countries}}.</li>
-  <li><strong>Resend:</strong> sends our emails, sign-in codes and the Pro confirmation (your email
-    address and what the email says), and records clicks on links in them (stored by Resend).</li>
+  <li><strong>Cloud hosting:</strong> runs the app's servers and keeps the technical logs (United
+    States).</li>
+  <li><strong>Database hosting:</strong> holds your account, log and body stats (United
+    States).</li>
+  <li><strong>Network security and delivery:</strong> delivers the app securely. It sees your IP
+    address to route requests, and uses it to tell which country you're in, because the app is
+    only offered in {{countries}}.</li>
+  <li><strong>Email delivery:</strong> sends our emails, sign-in codes and the Pro confirmation (your
+    email address and what the email says), and records clicks on links in them.</li>
   <li><strong>Stripe:</strong> payments for Pro. Stripe handles your card details under its own
     privacy policy.</li>
 </ul>
-<p>We may also disclose information if the law requires it.</p>
+<p>To ask which companies these are, email <a href="mailto:{{supportEmail}}">{{supportEmail}}</a>.
+We may also disclose information if the law requires it.</p>
 
 <h2 id="your-device">On your device</h2>
 <p>To keep you signed in, the app stores a sign-in token and your basic account details on your

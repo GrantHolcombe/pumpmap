@@ -35,6 +35,12 @@ paperwork follow.
 - **Free, not Pro.** It's basic logging, and volume for bodyweight exercises will depend on it.
 - Body stats never go into logs or emails, and a test checks that the values never reach the
   logs.
+- **Name kinds of providers, not vendors.** The agent's drafts named the hosting stack in the
+  consent text and notices. I had every public page list categories ("cloud hosting", "email
+  delivery") instead, keeping only Stripe by name because people use its checkout pages
+  directly. The laws ask for categories, a published vendor list helps attackers aim phishing
+  and probing, and changing providers later won't mean rewriting the policy. Anyone can still
+  ask us for the names.
 
 **Why:** Privacy rules are cheapest to follow while the schema is still being designed:
 consent, export and cascade-delete fit into the first migration rather than being retrofitted
