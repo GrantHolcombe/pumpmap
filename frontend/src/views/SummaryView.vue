@@ -13,6 +13,7 @@ import { api } from "../lib/api";
 import { dayKey, dayRange, shiftDay, today } from "../lib/lifting";
 import { hasPro } from "../lib/pro";
 import { session } from "../lib/session";
+import { useWeighIns, withLoad } from "../lib/body-weight";
 import {
   compact,
   formatWeek,
@@ -79,8 +80,12 @@ const weekEntries = computed(() => {
     return day >= week.value && day < end;
   });
 });
+// Volume counts body weight on bodyweight and assisted exercises (lib/body-weight.ts).
+const weighIns = useWeighIns();
 const summary = computed<WeekSummary | null>(() =>
-  loadedWeek.value === week.value ? summarizeWeek(entries.value, week.value, unit.value) : null,
+  loadedWeek.value === week.value
+    ? summarizeWeek(withLoad(entries.value, (e) => e.exercise, weighIns.value), week.value, unit.value)
+    : null,
 );
 
 const stats = computed(() => {

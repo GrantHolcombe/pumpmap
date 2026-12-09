@@ -94,6 +94,8 @@ erDiagram
         varchar muscle_group "fixed list, see schemas.py"
         int user_id FK "NULL = catalog; cascade delete"
         timestamptz retired_at "catalog only; hidden, history kept"
+        smallint body_weight_pct "share of body weight a rep moves; NULL = weights only"
+        boolean assisted "logged weight is help: load = body share - assist"
     }
     log_entry {
         int id PK
@@ -181,6 +183,13 @@ erDiagram
   - *Custom* (`user_id` set): made by one user and visible only to them. Deleting one deletes
     its log entries too (the API does both in one transaction; the foreign key itself doesn't
     cascade, so a catalog exercise with history can never be deleted by accident).
+  - *Body weight* (migration `0015`): `body_weight_pct` (1–100) marks bodyweight exercises by
+    the share of body weight one rep moves (Pull-Up and Dip 100, Push-Up 64, Inverted Row 50), and
+    `assisted` machines (Assisted Pull-Up) where the logged weight is the assist; a check keeps
+    `assisted` to rows with a share. Both come from `exercises.csv` via the catalog sync; custom
+    exercises leave them unset. The app works out the load (body share + added weight, or − the
+    assist) from the lifter's weigh-in on or before each entry's day (`src/lib/body-weight.ts`);
+    nothing about it is stored on `log_entry`.
   - Unique names: partial indexes `exercise_catalog_name` on `lower(name)` for the catalog and
     `exercise_user_name` on `(user_id, lower(name))` for custom ones. A custom exercise may share
     a catalog name.

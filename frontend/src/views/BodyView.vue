@@ -27,6 +27,7 @@ import {
   type BodyStat,
   type BodyStatKind,
 } from "../lib/body-stats";
+import { setBodyStats } from "../lib/body-weight";
 import { atDay, formatDay, dayKey, today } from "../lib/lifting";
 import { track } from "../lib/loading";
 import { session } from "../lib/session";
@@ -38,6 +39,8 @@ const again = computed(() => needsNewConsent(session.user));
 
 const stats = ref<BodyStat[]>([]);
 const loaded = ref(false);
+// Other screens use the weigh-ins for bodyweight and assisted volume; keep them in step.
+watch(stats, (list) => loaded.value && setBodyStats(list));
 const error = ref("");
 const toast = ref("");
 let toastTimer: number | undefined;

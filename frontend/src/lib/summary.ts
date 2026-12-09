@@ -1,19 +1,22 @@
 // Weekly training summary: totals for a week and per muscle group, compared with the week
 // before. Pure functions over log entries (each with its exercise), so the muscle-group heat map
 // can reuse the per-group totals later.
-import { CARDIO, dayKey, liftMetrics, setsOf, shiftDay, type LogEntry, type Unit } from "./lifting";
+import { CARDIO, dayKey, liftMetrics, setsOf, shiftDay, type LoadFields, type LogEntry, type Unit } from "./lifting";
 
 /** Always listed, trained or not, so a skipped group stands out. Others appear when logged. */
 export const MAIN_GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"] as const;
 
-export type SummaryEntry = LogEntry & { exercise: { id: number; name: string; muscle_group: string } };
+export type SummaryEntry = LogEntry & {
+  exercise: { id: number; name: string; muscle_group: string } & LoadFields;
+};
 
 export interface Totals {
   /** Distinct days with at least one entry. */
   days: number;
   sets: number;
   reps: number;
-  /** Weight × reps over every set, in the display unit. Bodyweight sets (0) add sets, not volume. */
+  /** Weight × reps over every set, in the display unit. Bodyweight and assisted sets count body
+   *  weight when entries carry a `load` (lib/body-weight.ts); otherwise only the logged weight. */
   volume: number;
   /** Time on cardio, which adds no sets, reps or volume. */
   cardioSeconds: number;

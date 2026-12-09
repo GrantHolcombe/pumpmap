@@ -25,6 +25,7 @@ import {
 } from "../lib/lifting";
 import { askPro, hasPro } from "../lib/pro";
 import { session } from "../lib/session";
+import { useWeighIns, withLoad } from "../lib/body-weight";
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Tooltip, Filler);
 
@@ -51,7 +52,11 @@ const metrics = computed(() => (cardio.value ? CARDIO_METRICS : METRICS));
 const format = (value: number) =>
   cardio.value ? formatDuration(value * 60) : formatWeight(value, unit.value);
 
-const series = computed(() => dailySeries(logs.value, metric.value, unit.value));
+// Bodyweight and assisted exercises chart the load moved, using each day's weigh-in.
+const weighIns = useWeighIns();
+const series = computed(() =>
+  dailySeries(withLoad(logs.value, () => exercise.value, weighIns.value), metric.value, unit.value),
+);
 const best = computed(() => Math.max(0, ...series.value.map((p) => p.value)));
 const change = computed(() => {
   const s = series.value;

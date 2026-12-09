@@ -22,6 +22,8 @@ export interface LogEntry {
   performed_at: string;
   /** The workout it's grouped into, if any. */
   workout_id?: number | null;
+  /** Not from the API: attached by withLoad (lib/body-weight.ts) for bodyweight and assisted exercises. */
+  load?: BodyLoad | null;
 }
 
 export type Metric = "top" | "e1rm" | "volume" | "minutes";
@@ -79,6 +81,49 @@ export interface LiftValues {
   sets: number | null;
   set_details?: SetValues[];
   duration_seconds?: number | null;
+  /** A bodyweight or assisted exercise: how body weight adds to the load (see lib/body-weight.ts). */
+  load?: BodyLoad | null;
+}
+
+/**
+ * How body weight counts for a bodyweight or assisted exercise (exercise.body_weight_pct and
+ * exercise.assisted, from the catalog). A set's load is the body weight share plus the logged
+ * weight (a dip belt), or for an assisted machine the share minus the logged weight (the assist).
+ */
+export interface BodyLoad {
+  /** Share of body weight one rep moves, 1–100 (Pull-Up 100, Push-Up 64). */
+  pct: number;
+  assisted: boolean;
+  /** The lifter's body weight, in kg, when the lift was done; null when there's no weigh-in. */
+  bodyKg: number | null;
+}
+
+/** The fields of an exercise that say how body weight counts. */
+export interface LoadFields {
+  body_weight_pct?: number | null;
+  assisted?: boolean;
+}
+
+/** The load rule for an exercise and body weight, or null for an ordinary weighted exercise. */
+export function bodyLoad(exercise: LoadFields | null | undefined, bodyKg: number | null): BodyLoad | null {
+  if (!exercise?.body_weight_pct) return null;
+  return { pct: exercise.body_weight_pct, assisted: Boolean(exercise.assisted), bodyKg };
+}
+
+/**
+ * A set's load in kg. Without a weigh-in, a bodyweight exercise counts only the added weight (as
+ * before body stats), and an assisted one counts nothing: its sets add no volume.
+ */
+function loadKg(weightKg: number, load: BodyLoad): number {
+  if (load.bodyKg === null) return load.assisted ? 0 : weightKg;
+  const body = (load.bodyKg * load.pct) / 100;
+  return Math.max(0, load.assisted ? body - weightKg : body + weightKg);
+}
+
+/** The weight field's label: the assist on assisted machines, added weight on bodyweight ones. */
+export function weightLabel(unit: Unit, exercise?: LoadFields | null): string {
+  if (!exercise?.body_weight_pct) return `Weight (${unit})`;
+  return exercise.assisted ? `Assist (${unit})` : `Added weight (${unit})`;
 }
 
 /** Every set of a lift, in its own unit (a quick entry's sets are all the same). None for cardio. */
@@ -115,14 +160,18 @@ export function validSets(sets: SetValues[]): boolean {
 
 /**
  * Top weight, best est. 1RM and total volume of a lift, converted to `unit`; and minutes, for a
- * cardio entry (whose weight metrics are all 0).
+ * cardio entry (whose weight metrics are all 0). For a bodyweight or assisted exercise (`load`),
+ * the weight is the load moved: body weight share plus added weight, or minus the assist.
  */
 export function liftMetrics(lift: LiftValues, unit: Unit): Record<Metric, number> {
   let top = 0;
   let e1rm = 0;
   let volume = 0;
+  const load = lift.load;
   for (const set of setsOf(lift)) {
-    const w = convert(set.weight, lift.unit, unit);
+    const w = load
+      ? convert(loadKg(convert(set.weight, lift.unit, "kg"), load), "kg", unit)
+      : convert(set.weight, lift.unit, unit);
     top = Math.max(top, w);
     e1rm = Math.max(e1rm, estimatedOneRepMax(w, set.reps));
     volume += w * set.reps;
@@ -281,13 +330,39 @@ export const PR_LABELS: Record<PRKind, string> = {
   time: "Longest time",
 };
 
+/** A record's name; for bodyweight and assisted exercises "weight" is what's logged. */
+export function prLabel(kind: PRKind, exercise?: LoadFields | null): string {
+  if (kind === "weight" && exercise?.body_weight_pct) {
+    return exercise.assisted ? "Least assist" : "Heaviest added weight";
+  }
+  return PR_LABELS[kind];
+}
+
 // Entries can be in different units, so records are compared in kg. Anything closer than this
 // counts as a tie, and a tie isn't a new record.
 const EPSILON_KG = 0.01;
 
-function inKg(lift: LiftValues): Record<PRKind, number> {
-  const m = liftMetrics(lift, "kg");
-  return { weight: m.top, e1rm: m.e1rm, volume: m.volume, time: lift.duration_seconds ?? 0 };
+/**
+ * A lift's record values in kg. For bodyweight and assisted exercises, records compare what the
+ * lifter controls: "weight" is the added weight, or the assist negated (less assist is more), and
+ * est. 1RM and volume are worked out at one body weight, `refKg`, for every entry compared, so a
+ * weigh-in never makes an old set look better or worse.
+ */
+function inKg(lift: LiftValues, refKg: number | null): Record<PRKind, number> {
+  const load = lift.load;
+  const m = liftMetrics(load ? { ...lift, load: { ...load, bodyKg: refKg } } : lift, "kg");
+  let weight = m.top;
+  if (load) {
+    const logged = setsOf(lift).map((s) => convert(s.weight, lift.unit, "kg"));
+    if (logged.length) weight = load.assisted ? -Math.min(...logged) : Math.max(...logged);
+  }
+  return { weight, e1rm: m.e1rm, volume: m.volume, time: lift.duration_seconds ?? 0 };
+}
+
+/** The body weight records are compared at: the first weigh-in found (pass newest first). */
+function referenceKg(lifts: LiftValues[]): number | null {
+  for (const lift of lifts) if (lift.load?.bodyKg != null) return lift.load.bodyKg;
+  return null;
 }
 
 const LIFT_KINDS: PRKind[] = ["weight", "e1rm", "volume"];
@@ -306,8 +381,10 @@ function chronological(entries: LogEntry[]): LogEntry[] {
 export function personalRecords(entries: LogEntry[]): Map<number, PRKind[]> {
   const records = new Map<number, PRKind[]>();
   let best: Record<PRKind, number> | null = null;
-  for (const entry of chronological(entries)) {
-    const m = inKg(entry);
+  const sorted = chronological(entries);
+  const ref = referenceKg([...sorted].reverse());
+  for (const entry of sorted) {
+    const m = inKg(entry, ref);
     if (best === null) {
       best = m;
       continue;
@@ -323,8 +400,9 @@ export function personalRecords(entries: LogEntry[]): Map<number, PRKind[]> {
 /** The records a lift would set if it were logged now (none when there's no history yet). */
 export function wouldSetRecords(lift: LiftValues, entries: LogEntry[]): PRKind[] {
   if (!entries.length) return [];
-  const m = inKg(lift);
-  const history = entries.map(inKg);
+  const ref = referenceKg([lift, ...chronological(entries).reverse()]);
+  const m = inKg(lift, ref);
+  const history = entries.map((e) => inKg(e, ref));
   return kindsOf(lift).filter((k) => history.every((h) => m[k] > h[k] + EPSILON_KG));
 }
 
@@ -341,6 +419,8 @@ export interface Comparison {
    * set: the top set's weight and the total reps.
    */
   basis: "quick" | "sets";
+  /** An assisted exercise: weightDiff is the change in (the least) assist, and less is better. */
+  assisted?: boolean;
   /** In the lift's own unit. */
   weightDiff: number;
   repsDiff: number;
@@ -349,25 +429,38 @@ export interface Comparison {
 
 /**
  * How a lift compares with last time. Est. 1RM decides, so fewer reps at a heavier weight can
- * still count as progress; if that's a tie, more total volume (an extra set) wins.
+ * still count as progress; if that's a tie, more total volume (an extra set) wins. Bodyweight and
+ * assisted lifts are compared at one body weight (the newer weigh-in), so only what the lifter
+ * changed counts; then, as with no weigh-in at all, less assist (or more added weight) and reps.
  */
 export function compareToLast(lift: LiftValues, last: LogEntry): Comparison {
-  const now = inKg(lift);
-  const then = inKg(last);
-  let status: Comparison["status"] = "match";
-  if (now.e1rm > then.e1rm + EPSILON_KG) status = "beat";
-  else if (now.e1rm < then.e1rm - EPSILON_KG) status = "below";
-  else if (now.volume > then.volume + EPSILON_KG) status = "beat";
-  else if (now.volume < then.volume - EPSILON_KG) status = "below";
-  const perSet = Boolean(lift.set_details?.length || last.set_details.length);
+  const ref = referenceKg([lift, last]);
+  const now = inKg(lift, ref);
+  const then = inKg(last, ref);
   const mine = setsOf(lift);
   const theirs = setsOf(last);
-  const top = (sets: SetValues[], unit: Unit) =>
-    Math.max(...sets.map((x) => convert(x.weight, unit, lift.unit)));
   const totalReps = (sets: SetValues[]) => sets.reduce((sum, x) => sum + x.reps, 0);
+  const order: [number, number][] = [
+    [now.e1rm, then.e1rm],
+    [now.volume, then.volume],
+  ];
+  if (lift.load) order.push([now.weight, then.weight], [totalReps(mine), totalReps(theirs)]);
+  let status: Comparison["status"] = "match";
+  for (const [a, b] of order) {
+    if (a > b + EPSILON_KG) status = "beat";
+    else if (a < b - EPSILON_KG) status = "below";
+    else continue;
+    break;
+  }
+  const assisted = Boolean(lift.load?.assisted);
+  const perSet = Boolean(lift.set_details?.length || last.set_details.length);
+  // The heaviest set, or on an assisted machine the set with the least help.
+  const top = (sets: SetValues[], unit: Unit) =>
+    (assisted ? Math.min : Math.max)(...sets.map((x) => convert(x.weight, unit, lift.unit)));
   return {
     status,
     basis: perSet ? "sets" : "quick",
+    ...(assisted ? { assisted } : {}),
     weightDiff: Math.round((top(mine, lift.unit) - top(theirs, last.unit)) * 100) / 100,
     repsDiff: perSet ? totalReps(mine) - totalReps(theirs) : (lift.reps ?? 0) - (last.reps ?? 0),
     setsDiff: mine.length - theirs.length,
@@ -379,9 +472,15 @@ export function describeDiff(c: Comparison, unit: Unit): string {
   const signed = (n: number, text: string) => `${n > 0 ? "+" : "−"}${text}`;
   const count = (n: number, one: string, many: string) =>
     n === 0 ? `same ${many}` : signed(n, `${Math.abs(n)} ${Math.abs(n) === 1 ? one : many}`);
-  const weightText =
-    c.weightDiff === 0 ? "same weight" : signed(c.weightDiff, formatWeight(Math.abs(c.weightDiff), unit));
-  const weight = c.basis === "sets" ? `top set ${weightText}` : weightText;
+  const amount = formatWeight(Math.abs(c.weightDiff), unit);
+  const weightText = c.assisted
+    ? c.weightDiff === 0
+      ? "same assist"
+      : signed(c.weightDiff, `${amount} assist`)
+    : c.weightDiff === 0
+      ? "same weight"
+      : signed(c.weightDiff, amount);
+  const weight = c.basis === "sets" ? `${c.assisted ? "least-assist set" : "top set"} ${weightText}` : weightText;
   const reps =
     c.basis === "sets" ? count(c.repsDiff, "total rep", "total reps") : count(c.repsDiff, "rep", "reps");
   return [weight, reps, count(c.setsDiff, "set", "sets")].join(" · ");

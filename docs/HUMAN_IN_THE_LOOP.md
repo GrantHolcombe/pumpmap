@@ -13,6 +13,29 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-09: Volume for bodyweight and assisted lifts measures what you control
+
+**Situation:** At the gym I noticed the app had assisted pull-ups backwards: logging *more*
+assist showed *more* volume, and pull-ups at body weight showed none. My card said to count body
+weight as the load (minus the assist on assisted machines) and to flip records so less assist is
+better. Building it raised three trade-offs; the agent laid out options and I picked.
+
+**Decision:**
+- **Each entry uses the weigh-in from its own day,** not the latest one, so a new weigh-in never
+  rewrites months of past volume.
+- **A share of body weight per exercise,** not all of it: pull-ups and dips 100%, push-ups about
+  64% (the published estimate), inverted rows about half; sit-ups and leg raises stay sets-only.
+  It's a CSV column, so a better number is a one-line change.
+- **Records follow what the lifter changes.** Assisted machines get "Least assist" and bodyweight
+  exercises "Heaviest added weight", and est. 1RM and volume are compared at one body weight. So
+  gaining 5 lb never turns an unchanged set into a PR, and losing it never takes one away.
+
+**Why:** A training log is for spotting progress. If body weight moves the numbers by itself,
+the chart and the PR badge stop meaning "you got stronger". Volume still reflects the real load
+for the week's totals, but the records reward only what was earned at the bar.
+
+---
+
 ## 2026-12-08: Body stats are health data, so they're opt-in
 
 **Situation:** My gym notes asked for logging body weight, body fat % and height with trend

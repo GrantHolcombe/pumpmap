@@ -16,6 +16,7 @@ import { api, type Workout } from "../lib/api";
 import { dayKey, formatDay, formatShort } from "../lib/lifting";
 import { hasPro } from "../lib/pro";
 import { session } from "../lib/session";
+import { useWeighIns, withLoad } from "../lib/body-weight";
 import { compact, groupRows } from "../lib/summary";
 import { byExercise, formatMinutes, nextStep, routineSteps, workoutStats } from "../lib/workout";
 
@@ -41,7 +42,10 @@ const day = computed(() => {
   const first = workout.value?.entries[0];
   return first ? dayKey(first.performed_at) : null;
 });
-const stats = computed(() => (workout.value ? workoutStats(workout.value.entries, unit.value) : null));
+// Volume counts body weight on bodyweight and assisted exercises (lib/body-weight.ts).
+const weighIns = useWeighIns();
+const loadedEntries = computed(() => withLoad(workout.value?.entries ?? [], (e) => e.exercise, weighIns.value));
+const stats = computed(() => (workout.value ? workoutStats(loadedEntries.value, unit.value) : null));
 // Same cards and muscle-group rows as the week summary (no comparison: one session).
 const statCards = computed(() => {
   const s = stats.value;
@@ -53,7 +57,7 @@ const statCards = computed(() => {
     { label: "Duration", value: formatMinutes(s.minutes) || "—" },
   ];
 });
-const groups = computed(() => groupRows(workout.value?.entries ?? [], [], unit.value));
+const groups = computed(() => groupRows(loadedEntries.value, [], unit.value));
 // One row per exercise, in the order first done.
 const rows = computed(() => byExercise(workout.value?.entries ?? []));
 const steps = computed(() =>

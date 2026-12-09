@@ -8,7 +8,13 @@ import type { SetValues, Unit } from "../lib/lifting";
 // `chosen` is the set quick-pick weights fill (null: every set). Tapping a set's number chooses it
 // without opening the keyboard, and again goes back to every set; focusing its weight chooses it
 // too.
-const props = defineProps<{ unit: Unit; idPrefix: string; chosen?: number | null }>();
+const props = defineProps<{
+  unit: Unit;
+  idPrefix: string;
+  chosen?: number | null;
+  /** The weight column's heading; "Weight (lb)" unless given. */
+  weightLabel?: string;
+}>();
 const sets = defineModel<SetValues[]>({ required: true });
 const emit = defineEmits<{ choose: [index: number | null] }>();
 
@@ -35,7 +41,7 @@ function remove(index: number) {
 }
 
 const select = (event: FocusEvent) => (event.target as HTMLInputElement).select();
-const label = computed(() => `Weight (${props.unit})`);
+const label = computed(() => props.weightLabel ?? `Weight (${props.unit})`);
 </script>
 
 <template>
