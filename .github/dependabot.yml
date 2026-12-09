@@ -1,12 +1,32 @@
-# Python dependencies are locked in backend/uv.lock, so new releases only arrive through these
-# PRs. CI tests each one like any other change, and nothing deploys until Grant merges it.
+# Dependabot (Grant, 2026-12-09): alerts and security-fix PRs are on for this repo. Each package
+# manager gets at most one security PR at a time, with all its fixes in it, and nothing merges
+# itself: CI tests every PR like any other change, and nothing deploys until Grant merges it.
+# Groups apply in the order listed, and the first match wins.
 version: 2
 updates:
+  # Python dependencies are locked in backend/uv.lock, so new releases only arrive through these
+  # PRs: one a week for all routine version updates, plus one for security fixes when needed.
   - package-ecosystem: uv
     directory: /backend
     schedule:
       interval: weekly
-    # One PR a week for all of them, rather than one per package.
     groups:
       python:
+        # No applies-to: version updates only.
+        patterns: ["*"]
+      python-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # npm (frontend/): security fixes only. A limit of 0 turns off routine version-bump PRs (Grant
+  # didn't want them); security PRs have their own limit, so they still come, grouped into one.
+  # Dependabot still requires a schedule here.
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      npm-security:
+        applies-to: security-updates
         patterns: ["*"]
