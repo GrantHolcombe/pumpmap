@@ -778,7 +778,7 @@ requires-dist = [
     { name = "email-validator", specifier = ">=2.2" },
     { name = "fastapi", specifier = ">=0.165" },
     { name = "httpx", specifier = ">=0.28" },
-    { name = "opentelemetry-api", specifier = "<1.47" },
+    { name = "opentelemetry-api", specifier = "!=1.46.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.3" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pyjwt", specifier = ">=2.15" },
