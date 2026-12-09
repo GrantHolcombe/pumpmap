@@ -59,6 +59,14 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   field's keyboard suggestions (conditional mediation). Home offers one once after an email-code
   sign-in (`PasskeyOffer.vue`), Settings > Passkeys manages them. pytest uses a software
   authenticator; Playwright uses Chrome's virtual authenticator.
+- **Body stats** (migration 0014, Grant 2026-12-08): weight, body fat % and height are consumer
+  health data, so they're opt-in, Free, and never in logs or emails. The API stores nothing until
+  the person agrees (`body_stats_consent_at` / `_version`), and turning them off deletes them all.
+  The consent wording lives in `BodyStatsConsent.vue`; changing what it promises means bumping
+  `CONSENT_VERSION` (`src/lib/body-stats.ts`) and `BODY_STATS_CONSENT_VERSION` (`schemas.py`)
+  together, so everyone is asked again, and updating the Consumer Health Data Notice
+  (`pages/legal/health-data.html`, linked from the landing page footer as the Act asks) and its
+  effective date in the same change.
 - Production lives in `infra/` (registry, api and web stacks in us-west-2; step-by-step in
   `infra/README.md`). All IAM is in the registry stack, which only Grant deploys as root; GitHub's
   role can't change IAM. The API connects to Neon as `pumpmap_app` (migration 0004, renamed in 0009), never the

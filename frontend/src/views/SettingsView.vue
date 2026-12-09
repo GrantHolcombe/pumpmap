@@ -2,11 +2,13 @@
 import BackButton from "../components/BackButton.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import BetaSettings from "../components/BetaSettings.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import DeleteAccountDialog from "../components/DeleteAccountDialog.vue";
 import InstallHelpDialog from "../components/InstallHelpDialog.vue";
 import PasskeySettings from "../components/PasskeySettings.vue";
 import Stepper from "../components/Stepper.vue";
-import { exportFileName, logCsv, saveFile } from "../lib/export";
+import { bodyStatsOn } from "../lib/body-stats";
+import { bodyStatsCsv, exportFileName, logCsv, saveFile } from "../lib/export";
 import { installOption, isIOS, promptInstall } from "../lib/install";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "../lib/api";
@@ -116,6 +118,30 @@ watch(customRest, (value) => {
   restTimer = window.setTimeout(() => chooseRest(value), 700);
 });
 
+// Body stats: opt-in health data. On goes to the Body screen's consent card; off deletes every
+// measurement (after a confirm), which is how someone withdraws consent.
+const bodyOn = computed(() => bodyStatsOn(session.user));
+const confirmingBodyOff = ref(false);
+const bodyBusy = ref(false);
+const bodyError = ref("");
+function toggleBodyStats() {
+  bodyError.value = "";
+  if (bodyOn.value) confirmingBodyOff.value = true;
+  else router.push("/body");
+}
+async function turnOffBodyStats() {
+  bodyBusy.value = true;
+  try {
+    setUser(await api.turnOffBodyStats());
+    confirmingBodyOff.value = false;
+  } catch (e) {
+    bodyError.value = (e as Error).message;
+    confirmingBodyOff.value = false;
+  } finally {
+    bodyBusy.value = false;
+  }
+}
+
 // Install: the browser's own prompt where there is one, Safari's steps on iPhone, and nothing
 // once the app is installed (or in a browser that can't install it).
 const installAs = computed(() => installOption());
@@ -139,6 +165,20 @@ async function downloadLog() {
     dataError.value = (e as Error).message;
   } finally {
     exporting.value = false;
+  }
+}
+
+const exportingBody = ref(false);
+async function downloadBodyStats() {
+  exportingBody.value = true;
+  dataError.value = "";
+  try {
+    const data = await api.exportData();
+    await saveFile(exportFileName(new Date(), "body-stats"), bodyStatsCsv(data.body_stats?.measurements ?? []), isIOS());
+  } catch (e) {
+    dataError.value = (e as Error).message;
+  } finally {
+    exportingBody.value = false;
   }
 }
 
@@ -238,6 +278,26 @@ function leave() {
       </div>
 
       <div>
+        <button
+          type="button"
+          class="switch-row"
+          role="switch"
+          :aria-checked="bodyOn"
+          @click="toggleBodyStats"
+        >
+          <span>
+            <span class="switch-label">Body stats</span>
+            <small class="muted">
+              Log your weight, body fat % and height and chart them. Off by default; turning it off
+              deletes them.
+            </small>
+          </span>
+          <span class="switch" aria-hidden="true"><span class="knob" /></span>
+        </button>
+        <p v-if="bodyError" class="error" role="alert">{{ bodyError }}</p>
+      </div>
+
+      <div>
         <span class="label section-title" id="rest-label">Rest between sets</span>
         <div class="segmented presets" role="group" aria-labelledby="rest-label">
           <button
@@ -296,6 +356,12 @@ function leave() {
         <p class="muted small">
           Every set you've logged, as a spreadsheet (CSV). Free, any time.
         </p>
+        <template v-if="bodyOn">
+          <button type="button" class="btn btn-block" :disabled="exportingBody" @click="downloadBodyStats">
+            {{ exportingBody ? "Preparing…" : "Download body stats" }}
+          </button>
+          <p class="muted small">Every measurement, as a spreadsheet (CSV).</p>
+        </template>
         <p v-if="dataError" class="error" role="alert">{{ dataError }}</p>
         <button type="button" class="btn btn-ghost delete" @click="askDelete">Delete account…</button>
       </div>
@@ -307,6 +373,18 @@ function leave() {
       <button class="btn btn-block" @click="leave">Sign out</button>
     </section>
     <InstallHelpDialog :open="showingIosHelp" @close="showingIosHelp = false" />
+    <ConfirmDialog
+      :open="confirmingBodyOff"
+      title="Turn off body stats?"
+      confirm-label="Turn off and delete"
+      danger
+      :busy="bodyBusy"
+      @confirm="turnOffBodyStats"
+      @cancel="confirmingBodyOff = false"
+    >
+      This deletes every weight, body fat and height measurement you've entered. Download them
+      first if you want a copy. This can't be undone.
+    </ConfirmDialog>
     <DeleteAccountDialog
       :open="confirmingDelete"
       :email="session.user?.email ?? ''"
@@ -326,6 +404,7 @@ function leave() {
 /* Every section in Settings is titled like the switch rows ("Log per set by default"). */
 .help .btn + .btn,
 .data .btn + p,
+.data p + .btn,
 .plan > * + * {
   margin-top: 8px;
 }

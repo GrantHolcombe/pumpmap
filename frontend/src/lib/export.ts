@@ -24,6 +24,19 @@ export interface AccountExport {
   custom_exercises: { name: string; equipment: string; muscle_group: string }[];
   routines: { name: string; exercises: string[] }[];
   entries: ExportedEntry[];
+  /** Health data, only while body stats are on (null when off). */
+  body_stats: {
+    consented_at: string;
+    consent_version: number;
+    measurements: ExportedBodyStat[];
+  } | null;
+}
+
+export interface ExportedBodyStat {
+  measured_at: string;
+  kind: "weight" | "body_fat" | "height";
+  value: number;
+  unit: string;
 }
 
 export const CSV_HEADER = [
@@ -82,14 +95,28 @@ export function entryRows(entry: ExportedEntry, timeZone?: string): Cell[][] {
   return sets.map((set, i) => [...start, i + 1, set.weight, entry.unit, set.reps, null]);
 }
 
-export function logCsv(entries: ExportedEntry[], timeZone?: string): string {
-  const rows = [CSV_HEADER, ...entries.flatMap((e) => entryRows(e, timeZone))];
-  // CRLF and a byte-order mark, so Excel reads it as UTF-8 (accents in exercise names).
+/** CRLF and a byte-order mark, so Excel reads it as UTF-8 (accents in exercise names). */
+function toCsv(rows: Cell[][]): string {
   return "﻿" + rows.map((row) => row.map(csvField).join(",")).join("\r\n") + "\r\n";
 }
 
-export function exportFileName(now = new Date()): string {
-  return `pumpmap-log-${localParts(now.toISOString())[0]}.csv`;
+export function logCsv(entries: ExportedEntry[], timeZone?: string): string {
+  return toCsv([CSV_HEADER, ...entries.flatMap((e) => entryRows(e, timeZone))]);
+}
+
+export function exportFileName(now = new Date(), what = "log"): string {
+  return `pumpmap-${what}-${localParts(now.toISOString())[0]}.csv`;
+}
+
+export const BODY_CSV_HEADER = ["Date", "Time", "Measurement", "Value", "Unit"];
+const BODY_LABELS = { weight: "Weight", body_fat: "Body fat", height: "Height" };
+
+/** Settings > Download body stats: one row per measurement, in the unit it was entered in. */
+export function bodyStatsCsv(stats: ExportedBodyStat[], timeZone?: string): string {
+  return toCsv([
+    BODY_CSV_HEADER,
+    ...stats.map((s) => [...localParts(s.measured_at, timeZone), BODY_LABELS[s.kind], s.value, s.unit]),
+  ]);
 }
 
 /** Hands the file to the person: the share sheet on a phone (Save to Files, AirDrop, email),

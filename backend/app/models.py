@@ -12,6 +12,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Numeric,
+    SmallInteger,
     String,
     UniqueConstraint,
     false,
@@ -57,6 +58,10 @@ class User(Base):
     # Passkeys (migration 0013): a random 32 bytes every passkey of this account carries, made
     # when the first one is added. Nothing personal goes on the device.
     passkey_user_handle: Mapped[bytes | None] = mapped_column(LargeBinary, unique=True)
+    # Body stats (migration 0014) are health data, so opt-in: when this person agreed and to
+    # which version of the consent wording (BODY_STATS_CONSENT_VERSION). Both null = off.
+    body_stats_consent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    body_stats_consent_version: Mapped[int | None] = mapped_column(SmallInteger)
 
     __table_args__ = (
         CheckConstraint("unit IN ('lb', 'kg')", name="app_user_unit"),
@@ -72,6 +77,10 @@ class User(Base):
         ),
         CheckConstraint(
             "plan_source IS DISTINCT FROM 'comp' OR plan = 'pro'", name="app_user_comp_is_pro"
+        ),
+        CheckConstraint(
+            "(body_stats_consent_at IS NULL) = (body_stats_consent_version IS NULL)",
+            name="app_user_body_stats_consent",
         ),
     )
 
@@ -313,3 +322,34 @@ class Workout(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("workout_user", "user_id"),)
+
+
+# Each kind has its own units and a plausible range for an adult (migration 0014).
+BODY_STAT_KIND_UNIT_VALUE = (
+    "(kind = 'weight' AND ((unit = 'lb' AND value BETWEEN 40 AND 1000)"
+    " OR (unit = 'kg' AND value BETWEEN 18 AND 455)))"
+    " OR (kind = 'body_fat' AND unit = '%' AND value BETWEEN 2 AND 70)"
+    " OR (kind = 'height' AND ((unit = 'in' AND value BETWEEN 36 AND 96)"
+    " OR (unit = 'cm' AND value BETWEEN 90 AND 245)))"
+)
+
+
+class BodyStat(Base):
+    """One body measurement: weight (lb/kg), body fat (%) or height (in/cm), in the unit it was
+    entered in. Health data: only kept while the user has body stats turned on."""
+
+    __tablename__ = "body_stat"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8))
+    value: Mapped[Decimal] = mapped_column(Numeric(6, 2))
+    unit: Mapped[str] = mapped_column(String(2))
+    measured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('weight', 'body_fat', 'height')", name="body_stat_kind"),
+        CheckConstraint(BODY_STAT_KIND_UNIT_VALUE, name="body_stat_kind_unit_value"),
+        Index("body_stat_user_kind_time", "user_id", "kind", "measured_at"),
+    )

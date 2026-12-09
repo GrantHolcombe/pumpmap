@@ -16,7 +16,7 @@ const deleteButton = (w: ReturnType<typeof setup>) =>
 describe("DeleteAccountDialog", () => {
   it("says what goes and that it can't be undone", () => {
     const w = setup();
-    expect(w.text()).toContain("your whole log, custom exercises, workouts and routines");
+    expect(w.text()).toContain("your whole log, custom exercises, workouts, routines and body stats");
     expect(w.text()).toContain("It can't be undone.");
     expect(w.text()).not.toContain("subscription");
   });

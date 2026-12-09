@@ -5,3 +5,6 @@ export const LEGAL = {
   privacy: "/legal/privacy/",
   refunds: "/legal/refunds/",
 };
+
+/** The Consumer Health Data notice (Washington's My Health My Data Act), for body stats. */
+export const HEALTH_DATA = "/legal/health-data/";

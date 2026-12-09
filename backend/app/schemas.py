@@ -48,6 +48,9 @@ class UserOut(BaseModel):
     plan_interval: Literal["month", "year"] | None = None
     plan_renews_at: datetime | None = None
     plan_cancel_at_period_end: bool = False
+    # Body stats are opt-in (health data): when this person agreed, and to which wording.
+    body_stats_consent_at: datetime | None = None
+    body_stats_consent_version: int | None = None
 
     @computed_field
     @property
@@ -349,3 +352,73 @@ class RoutineOut(BaseModel):
     id: int
     name: str
     exercises: list[ExerciseOut]
+
+
+# Body stats -------------------------------------------------------------------------------------
+
+# The consent wording the app shows (frontend/src/lib/body-stats.ts). Bump both when it changes
+# in a way people should agree to again; older consents then show the screen once more.
+BODY_STATS_CONSENT_VERSION = 1
+
+BodyStatKind = Literal["weight", "body_fat", "height"]
+BodyStatUnit = Literal["lb", "kg", "%", "in", "cm"]
+# A plausible adult range per kind and unit; the same as the body_stat_kind_unit_value check.
+BODY_STAT_RANGES: dict[tuple[str, str], tuple[Decimal, Decimal]] = {
+    ("weight", "lb"): (Decimal(40), Decimal(1000)),
+    ("weight", "kg"): (Decimal(18), Decimal(455)),
+    ("body_fat", "%"): (Decimal(2), Decimal(70)),
+    ("height", "in"): (Decimal(36), Decimal(96)),
+    ("height", "cm"): (Decimal(90), Decimal(245)),
+}
+BodyStatValue = Annotated[Decimal, Field(max_digits=6, decimal_places=2)]
+
+
+def check_body_stat(kind: str, unit: str, value: Decimal) -> None:
+    span = BODY_STAT_RANGES.get((kind, unit))
+    if span is None:
+        raise ValueError(f"{kind} can't be in {unit}")
+    low, high = span
+    if not low <= value <= high:
+        raise ValueError(f"{kind} must be between {low} and {high} {unit}")
+
+
+class BodyStatsConsent(BaseModel):
+    """Turning body stats on: the version of the consent wording the person agreed to."""
+
+    version: Literal[BODY_STATS_CONSENT_VERSION]  # type: ignore[valid-type]
+
+
+class BodyStatIn(BaseModel):
+    kind: BodyStatKind
+    value: BodyStatValue
+    unit: BodyStatUnit
+    # Defaults to now.
+    measured_at: PerformedAt | None = None
+
+    @model_validator(mode="after")
+    def _in_range(self):
+        check_body_stat(self.kind, self.unit, self.value)
+        return self
+
+
+class BodyStatUpdate(BaseModel):
+    """A new value (with its unit) and/or date; the kind stays."""
+
+    value: BodyStatValue | None = None
+    unit: BodyStatUnit | None = None
+    measured_at: PerformedAt | None = None
+
+    @model_validator(mode="after")
+    def _together(self):
+        if (self.value is None) != (self.unit is None):
+            raise ValueError("send value and unit together")
+        return self
+
+
+class BodyStatOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    kind: BodyStatKind
+    value: float
+    unit: BodyStatUnit
+    measured_at: datetime

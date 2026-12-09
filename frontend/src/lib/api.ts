@@ -1,6 +1,7 @@
 import type { LogEntry, SetValues, Unit } from "./lifting";
 import type { QueuedLog, SendResult } from "./outbox";
 import type { AccountExport } from "./export";
+import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
 import { session, signOut, type LogMode, type User } from "./session";
 
@@ -155,6 +156,17 @@ export const api = {
   /** Deletes the account and everything in it, cancelling any subscription. `email` is the
    *  account's address typed again to confirm. */
   deleteAccount: (email: string) => request<void>("/api/me", { method: "DELETE", body: { email } }),
+  /** Turns body stats on: agrees to version `version` of the consent wording. */
+  bodyStatsConsent: (version: number) =>
+    request<User>("/api/body-stats/consent", { method: "POST", body: { version } }),
+  /** Turns body stats off, deleting every measurement. */
+  turnOffBodyStats: () => request<User>("/api/body-stats", { method: "DELETE" }),
+  bodyStats: () => request<BodyStat[]>("/api/body-stats"),
+  addBodyStat: (body: { kind: BodyStatKind; value: number; unit: BodyStatUnit; measured_at?: string }) =>
+    request<BodyStat>("/api/body-stats", { method: "POST", body }),
+  updateBodyStat: (id: number, body: { value?: number; unit?: BodyStatUnit; measured_at?: string }) =>
+    request<BodyStat>(`/api/body-stats/${id}`, { method: "PATCH", body }),
+  deleteBodyStat: (id: number) => request<void>(`/api/body-stats/${id}`, { method: "DELETE" }),
   exercises: () => request<Exercise[]>("/api/exercises"),
   exercise: (id: number) => request<Exercise>(`/api/exercises/${id}`),
   createExercise: (body: ExerciseFields) =>

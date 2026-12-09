@@ -61,6 +61,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { screen: "Settings", back: { parents: ["/"] } },
   },
   {
+    path: "/body",
+    component: () => import("./views/BodyView.vue"),
+    // From Home's header, or Settings > Body stats.
+    meta: { screen: "Body stats", back: { parents: ["/", "/settings"] } },
+  },
+  {
     path: "/pro",
     component: () => import("./views/ProView.vue"),
     // Opened from Settings, or from the upgrade dialog on whichever screen had the Pro feature.
