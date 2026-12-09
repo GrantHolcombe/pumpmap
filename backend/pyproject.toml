@@ -15,10 +15,11 @@ dependencies = [
   "httpx>=0.28",
   "stripe>=17.1",
   "webauthn>=3.0",
-  # FastAPI's built-in telemetry calls get_logger() in a way opentelemetry-api 1.46.0 rejects,
-  # so every request fails with a TypeError (fastapi 0.165.0 and 0.165.1, 2026-12-04). Lift the
-  # cap once a FastAPI release works with 1.46.
-  "opentelemetry-api<1.47",
+  # opentelemetry-api 1.46.0 made get_logger()'s optional arguments keyword-only, and FastAPI's
+  # built-in telemetry passes them positionally, so every request failed with a TypeError
+  # (2026-12-04, #34). 1.46.1 accepts them positionally again (opentelemetry-python#6018), so only
+  # 1.46.0 is excluded.
+  "opentelemetry-api!=1.46.0",
 ]
 
 [project.optional-dependencies]
