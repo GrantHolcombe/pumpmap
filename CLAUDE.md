@@ -23,7 +23,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   1.46.0 broke FastAPI overnight). CI and the image install it with `uv sync --frozen`, and
   `uv lock --check` fails CI if it's out of step with `pyproject.toml`. Changing a dependency
   means `uv lock` and committing both files. uv is pinned to the same version in `checks.yml`
-  and the `Dockerfile`; bump them together. Dependabot sends a weekly grouped update PR.
+  and the `Dockerfile`; bump them together. Dependabot (`.github/dependabot.yml`) sends a weekly
+  grouped uv update PR, plus at most one grouped security PR per package manager (uv, npm); npm
+  gets no routine version bumps. Nothing auto-merges.
 - **npm overrides** (`frontend/package.json`, 2026-12-09): glob ^14.0.6 under workbox-build and
   js-beautify, and minimatch ^11.0.12 under editorconfig, for Dependabot alerts their parents'
   ranges couldn't reach. Workbox's glob builds the service worker's precache list, so after
