@@ -41,8 +41,8 @@ async function agree() {
         volume for bodyweight and assisted exercises.
       </li>
       <li>
-        It's stored with the rest of your account by our hosts (Neon and AWS). We never sell it,
-        share it for advertising, or put it in emails.
+        It's stored with the rest of your account by the companies that host the app for us. We
+        never sell it, share it for advertising, or put it in emails.
       </li>
       <li>
         It's included when you download your data and deleted when you delete your account.

@@ -20,7 +20,7 @@ describe("BodyStatsConsent", () => {
   it("says what's kept, why, who handles it and how to undo it, and links the notice", () => {
     const text = mount(BodyStatsConsent).text();
     expect(text).toContain("This is health information");
-    expect(text).toContain("Neon and AWS");
+    expect(text).toContain("the companies that host the app for us");
     expect(text).toContain("never sell it");
     expect(text).toContain("Turning body stats off in Settings deletes everything");
     expect(mount(BodyStatsConsent).find('a[href="/legal/health-data/"]').exists()).toBe(true);
