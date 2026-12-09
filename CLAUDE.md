@@ -24,6 +24,11 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   `uv lock --check` fails CI if it's out of step with `pyproject.toml`. Changing a dependency
   means `uv lock` and committing both files. uv is pinned to the same version in `checks.yml`
   and the `Dockerfile`; bump them together. Dependabot sends a weekly grouped update PR.
+- **npm overrides** (`frontend/package.json`, 2026-12-09): glob ^14.0.6 under workbox-build and
+  js-beautify, and minimatch ^11.0.12 under editorconfig, for Dependabot alerts their parents'
+  ranges couldn't reach. Workbox's glob builds the service worker's precache list, so after
+  changing these, check `npm run build` still precaches the same files. Remove each override once
+  its parent's own range covers a fixed version (`npm ls glob minimatch`).
 - **Every push to `main` that touches `backend/` or `frontend/` deploys to production**
   (`deploy-api.yml` via `aws cloudformation deploy` with only `ImageTag` changed;
   `deploy-web.yml` to S3), but only after the deploy's own test gate passes: both call
