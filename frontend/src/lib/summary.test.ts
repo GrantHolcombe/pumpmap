@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayKey } from "./lifting";
+import { convert, dayKey } from "./lifting";
 import { compact, daysBetween, formatWeek, freshness, loadLabel, muscleLoad, signed, summarizeWeek, totals, weekStart, type SummaryEntry } from "./summary";
 
 let id = 0;
@@ -60,6 +60,27 @@ describe("totals", () => {
       cardioSeconds: 0,
       exercises: ["Bench Press", "Pull-Up"],
     });
+  });
+
+  it("counts body weight on bodyweight and assisted entries that carry a load", () => {
+    const t = totals(
+      [
+        entry("2026-11-25", "Pull-Up", "Back", {
+          weight: 0,
+          reps: 8,
+          sets: 4,
+          load: { pct: 100, assisted: false, bodyKg: convert(180, "lb", "kg") },
+        }),
+        entry("2026-11-25", "Assisted Pull-Up", "Back", {
+          weight: 60,
+          reps: 10,
+          sets: 2,
+          load: { pct: 100, assisted: true, bodyKg: convert(180, "lb", "kg") },
+        }),
+      ],
+      "lb",
+    );
+    expect(t.volume).toBeCloseTo(180 * 32 + 120 * 20, 6);
   });
 
   it("converts volume to the display unit", () => {

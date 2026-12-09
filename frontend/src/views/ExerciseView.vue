@@ -30,13 +30,14 @@ import {
   formatEntry,
   mergeById,
   personalRecords,
-  PR_LABELS,
+  prLabel,
   relativeDay,
   setsOf,
   summarizeSets,
   today,
   validSets,
   weightStep,
+  weightLabel,
   wouldSetRecords,
   type SetValues,
   type LogEntry,
@@ -44,6 +45,7 @@ import {
 } from "../lib/lifting";
 import { askPro, needsPro } from "../lib/pro";
 import { session } from "../lib/session";
+import { liftWithLoad, useWeighIns, withLoad } from "../lib/body-weight";
 
 const props = defineProps<{ id: number }>();
 const router = useRouter();
@@ -217,12 +219,15 @@ const history = computed(() => {
 
 // Which entries set a record when they were logged (worked out from the history, so edits and
 // backdated entries are always reflected).
-const records = computed(() => personalRecords(entries.value));
-const recordText = (kinds: PRKind[]) => kinds.map((k) => PR_LABELS[k]).join(", ");
+// Bodyweight and assisted exercises count body weight as load (lib/body-weight.ts).
+const weighIns = useWeighIns();
+const loaded = computed(() => withLoad(entries.value, () => exercise.value, weighIns.value));
+const records = computed(() => personalRecords(loaded.value));
+const recordText = (kinds: PRKind[]) => kinds.map((k) => prLabel(k, exercise.value)).join(", ");
 
 // The lift (or cardio time) on the form, compared with the entries before the day it's being
 // logged for.
-const lift = computed(() =>
+const formLift = computed(() =>
   cardio.value
     ? { weight: null, unit: unit.value, reps: null, sets: null, duration_seconds: minutes.value * 60 }
     : {
@@ -233,13 +238,21 @@ const lift = computed(() =>
         ...(mode.value === "sets" ? { set_details: setRows.value } : {}),
       },
 );
+const lift = computed(() =>
+  liftWithLoad(
+    formLift.value,
+    exercise.value,
+    weighIns.value,
+    isToday.value ? new Date().toISOString() : atDay(logDay.value),
+  ),
+);
 const priorEntries = computed(() => {
-  if (isToday.value) return entries.value;
+  if (isToday.value) return loaded.value;
   const moment = atDay(logDay.value);
-  return entries.value.filter((e) => e.performed_at < moment);
+  return loaded.value.filter((e) => e.performed_at < moment);
 });
 const previous = computed(() =>
-  isToday.value ? entries.value[0] : entryBefore(entries.value, atDay(logDay.value)),
+  isToday.value ? loaded.value[0] : entryBefore(loaded.value, atDay(logDay.value)),
 );
 // Lifts: est. 1RM and volume against last time. Cardio: longer is better.
 const comparison = computed(() => {
@@ -551,7 +564,7 @@ const time = (iso: string) =>
       <template v-if="!cardio && mode === 'quick'">
         <Stepper
           v-model="weight"
-          :label="`Weight (${unit})`"
+          :label="weightLabel(unit, exercise)"
           :step="weightStep(unit)"
           :max="5000"
           decimals
@@ -563,7 +576,14 @@ const time = (iso: string) =>
         </div>
       </template>
       <template v-else-if="!cardio">
-        <SetsEditor v-model="setRows" :unit="unit" id-prefix="log" :chosen="pillTarget" @choose="pillSet = $event" />
+        <SetsEditor
+          v-model="setRows"
+          :unit="unit"
+          id-prefix="log"
+          :chosen="pillTarget"
+          :weight-label="weightLabel(unit, exercise)"
+          @choose="pillSet = $event"
+        />
         <WeightPills
           :values="pillWeights"
           :current="pillCurrent"
@@ -683,6 +703,7 @@ const time = (iso: string) =>
 
     <EditEntryDialog
       :entry="editing"
+      :exercise="exercise"
       :busy="savingEdit"
       @save="saveEdit"
       @cancel="editing = null"

@@ -83,4 +83,12 @@ describe("SetsEditor", () => {
       expect(chosen(w)).toBeNull();
     });
   });
+
+  it("labels the weight column as given (Assist on assisted machines)", () => {
+    const w = mount(SetsEditor, {
+      props: { unit: "lb" as const, idPrefix: "t", modelValue: [{ weight: 40, reps: 8 }], weightLabel: "Assist (lb)" },
+    });
+    expect(w.text()).toContain("Assist (lb)");
+    expect(w.find('[aria-label="Set 1 Assist (lb)"]').exists()).toBe(true);
+  });
 });

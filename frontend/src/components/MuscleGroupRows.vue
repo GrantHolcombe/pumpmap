@@ -71,8 +71,8 @@ const minutesDiff = (g: GroupRow) =>
     <span class="key before" aria-hidden="true" /> {{ compare.before }}
   </p>
   <p class="note muted">
-    Volume is weight × reps over every set, in {{ unit }}. Bodyweight sets count as sets but add no
-    volume.
+    Volume is weight × reps over every set, in {{ unit }}. Bodyweight and assisted sets count your
+    body weight once you've logged it in Body stats.
   </p>
 </template>
 

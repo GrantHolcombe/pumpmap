@@ -10,7 +10,9 @@ import {
   setsOf,
   summarizeSets,
   validSets,
+  weightLabel,
   weightStep,
+  type LoadFields,
   type LogEntry,
   type SetValues,
 } from "../lib/lifting";
@@ -21,7 +23,7 @@ import Stepper from "./Stepper.vue";
 
 export type EntryPatch = LogBody & { performed_at: string };
 
-const props = withDefaults(defineProps<{ entry: LogEntry | null; busy?: boolean }>(), {
+const props = withDefaults(defineProps<{ entry: LogEntry | null; busy?: boolean; exercise?: LoadFields | null }>(), {
   busy: false,
 });
 const emit = defineEmits<{ save: [patch: EntryPatch]; cancel: [] }>();
@@ -119,7 +121,7 @@ function save() {
         <template v-if="mode === 'quick'">
           <Stepper
             v-model="weight"
-            :label="`Weight (${entry.unit})`"
+            :label="weightLabel(entry.unit, exercise)"
             :step="weightStep(entry.unit)"
             :max="5000"
             decimals
@@ -128,7 +130,13 @@ function save() {
           <Stepper v-model="reps" label="Reps" :min="1" :max="1000" />
           <Stepper v-model="sets" label="Sets" :min="1" :max="100" />
         </template>
-        <SetsEditor v-else v-model="setRows" :unit="entry.unit" id-prefix="edit" />
+        <SetsEditor
+          v-else
+          v-model="setRows"
+          :unit="entry.unit"
+          id-prefix="edit"
+          :weight-label="weightLabel(entry.unit, exercise)"
+        />
       </template>
       <DateField id="edit-day" v-model="day" label="Date" />
     </form>

@@ -167,8 +167,20 @@ class Exercise(Base):
         ForeignKey("app_user.id", ondelete="CASCADE"), index=True
     )
     retired_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Share of body weight a rep moves (pull-up 100, push-up 64); NULL = the logged weight is
+    # the whole load. assisted: the logged weight is help, so load = body share - assist.
+    body_weight_pct: Mapped[int | None] = mapped_column(SmallInteger)
+    assisted: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
     __table_args__ = (
+        CheckConstraint(
+            "body_weight_pct IS NULL OR body_weight_pct BETWEEN 1 AND 100",
+            name="exercise_body_weight_pct",
+        ),
+        CheckConstraint(
+            "NOT assisted OR body_weight_pct IS NOT NULL",
+            name="exercise_assisted_needs_body_weight",
+        ),
         Index(
             "exercise_catalog_name",
             func.lower(name),

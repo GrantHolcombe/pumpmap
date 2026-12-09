@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   atDay,
+  bodyLoad,
   compareToLast,
   convert,
   dayKey,
@@ -14,6 +15,8 @@ import {
   personalRecords,
   today,
   wouldSetRecords,
+  weightLabel,
+  prLabel,
   dailySeries,
   estimatedOneRepMax,
   matches,
@@ -242,5 +245,125 @@ describe("mergeById", () => {
     expect(mergeById([a, b], [a2])).toEqual([a2, b]);
     expect(mergeById([], [a, b])).toEqual([a, b]);
     expect(mergeById([a], [])).toEqual([a]);
+  });
+});
+
+describe("bodyweight and assisted exercises", () => {
+  const pullUp = (bodyKg: number | null) => bodyLoad({ body_weight_pct: 100 }, bodyKg);
+  const pushUp = (bodyKg: number | null) => bodyLoad({ body_weight_pct: 64 }, bodyKg);
+  const assisted = (bodyKg: number | null) => bodyLoad({ body_weight_pct: 100, assisted: true }, bodyKg);
+  const kg = (over: Partial<LogEntry>) => entry({ unit: "kg", ...over });
+
+  it("is an ordinary exercise without body_weight_pct", () => {
+    expect(bodyLoad({}, 80)).toBeNull();
+    expect(bodyLoad(null, 80)).toBeNull();
+  });
+
+  it("counts body weight plus added weight", () => {
+    const m = liftMetrics(kg({ weight: 10, reps: 5, sets: 3, load: pullUp(80) }), "kg");
+    expect(m.top).toBeCloseTo(90);
+    expect(m.volume).toBeCloseTo(90 * 15);
+  });
+
+  it("counts only the exercise's share of body weight", () => {
+    const m = liftMetrics(kg({ weight: 0, reps: 10, sets: 2, load: pushUp(100) }), "kg");
+    expect(m.volume).toBeCloseTo(64 * 20);
+  });
+
+  it("takes the assist off body weight, so more assist is less volume", () => {
+    const less = liftMetrics(kg({ weight: 20, reps: 8, sets: 3, load: assisted(80) }), "kg");
+    const more = liftMetrics(kg({ weight: 40, reps: 8, sets: 3, load: assisted(80) }), "kg");
+    expect(less.volume).toBeCloseTo(60 * 24);
+    expect(more.volume).toBeCloseTo(40 * 24);
+    // An assist heavier than the lifter can't make the load negative.
+    expect(liftMetrics(kg({ weight: 100, load: assisted(80) }), "kg").volume).toBe(0);
+  });
+
+  it("converts body weight and logged weight to the display unit", () => {
+    const m = liftMetrics(entry({ weight: 20, unit: "lb", reps: 1, sets: 1, load: pullUp(convert(180, "lb", "kg")) }), "lb");
+    expect(m.top).toBeCloseTo(200);
+  });
+
+  it("keeps the old behavior with no weigh-in", () => {
+    expect(liftMetrics(kg({ weight: 10, reps: 5, sets: 1, load: pullUp(null) }), "kg").volume).toBeCloseTo(50);
+    const help = liftMetrics(kg({ weight: 30, reps: 5, sets: 1, load: assisted(null) }), "kg");
+    expect(help.volume).toBe(0);
+    expect(help.top).toBe(0);
+  });
+
+  it("labels the weight field and the weight record", () => {
+    expect(weightLabel("lb")).toBe("Weight (lb)");
+    expect(weightLabel("kg", { body_weight_pct: 100 })).toBe("Added weight (kg)");
+    expect(weightLabel("lb", { body_weight_pct: 100, assisted: true })).toBe("Assist (lb)");
+    expect(prLabel("weight")).toBe("Heaviest weight");
+    expect(prLabel("weight", { body_weight_pct: 100 })).toBe("Heaviest added weight");
+    expect(prLabel("weight", { body_weight_pct: 100, assisted: true })).toBe("Least assist");
+    expect(prLabel("volume", { body_weight_pct: 100, assisted: true })).toBe("Most volume");
+  });
+
+  it("makes less assist a record", () => {
+    const records = personalRecords([
+      kg({ id: 1, weight: 40, reps: 8, sets: 3, performed_at: "2026-11-01T10:00:00", load: assisted(80) }),
+      kg({ id: 2, weight: 30, reps: 8, sets: 3, performed_at: "2026-11-08T10:00:00", load: assisted(80) }),
+      kg({ id: 3, weight: 50, reps: 8, sets: 3, performed_at: "2026-11-15T10:00:00", load: assisted(80) }),
+    ]);
+    expect(records.get(2)).toEqual(["weight", "e1rm", "volume"]);
+    expect(records.has(3)).toBe(false);
+  });
+
+  it("makes less assist a record even with no weigh-in", () => {
+    const history = [kg({ id: 1, weight: 40, reps: 8, sets: 3, load: assisted(null) })];
+    expect(wouldSetRecords({ weight: 35, unit: "kg", reps: 8, sets: 3, load: assisted(null) }, history)).toEqual([
+      "weight",
+    ]);
+    expect(wouldSetRecords({ weight: 45, unit: "kg", reps: 8, sets: 3, load: assisted(null) }, history)).toEqual([]);
+  });
+
+  it("never makes a record from a weigh-in alone", () => {
+    // Same sets, but the lifter weighed 5 kg more the second time.
+    const records = personalRecords([
+      kg({ id: 1, weight: 0, reps: 10, sets: 3, performed_at: "2026-11-01T10:00:00", load: pullUp(75) }),
+      kg({ id: 2, weight: 0, reps: 10, sets: 3, performed_at: "2026-11-08T10:00:00", load: pullUp(80) }),
+    ]);
+    expect(records.size).toBe(0);
+    const last = kg({ weight: 0, reps: 10, sets: 3, load: pullUp(75) });
+    expect(compareToLast({ weight: 0, unit: "kg", reps: 10, sets: 3, load: pullUp(80) }, last).status).toBe("match");
+  });
+
+  it("compares added weight on bodyweight exercises", () => {
+    const records = personalRecords([
+      kg({ id: 1, weight: 0, reps: 10, sets: 3, performed_at: "2026-11-01T10:00:00", load: pullUp(80) }),
+      kg({ id: 2, weight: 10, reps: 6, sets: 3, performed_at: "2026-11-08T10:00:00", load: pullUp(80) }),
+    ]);
+    expect(records.get(2)).toContain("weight");
+  });
+
+  it("says less assist beats last time", () => {
+    const last = kg({ weight: 40, reps: 8, sets: 3, load: assisted(80) });
+    const c = compareToLast({ weight: 35, unit: "kg", reps: 8, sets: 3, load: assisted(80) }, last);
+    expect(c.status).toBe("beat");
+    expect(c.assisted).toBe(true);
+    expect(describeDiff(c, "kg")).toBe("−5 kg assist · same reps · same sets");
+    const worse = compareToLast({ weight: 45, unit: "kg", reps: 8, sets: 3, load: assisted(80) }, last);
+    expect(worse.status).toBe("below");
+    expect(describeDiff(worse, "kg")).toBe("+5 kg assist · same reps · same sets");
+  });
+
+  it("falls back to assist, then reps, with no weigh-in", () => {
+    const last = kg({ weight: 40, reps: 8, sets: 3, load: assisted(null) });
+    const lift = (weight: number, reps: number) => ({ weight, unit: "kg" as const, reps, sets: 3, load: assisted(null) });
+    expect(compareToLast(lift(35, 8), last).status).toBe("beat");
+    expect(compareToLast(lift(40, 9), last).status).toBe("beat");
+    expect(compareToLast(lift(40, 7), last).status).toBe("below");
+    expect(compareToLast(lift(40, 8), last).status).toBe("match");
+  });
+
+  it("names the least-assist set for per-set entries", () => {
+    const last = kg({ weight: 40, reps: 8, sets: 2, set_details: [{ weight: 40, reps: 8 }, { weight: 50, reps: 8 }], load: assisted(80) });
+    const c = compareToLast(
+      { weight: null, unit: "kg", reps: null, sets: null, set_details: [{ weight: 35, reps: 8 }, { weight: 50, reps: 8 }], load: assisted(80) },
+      last,
+    );
+    expect(describeDiff(c, "kg")).toBe("least-assist set −5 kg assist · same total reps · same sets");
   });
 });

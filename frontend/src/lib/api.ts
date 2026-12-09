@@ -69,6 +69,10 @@ export interface Exercise {
   custom: boolean;
   /** Taken out of the catalog; still opens for anyone with history. */
   retired: boolean;
+  /** Share of body weight one rep moves (Pull-Up 100, Push-Up 64); null for weighted exercises. */
+  body_weight_pct?: number | null;
+  /** The logged weight is help (Assisted Pull-Up): load = body weight share − assist. */
+  assisted?: boolean;
 }
 
 // Must match EQUIPMENT and MUSCLE_GROUPS in backend/app/schemas.py.

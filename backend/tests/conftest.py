@@ -43,7 +43,7 @@ def migrated():
 
 def reset_catalog():
     """Puts the catalog back to exactly catalog/exercises.csv (tests may add or retire rows)."""
-    names = [n.lower() for n, _, _ in read_catalog()[0]]
+    names = [r.name.lower() for r in read_catalog()[0]]
     with get_engine().begin() as conn:
         conn.execute(
             text("DELETE FROM exercise WHERE user_id IS NULL AND NOT (lower(name) = ANY(:names))"),

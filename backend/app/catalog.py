@@ -3,8 +3,11 @@
     python -m app.catalog            show what would change (nothing is written)
     python -m app.catalog --apply    make the changes
 
-Edit catalog/exercises.csv to add an exercise, change its equipment or muscle group, or remove
-it. To rename one, change its name in exercises.csv *and* add a line to catalog/renames.csv
+Edit catalog/exercises.csv to add an exercise, change its equipment, muscle group or body
+weight columns, or remove it. body_weight_pct is the share of body weight a rep moves (blank for
+weights only); assisted is "yes" for machines where the logged weight is help, not load.
+
+To rename one, change its name in exercises.csv *and* add a line to catalog/renames.csv
 (old_name,new_name), so everyone's history moves with it instead of the old one being retired
 and a new one added.
 
@@ -18,6 +21,7 @@ import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import NamedTuple
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -32,11 +36,26 @@ class CatalogError(ValueError):
     pass
 
 
+class Row(NamedTuple):
+    name: str
+    equipment: str
+    muscle_group: str
+    body_weight_pct: int | None = None
+    assisted: bool = False
+
+    def describe(self) -> str:
+        load = ""
+        if self.body_weight_pct is not None:
+            load = f", {self.body_weight_pct}% body weight"
+            load += ", assisted" if self.assisted else ""
+        return f"{self.equipment}, {self.muscle_group}{load}"
+
+
 @dataclass
 class Plan:
-    add: list[tuple[str, str, str]] = field(default_factory=list)
+    add: list[Row] = field(default_factory=list)
     rename: list[tuple[str, str]] = field(default_factory=list)
-    update: list[tuple[str, str, str]] = field(default_factory=list)
+    update: list[Row] = field(default_factory=list)
     restore: list[str] = field(default_factory=list)
     retire: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
@@ -45,9 +64,9 @@ class Plan:
         return not (self.add or self.rename or self.update or self.restore or self.retire)
 
     def lines(self) -> list[str]:
-        out = [f"+ add      {n} ({e}, {m})" for n, e, m in self.add]
+        out = [f"+ add      {r.name} ({r.describe()})" for r in self.add]
         out += [f"~ rename   {old} -> {new}" for old, new in self.rename]
-        out += [f"~ update   {n} -> {e}, {m}" for n, e, m in self.update]
+        out += [f"~ update   {r.name} -> {r.describe()}" for r in self.update]
         out += [f"+ restore  {n}" for n in self.restore]
         out += [f"- retire   {n}" for n in self.retire]
         out += [f"! skipped  {s}" for s in self.skipped]
@@ -56,15 +75,17 @@ class Plan:
 
 def read_catalog(
     directory: Path = CATALOG_DIR,
-) -> tuple[list[tuple[str, str, str]], list[tuple[str, str]]]:
+) -> tuple[list[Row], list[tuple[str, str]]]:
     """Reads and checks both CSVs. Raises CatalogError naming the bad line."""
-    rows: list[tuple[str, str, str]] = []
+    rows: list[Row] = []
     seen: set[str] = set()
     with open(directory / "exercises.csv", newline="", encoding="utf-8") as f:
         for line, row in enumerate(csv.DictReader(f), start=2):
             name = " ".join((row.get("name") or "").split())
             equipment = (row.get("equipment") or "").strip()
             muscle = (row.get("muscle_group") or "").strip()
+            pct_text = (row.get("body_weight_pct") or "").strip()
+            assisted_text = (row.get("assisted") or "").strip().lower()
             where = f"exercises.csv line {line}"
             if not name or len(name) > 80:
                 raise CatalogError(f"{where}: name must be 1-80 characters")
@@ -74,8 +95,17 @@ def read_catalog(
                 raise CatalogError(f"{where}: muscle_group {muscle!r} isn't one of {MUSCLE_GROUPS}")
             if name.lower() in seen:
                 raise CatalogError(f"{where}: {name!r} is listed twice")
+            pct = None
+            if pct_text:
+                if not pct_text.isdigit() or not 1 <= int(pct_text) <= 100:
+                    raise CatalogError(f"{where}: body_weight_pct must be a whole number 1-100")
+                pct = int(pct_text)
+            if assisted_text not in ("", "yes"):
+                raise CatalogError(f"{where}: assisted must be yes or blank")
+            if assisted_text and pct is None:
+                raise CatalogError(f"{where}: an assisted exercise needs body_weight_pct")
             seen.add(name.lower())
-            rows.append((name, equipment, muscle))
+            rows.append(Row(name, equipment, muscle, pct, assisted_text == "yes"))
 
     renames: list[tuple[str, str]] = []
     path = directory / "renames.csv"
@@ -90,13 +120,13 @@ def read_catalog(
     return rows, renames
 
 
-def plan(db: Session, rows, renames) -> Plan:
+def plan(db: Session, rows: list[Row], renames) -> Plan:
     """Works out the changes without writing anything."""
     result = Plan()
     catalog = {
         e.name.lower(): e for e in db.scalars(select(Exercise).where(Exercise.user_id.is_(None)))
     }
-    wanted = {name.lower() for name, _, _ in rows}
+    wanted = {r.name.lower() for r in rows}
 
     # Renames first, so the rows below find the exercise under its new name.
     renamed: dict[str, Exercise] = {}
@@ -115,15 +145,22 @@ def plan(db: Session, rows, renames) -> Plan:
         renamed[new.lower()] = current
         del catalog[old.lower()]
 
-    for name, equipment, muscle in rows:
-        existing = renamed.get(name.lower()) or catalog.get(name.lower())
+    for row in rows:
+        existing = renamed.get(row.name.lower()) or catalog.get(row.name.lower())
         if existing is None:
-            result.add.append((name, equipment, muscle))
+            result.add.append(row)
             continue
-        if (existing.equipment, existing.muscle_group) != (equipment, muscle):
-            result.update.append((name, equipment, muscle))
+        current = Row(
+            row.name,
+            existing.equipment,
+            existing.muscle_group,
+            existing.body_weight_pct,
+            bool(existing.assisted),
+        )
+        if current != row:
+            result.update.append(row)
         if existing.retired_at is not None:
-            result.restore.append(name)
+            result.restore.append(row.name)
 
     for key, e in catalog.items():
         if key not in wanted and e.retired_at is None:
@@ -141,15 +178,24 @@ def apply(db: Session, changes: Plan) -> None:
     for old, new in changes.rename:
         by_name(old).name = new
     db.flush()
-    for name, equipment, muscle in changes.update:
-        e = by_name(name)
-        e.equipment, e.muscle_group = equipment, muscle
+    for row in changes.update:
+        e = by_name(row.name)
+        e.equipment, e.muscle_group = row.equipment, row.muscle_group
+        e.body_weight_pct, e.assisted = row.body_weight_pct, row.assisted
     for name in changes.restore:
         by_name(name).retired_at = None
     for name in changes.retire:
         by_name(name).retired_at = now
-    for name, equipment, muscle in changes.add:
-        db.add(Exercise(name=name, equipment=equipment, muscle_group=muscle))
+    for row in changes.add:
+        db.add(
+            Exercise(
+                name=row.name,
+                equipment=row.equipment,
+                muscle_group=row.muscle_group,
+                body_weight_pct=row.body_weight_pct,
+                assisted=row.assisted,
+            )
+        )
     db.commit()
 
 

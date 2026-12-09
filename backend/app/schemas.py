@@ -167,6 +167,8 @@ class ExerciseOut(BaseModel):
     muscle_group: str
     custom: bool
     retired: bool
+    body_weight_pct: int | None = None
+    assisted: bool = False
 
 
 class ExerciseIn(BaseModel):
