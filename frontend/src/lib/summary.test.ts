@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { convert, dayKey } from "./lifting";
-import { ACUTE_LAMBDA, acuteWindow, compact, daysBetween, FRESHNESS_HALF_LIFE, formatWeek, freshness, loadLabel, muscleLoad, signed, summarizeWeek, totals, trainedDays, weekStart, type SummaryEntry } from "./summary";
+import { convert, dayKey, shiftDay } from "./lifting";
+import { ACUTE_LAMBDA, acuteWindow, compact, daysBetween, FRESHNESS_HALF_LIFE, formatWeek, freshness, groupTrends, loadLabel, muscleLoad, signed, summarizeWeek, totals, trainedDays, trendOf, weekStart, type SummaryEntry } from "./summary";
 
 let id = 0;
 // Noon local time on a day, so the entry lands on that local day in any time zone.
@@ -237,5 +237,69 @@ describe("muscleLoad", () => {
 
   it("labels sets in words", () => {
     expect([0, 1, 1.5, 6].map(loadLabel)).toEqual(["Not trained", "1 set", "1.5 sets", "6 sets"]);
+  });
+});
+
+describe("groupTrends", () => {
+  const SUNDAY = "2026-11-29";
+  const LATER = "2027-01-01"; // "today" is past, so the as-of day is over
+  /** Weekly sessions of one group, `weeks` of them, the last `daysBack` before SUNDAY. */
+  const weekly = (group: string, sets: number, weeks: number, daysBack = 0) =>
+    Array.from({ length: weeks }, (_, i) => entry(shiftDay(SUNDAY, -daysBack - 7 * i), group, group, { sets }));
+
+  it("reads exactly usual for any routine that repeats weekly, whatever day it's checked", () => {
+    const logs = [...weekly("Legs", 12, 9), ...weekly("Chest", 8, 9, 2), ...weekly("Chest", 8, 9, 5)];
+    for (let d = 0; d < 7; d++) {
+      const { ready, ratios } = groupTrends(logs, shiftDay(SUNDAY, -d), LATER);
+      expect(ready).toBe(true);
+      // Not 1 to the last digit: a short history's first days are only nearly level.
+      expect(ratios.Legs).toBeGreaterThan(0.95);
+      expect(ratios.Legs).toBeLessThan(1.05);
+      expect(trendOf(ratios.Chest!)).toBe("about");
+    }
+  });
+
+  it("goes up after a doubled week, and down after a skipped one", () => {
+    // It builds over a few days: a doubled session reads "above" that day, "well above" by Sunday.
+    const tuesdays = weekly("Legs", 6, 9, 12);
+    const doubled = [...tuesdays, ...weekly("Legs", 12, 1, 5)];
+    expect(trendOf(groupTrends(doubled, shiftDay(SUNDAY, -5), LATER).ratios.Legs!)).toBe("above");
+    expect(trendOf(groupTrends(doubled, SUNDAY, LATER).ratios.Legs!)).toBe("well-above");
+    const usual = weekly("Legs", 6, 9, 13); // due on Monday, skipped
+    expect(trendOf(groupTrends(usual, SUNDAY, LATER).ratios.Legs!)).toBe("well-below");
+  });
+
+  it("waits for four weeks of logs, and cardio doesn't count toward them", () => {
+    expect(groupTrends([], SUNDAY, LATER)).toEqual({ ready: false, ratios: {} });
+    expect(groupTrends(weekly("Legs", 6, 4), SUNDAY, LATER).ready).toBe(false); // first log 21 days ago
+    expect(groupTrends(weekly("Legs", 6, 5), SUNDAY, LATER).ready).toBe(true); // 28 days ago
+    const cardio = entry(shiftDay(SUNDAY, -40), "Run", "Cardio", { weight: null, reps: null, sets: null, duration_seconds: 600 });
+    expect(groupTrends([cardio, ...weekly("Legs", 6, 4)], SUNDAY, LATER).ready).toBe(false);
+  });
+
+  it("says nothing about a group not trained in four weeks, and ignores anything after the day", () => {
+    const logs = [...weekly("Legs", 6, 9), entry(shiftDay(SUNDAY, -28), "Curl", "Arms"), entry(shiftDay(SUNDAY, 1), "Bench", "Chest")];
+    const { ratios } = groupTrends(logs, SUNDAY, LATER);
+    expect(Object.keys(ratios)).toEqual(["Legs"]);
+  });
+
+  it("doesn't count today against a group before it's trained today", () => {
+    const beforeLegs = weekly("Legs", 12, 8, 7); // weekly, due today
+    expect(trendOf(groupTrends(beforeLegs, SUNDAY, SUNDAY).ratios.Legs!)).toBe("about");
+    // Once the day is over it was skipped.
+    expect(trendOf(groupTrends(beforeLegs, SUNDAY, LATER).ratios.Legs!)).not.toBe("about");
+  });
+
+  it("counts full-body sets toward every group", () => {
+    const { ratios } = groupTrends(weekly("Full body", 4, 9), SUNDAY, LATER);
+    expect(Object.keys(ratios)).toHaveLength(6);
+  });
+});
+
+describe("trendOf", () => {
+  it("has five steps", () => {
+    expect([0, 0.59, 0.6, 0.85, 0.86, 1, 1.14, 1.15, 1.29, 1.3, 4].map(trendOf)).toEqual([
+      "well-below", "well-below", "below", "below", "about", "about", "about", "above", "above", "well-above", "well-above",
+    ]);
   });
 });

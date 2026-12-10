@@ -13,6 +13,26 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-10: A training trend that doesn't cry wolf
+
+**Situation:** Next for the body map was comparing each muscle group's recent work with its usual. My
+card set the method: the research's 7-day and 28-day averages, one divided by the other.
+
+**Decision:**
+- **Trend, not risk.** Plain words ("Above usual"), no red and no "danger zone". The help page says
+  that using this ratio to predict injuries is disputed.
+- **Smooth it.** Before building, the agent simulated my formula: someone training legs once a week,
+  changing nothing, would read anywhere from 0.45 to 1.64 depending on the day they looked. I
+  chose to average both sides over 7 days, so a steady routine always reads "About usual".
+- **Accept slower reactions.** A doubled week reads 1.34 rather than 2, so the five labels' cutoffs
+  were set from simulated weeks.
+- **Pro.** The body map stays free; analysis on top of it is what Pro sells.
+
+**Why:** A label that changes when your training hasn't is worse than none, and people stop
+believing it. A published formula still has to be checked against how people really train.
+
+---
+
 ## 2026-12-10: Faster tests by moving the database, not by running fewer tests
 
 **Situation:** The full API test run had grown to 12 minutes on my PC. I asked for the tests to be

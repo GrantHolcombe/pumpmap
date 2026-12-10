@@ -114,6 +114,7 @@ privacy law).
 | Charts: est. 1RM and volume, date ranges, compare exercises | — | ✅ |
 | Day and week summaries, volume by muscle group | ✅ | ✅ |
 | Muscle-group heat map (body outline shaded by recency) | ✅ | ✅ |
+| Muscle group trends (last 7 days vs your usual) | — | ✅ |
 | View any past day's logs | ✅ | ✅ |
 | Routines (saved workouts you log in order) | — | ✅ |
 | Share a routine by link | — | ✅ |

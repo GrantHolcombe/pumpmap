@@ -12,6 +12,7 @@ import { track } from "../lib/loading";
 import { api } from "../lib/api";
 import { dayKey, dayRange, formatDay, shiftDay, today } from "../lib/lifting";
 import { session } from "../lib/session";
+import { hasPro } from "../lib/pro";
 import { useExperiment } from "../lib/experiments";
 import { useWeekNeighbors } from "../lib/day-nav";
 import { useWeighIns, withLoad } from "../lib/body-weight";
@@ -19,10 +20,13 @@ import {
   acuteWindow,
   compact,
   formatWeek,
+  groupTrends,
   signed,
   summarizeWeek,
+  TREND_HISTORY_DAYS,
   trainedDays,
   weekStart,
+  type GroupTrends,
   type SummaryEntry,
   type WeekSummary,
 } from "../lib/summary";
@@ -87,6 +91,25 @@ const acuteEntries = computed(() => {
     return day >= from && day < to;
   });
 });
+// Trends (Pro): needs weeks of earlier logs, so it has its own request, and the summary doesn't wait
+// for it. If it fails (offline), the card just shows no trend.
+const trends = ref<{ asOf: string; value: GroupTrends } | null>(null);
+const pro = computed(() => hasPro(session.user));
+watch(
+  [() => acute.value.asOf, pro],
+  async ([asOf, isPro]) => {
+    trends.value = null;
+    if (!isPro) return;
+    try {
+      const rows = await api.logsBetween(dayRange(shiftDay(asOf, 1 - TREND_HISTORY_DAYS))[0], dayRange(asOf)[1]);
+      if (acute.value.asOf === asOf) trends.value = { asOf, value: groupTrends(rows, asOf) };
+    } catch {
+      // No trend.
+    }
+  },
+  { immediate: true },
+);
+const trend = computed(() => (pro.value ? (trends.value?.value ?? null) : "locked"));
 // Volume counts body weight on bodyweight and assisted exercises (lib/body-weight.ts).
 const weighIns = useWeighIns();
 const summary = computed<WeekSummary | null>(() =>
@@ -158,6 +181,7 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
         :entries="acuteEntries"
         :as-of="acute.asOf"
         :rolling="acute.from !== week"
+        :trend="trend"
       />
 
       <p v-if="!summary.total.sets" class="muted">

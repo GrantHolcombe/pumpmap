@@ -39,7 +39,7 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   await expect(page.getByRole("heading", { name: "Training summary" })).toBeVisible();
   const heat = page.getByRole("region", { name: "Acute load" });
   await expect(heat.getByRole("listitem").first()).toContainText("Chest");
-  await expect(heat.getByRole("listitem").first()).toContainText("6 sets · last today");
+  await expect(heat.getByRole("listitem").first()).toContainText("6 sets · today");
   await expect(heat).toContainText("Shaded by sets, weighted toward the last few days.");
   await expect(page.getByRole("list", { name: "Sets by muscle group" }).getByRole("listitem").filter({ hasText: "Chest" })).toContainText("6 sets");
 });

@@ -78,8 +78,10 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   with `--accent` by heat (`color-mix`), so it works in both themes. Never color alone: the list
   beside it names each group and its sets, and the drawing is `aria-hidden`. The card is given
   its entries by the page (`:entries`), so its scope always matches the summary it's on. The week
-  also passes `:as-of`, which weights shading by freshness and adds "· last Tue" and a one-line
-  note; the list itself always shows plain set counts.
+  also passes `:as-of`, which weights shading by freshness and adds "· last Tue" (or "· today") and
+  a one-line note; the list itself always shows plain set counts. On Pro each row also gets its
+  trend ("↑ Above usual"): muted words and an arrow, never red or a warning, because it describes
+  training and makes no safety claim (Grant, 2026-12-10).
 - **Toggle switch** (Settings, "Log per set by default"): the whole row is one
   `role="switch"` button with `aria-checked`, a bold label and a muted explanation, and the
   switch on the right (accent when on). Use it for on/off settings; the segmented control is for

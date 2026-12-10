@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
+import { dayKey } from "../lib/lifting";
+import { upgrade } from "../lib/pro";
 import { session } from "../lib/session";
 import type { SummaryEntry } from "../lib/summary";
 import MuscleHeatCard from "./MuscleHeatCard.vue";
@@ -95,6 +97,37 @@ describe("MuscleHeatCard", () => {
     const chest = (w: ReturnType<typeof card>) => w.findAll(".region").filter((r) => r.attributes("style") === "--o: 1;").length;
     expect(chest(hips)).toBe(chest(shoulders));
     expect(chest(hips)).toBe(2); // left and right, front only
+  });
+
+  it("says just \"today\" for a group trained today", () => {
+    const now = dayKey(new Date().toISOString());
+    expect(card([entry("Chest", 6, now)], now).find(".groups li").text()).toMatch(/6 sets\s*· today$/);
+  });
+
+  it("trend: each group against its usual, in words", () => {
+    const w = mount(MuscleHeatCard, {
+      props: { entries: [entry("Chest", 6)], asOf: "2026-12-01", trend: { ready: true, ratios: { Chest: 1.2, Legs: 0.3 } } },
+    });
+    const row = (g: string) => w.findAll(".groups li").find((li) => li.text().includes(g))!;
+    expect(row("Chest").get(".trend").text()).toContain("Above usual");
+    expect(row("Legs").get(".trend").text()).toContain("Well below usual");
+    expect(row("Back").find(".trend").exists()).toBe(false);
+    expect(w.text()).toContain("7 days of sets against your usual 4 weeks");
+  });
+
+  it("trend: says when it's still building a baseline", () => {
+    const w = mount(MuscleHeatCard, {
+      props: { entries: [entry("Chest", 6)], asOf: "2026-12-01", trend: { ready: false, ratios: {} } },
+    });
+    expect(w.text()).toContain("building your baseline");
+    expect(w.find(".trend").exists()).toBe(false);
+  });
+
+  it("trend: on Free, a quiet Pro option that asks when tapped", async () => {
+    const w = mount(MuscleHeatCard, { props: { entries: [entry("Chest", 6)], asOf: "2026-12-01", trend: "locked" } });
+    await w.get(".trend-pro").trigger("click");
+    expect(upgrade.feature).toBe("Muscle group trends");
+    upgrade.feature = null;
   });
 
   it("doesn't show for a summary with nothing in it", () => {

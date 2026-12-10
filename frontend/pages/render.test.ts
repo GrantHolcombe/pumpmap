@@ -181,6 +181,8 @@ describe("the knowledge base as written", () => {
     expect(acute).toMatch(/For a 7-day acute window\s+that's 0\.25/);
     expect(acute).toContain('height="75"'); // the decay chart's day-1 bar
     expect(acute).toContain("Williams, West, Cross and Stokes (2017)");
+    expect(acute).toContain("<td>between 0.85 and 1.15 times</td>"); // the trend's cutoffs
+    expect(acute).toMatch(/over 28 days \(0\.07\)/);
     const timer = built.find((p) => p.url === "/help/rest-timer/")!.html;
     expect(timer).toContain("It starts at 2:00");
     expect(timer).toContain("0:45 endurance, 1:30 muscle size, 2:00 default, 3:00 strength, 5:00 heavy strength");
