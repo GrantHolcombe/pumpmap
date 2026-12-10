@@ -1,4 +1,4 @@
-// Numbers the articles quote ({{freshnessStep}}, {{restDefault}}, ...), taken from the app's own
+// Numbers the articles quote ({{freshnessHalfLife}}, {{restDefault}}, ...), taken from the app's own
 // code so an article can't drift from what the app does. The plugin (plugin.ts) loads the modules
 // through Vite; the tests pass them in directly.
 import type * as Prices from "../src/lib/prices.ts";
@@ -44,7 +44,7 @@ export function serverValues(read: (file: string) => string, freeCustomExercises
   };
 }
 
-type SummaryValues = Pick<typeof Summary, "freshness" | "FRESHNESS_STEP">;
+type SummaryValues = Pick<typeof Summary, "freshness" | "ACUTE_DAYS" | "ACUTE_LAMBDA" | "FRESHNESS_HALF_LIFE">;
 type RestValues = Pick<
   typeof Rest,
   "DEFAULT_REST" | "EXTRA_REST" | "MAX_REST" | "MIN_REST" | "REST_PRESETS" | "formatClock"
@@ -53,9 +53,14 @@ type RestValues = Pick<
 export function codeValues(summary: SummaryValues, rest: RestValues): Values {
   const round = (n: number) => String(Math.round(n * 100) / 100);
   return {
-    freshnessStep: round(summary.FRESHNESS_STEP),
-    // freshness0 ... freshness6: what a set counts for, 0 to 6 days before.
+    acuteDays: String(summary.ACUTE_DAYS),
+    acuteLambda: round(summary.ACUTE_LAMBDA),
+    freshnessDecay: round(1 - summary.ACUTE_LAMBDA),
+    freshnessHalfLife: String(Math.round(summary.FRESHNESS_HALF_LIFE * 10) / 10),
+    // freshness0 ... freshness6: what a set counts for, 0 to 6 days before; freshnessBar0 ...
+    // freshnessBar6: the same as a percentage, for the decay chart's bar heights.
     ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`freshness${d}`, round(summary.freshness(d))])),
+    ...Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [`freshnessBar${d}`, String(Math.round(summary.freshness(d) * 100))])),
     restDefault: rest.formatClock(rest.DEFAULT_REST),
     restMin: `${rest.MIN_REST} seconds`,
     restMax: `${rest.MAX_REST / 60} minutes`,

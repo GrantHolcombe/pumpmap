@@ -175,8 +175,12 @@ describe("the knowledge base as written", () => {
 
   it("quotes the app's own numbers", () => {
     const acute = built.find((p) => p.url === "/help/acute-load/")!.html;
-    expect(acute).toMatch(/a set counts\s+0\.1 less, so a set from six days ago counts 0\.4\./);
-    expect(acute).toContain("<td>1</td><td>0.9</td><td>0.8</td>");
+    expect(acute).toMatch(/it counts\s+0\.75 times what it would the day after/);
+    expect(acute).toMatch(/half its weight every\s+2\.4 days/);
+    expect(acute).toContain("<td>1</td><td>0.75</td><td>0.56</td><td>0.42</td><td>0.32</td><td>0.24</td><td>0.18</td>");
+    expect(acute).toMatch(/For a 7-day acute window\s+that's 0\.25/);
+    expect(acute).toContain('height="75"'); // the decay chart's day-1 bar
+    expect(acute).toContain("Williams, West, Cross and Stokes (2017)");
     const timer = built.find((p) => p.url === "/help/rest-timer/")!.html;
     expect(timer).toContain("It starts at 2:00");
     expect(timer).toContain("0:45 endurance, 1:30 muscle size, 2:00 default, 3:00 strength, 5:00 heavy strength");
@@ -186,6 +190,7 @@ describe("the knowledge base as written", () => {
   it("has the anchors the app links to", () => {
     const acute = built.find((p) => p.url === "/help/acute-load/")!;
     expect(anchorsOf(acute.html, "acute-load").has("freshness")).toBe(true);
+    expect(anchorsOf(acute.html, "acute-load").has("why-exponential")).toBe(true);
   });
 
   // The worked examples in the articles, checked against the app's own math.

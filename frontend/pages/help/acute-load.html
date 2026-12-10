@@ -26,16 +26,59 @@ choice.</p>
 the choice isn't used for anything else.</p>
 
 <h2 id="freshness">Freshness: recent days count more</h2>
-<p>On the week summary, a set done today counts in full. Each day before that, a set counts
-{{freshnessStep}} less, so a set from six days ago counts {{freshness6}}. The day it's
-measured from is today for the current week, or the Sunday of a past week.</p>
+<p>On the week summary, a set done today counts in full. Each day before that, it counts
+{{freshnessDecay}} times what it would the day after, so a set loses about half its weight every
+{{freshnessHalfLife}} days. The day it's measured from is today for the current week, or the
+Sunday of a past week.</p>
 <table>
   <thead><tr><th>Days ago</th><th>0</th><th>1</th><th>2</th><th>3</th><th>4</th><th>5</th><th>6</th></tr></thead>
   <tbody><tr><th>Each set counts</th><td>{{freshness0}}</td><td>{{freshness1}}</td><td>{{freshness2}}</td><td>{{freshness3}}</td><td>{{freshness4}}</td><td>{{freshness5}}</td><td>{{freshness6}}</td></tr></tbody>
 </table>
+<svg class="chart" viewBox="0 0 320 140" role="img" aria-labelledby="decay-chart-title">
+  <title id="decay-chart-title">Bar chart: what a set counts for, from {{freshness0}} today down to {{freshness6}} six days ago. The dashed line marks half.</title>
+  <g transform="translate(0 110) scale(1 -1)">
+    <rect class="bar" x="40" y="0" width="28" height="{{freshnessBar0}}" />
+    <rect class="bar" x="78" y="0" width="28" height="{{freshnessBar1}}" />
+    <rect class="bar" x="116" y="0" width="28" height="{{freshnessBar2}}" />
+    <rect class="bar" x="154" y="0" width="28" height="{{freshnessBar3}}" />
+    <rect class="bar" x="192" y="0" width="28" height="{{freshnessBar4}}" />
+    <rect class="bar" x="230" y="0" width="28" height="{{freshnessBar5}}" />
+    <rect class="bar" x="268" y="0" width="28" height="{{freshnessBar6}}" />
+  </g>
+  <line class="axis" x1="34" y1="110" x2="310" y2="110" />
+  <line class="half" x1="34" y1="60" x2="310" y2="60" />
+  <text x="30" y="14" text-anchor="end">1</text>
+  <text x="30" y="64" text-anchor="end">½</text>
+  <text x="54" y="128" text-anchor="middle">Today</text>
+  <text x="92" y="128" text-anchor="middle">1</text>
+  <text x="130" y="128" text-anchor="middle">2</text>
+  <text x="168" y="128" text-anchor="middle">3</text>
+  <text x="206" y="128" text-anchor="middle">4</text>
+  <text x="244" y="128" text-anchor="middle">5</text>
+  <text x="282" y="128" text-anchor="middle">6</text>
+</svg>
 <p>So if you did legs on Monday and chest today, chest is shaded darker, even with the same number
-of sets. That matches how you're likely to feel: today's work is fresher than Monday's.</p>
+of sets. That matches how you're likely to feel: today's work is fresher than Monday's, and most
+muscles take two to three days to recover from a hard session.</p>
 <p>A day summary covers a single day, so its map isn't weighted.</p>
+
+<h2 id="why-exponential">Why exponential?</h2>
+<p>An earlier version took the same amount off every day, which made a set from a week ago count
+for almost nothing and treated yesterday and the day before as far apart as five and six days
+ago. Training load research uses an <em>exponentially weighted moving average</em> instead: every
+day counts a fixed fraction of the day after it, so the weight falls quickly at first and then
+tapers off.</p>
+<p>PumpMap follows Williams, West, Cross and Stokes (2017), <cite>Better way to determine the
+acute:chronic workload ratio?</cite>, British Journal of Sports Medicine 51(3), 209–210
+(<a href="https://doi.org/10.1136/bjsports-2016-096589">doi:10.1136/bjsports-2016-096589</a>).
+For an average over N days it uses a decay of 2 ÷ (N + 1). For a {{acuteDays}}-day acute window
+that's {{acuteLambda}}, so each day keeps {{freshnessDecay}} of the day after's weight.</p>
+
+<h2 id="beta">Trying other versions</h2>
+<p>Beta testers can choose which days this week's map covers in <strong>Settings › Beta › Acute
+load window</strong>: Monday to today (the default, matching the rest of the week summary), or the
+last {{acuteDays}} days, which is what the research's window means. Past weeks always run Monday to
+Sunday.</p>
 
 <h2 id="full-body">Full-body, cardio and other exercises</h2>
 <ul>
@@ -51,7 +94,8 @@ of sets. That matches how you're likely to feel: today's work is fresher than Mo
 week) and <em>chronic</em> load (roughly the last four weeks). Comparing them, the
 <em>acute:chronic workload ratio</em>, is a common way to spot a sudden jump in training. Those
 calculations usually use a decaying average, so recent sessions count more than older ones.</p>
-<p>PumpMap's map shows the acute side, per muscle group, with a simple straight-line version of
-that decay. It doesn't compare with your longer-term average yet.</p>
+<p>PumpMap's map shows the acute side, per muscle group, with that same decay (see
+<a href="/help/acute-load/#why-exponential">Why exponential?</a>). It doesn't compare with your
+longer-term average yet.</p>
 <p class="note">It's a guide to what you've trained, not medical advice. Sets are a rough measure:
 they don't know how heavy or how hard each one was.</p>

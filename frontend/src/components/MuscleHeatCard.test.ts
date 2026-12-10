@@ -17,7 +17,8 @@ const entry = (group: string, sets: number, day = "2026-12-01"): SummaryEntry =>
   performed_at: new Date(`${day}T12:00:00`).toISOString(),
   exercise: { id: 1, name: group, muscle_group: group },
 });
-const card = (entries: SummaryEntry[], asOf?: string) => mount(MuscleHeatCard, { props: { entries, asOf } });
+const card = (entries: SummaryEntry[], asOf?: string, rolling?: boolean) =>
+  mount(MuscleHeatCard, { props: { entries, asOf, rolling } });
 const shade = (w: ReturnType<typeof card>, group: string) =>
   Number(w.findAll(".groups li").find((li) => li.text().includes(group))!.get(".swatch").attributes("style")!.match(/--o: ([\d.]+)/)![1]);
 
@@ -57,11 +58,17 @@ describe("MuscleHeatCard", () => {
 
   it("week mode: recent sets shade more, the list stays plain with the last day, and a note links to how", () => {
     // Fixed past dates, so "today" never applies: Sun Nov 30 2025, legs that day (x1), chest
-    // that Tuesday (5 days before: x0.5).
+    // that Tuesday (5 days before: x0.24).
     const w = card([entry("Chest", 6, "2025-11-25"), entry("Legs", 4, "2025-11-30")], "2025-11-30");
-    expect(shade(w, "Legs")).toBeGreaterThan(shade(w, "Chest")); // 4 x1 beats 6 x0.5
+    expect(shade(w, "Legs")).toBeGreaterThan(shade(w, "Chest")); // 4 x1 beats 6 x0.24
     expect(w.findAll(".groups li").find((li) => li.text().includes("Chest"))!.text()).toMatch(/6 sets\s*· last Tue/);
     expect(w.get(".note").text()).toBe("Shaded by sets, weighted toward the last few days. How it works");
+    expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/#freshness");
+  });
+
+  it("rolling (a Beta choice): the note says it covers the last 7 days", () => {
+    const w = card([entry("Chest", 6, "2025-11-25")], "2025-11-30", true);
+    expect(w.get(".note").text()).toBe("Shaded by sets over the last 7 days, weighted toward the most recent. How it works");
     expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/#freshness");
   });
 

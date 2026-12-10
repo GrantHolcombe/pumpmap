@@ -6,8 +6,9 @@
 // Its scope is the summary it's on (Grant, 2026-12-02): a day summary passes that day's
 // entries, the week summary passes that week's. Shading is each group's sets relative to the
 // most-trained group in those entries (lib/summary.ts muscleLoad). The week also passes `asOf`
-// (today, or a past week's Sunday) so recent sets count more (x1 that day, 0.1 less per day
-// before); the list still shows plain set counts and the last day trained.
+// (today, or a past week's Sunday) so recent sets count more (an exponential decay, x0.75 per day
+// before; lib/summary.ts freshness); the list still shows plain set counts and the last day
+// trained. `rolling`: the entries are the last 7 days rather than this week (a Beta choice).
 import { computed, ref } from "vue";
 import BodyMap from "./BodyMap.vue";
 import { today } from "../lib/lifting";
@@ -33,7 +34,7 @@ function toggle() {
   }
 }
 
-const props = defineProps<{ entries: SummaryEntry[]; asOf?: string }>();
+const props = defineProps<{ entries: SummaryEntry[]; asOf?: string; rolling?: boolean }>();
 
 const load = computed(() => muscleLoad(props.entries, props.asOf));
 /** "today" or a short weekday ("Tue"), for "6 sets · last Tue". */
@@ -80,7 +81,13 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
     </div>
     <!-- One line here; the knowledge base (pages/help/acute-load.html) explains the rest. -->
     <p class="note">
-      {{ asOf ? "Shaded by sets, weighted toward the last few days." : "Shaded by sets on this day." }}
+      {{
+        rolling
+          ? "Shaded by sets over the last 7 days, weighted toward the most recent."
+          : asOf
+            ? "Shaded by sets, weighted toward the last few days."
+            : "Shaded by sets on this day."
+      }}
       <a :href="asOf ? '/help/acute-load/#freshness' : '/help/acute-load/'">How it works</a>
     </p>
   </section>

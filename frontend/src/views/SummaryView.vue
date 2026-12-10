@@ -12,8 +12,11 @@ import { track } from "../lib/loading";
 import { api } from "../lib/api";
 import { dayKey, dayRange, formatDay, shiftDay, today } from "../lib/lifting";
 import { session } from "../lib/session";
+import { useExperiment } from "../lib/experiments";
+import { useWeekNeighbors } from "../lib/day-nav";
 import { useWeighIns, withLoad } from "../lib/body-weight";
 import {
+  acuteWindow,
   compact,
   formatWeek,
   signed,
@@ -41,6 +44,8 @@ const isThisWeek = computed(() => week.value === thisWeek.value);
 function openWeek(start: string) {
   router.replace({ query: start >= thisWeek.value ? {} : { week: start } });
 }
+// The arrows skip weeks with nothing logged, like the day summary's (lib/day-nav.ts).
+const neighbors = useWeekNeighbors(week);
 
 
 const entries = ref<SummaryEntry[]>([]);
@@ -71,12 +76,15 @@ watch(
   { immediate: true },
 );
 
-// This week's entries (the request also covers the week before, for the comparisons).
-const weekEntries = computed(() => {
-  const end = shiftDay(week.value, 7);
+// The body map's entries: this week, or for beta testers on "rolling", the last 7 days (the
+// request reaches back far enough: it starts the Monday before this week's).
+const acuteVariant = useExperiment("acute-window");
+const acute = computed(() => acuteWindow(week.value, today(), acuteVariant.value));
+const acuteEntries = computed(() => {
+  const { from, to } = acute.value;
   return entries.value.filter((e) => {
     const day = dayKey(e.performed_at);
-    return day >= week.value && day < end;
+    return day >= from && day < to;
   });
 });
 // Volume counts body weight on bodyweight and assisted exercises (lib/body-weight.ts).
@@ -114,7 +122,13 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
     </header>
 
     <div class="week-nav">
-      <button type="button" class="btn icon-btn" aria-label="Previous week" @click="openWeek(shiftDay(week, -7))">
+      <button
+        type="button"
+        class="btn icon-btn"
+        aria-label="Previous week with logs"
+        :disabled="!neighbors?.previous"
+        @click="neighbors?.previous && openWeek(neighbors.previous)"
+      >
         ‹
       </button>
       <div class="week-label">
@@ -124,9 +138,9 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
       <button
         type="button"
         class="btn icon-btn"
-        aria-label="Next week"
-        :disabled="isThisWeek"
-        @click="openWeek(shiftDay(week, 7))"
+        aria-label="Next week with logs"
+        :disabled="!neighbors?.next"
+        @click="neighbors?.next && openWeek(neighbors.next)"
       >
         ›
       </button>
@@ -138,9 +152,13 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
     <template v-else>
       <SummaryStats label="Week totals" :stats="stats" :vs-label="vsLabel" />
 
-      <!-- Same scope as this page: this week's entries only, weighted toward the most recent
-           days as of today (this week) or Sunday (a past week). -->
-      <MuscleHeatCard :entries="weekEntries" :as-of="isThisWeek ? today() : shiftDay(week, 6)" />
+      <!-- This week's entries (or the last 7 days, a Beta choice), weighted toward the most
+           recent days as of today (this week) or Sunday (a past week). -->
+      <MuscleHeatCard
+        :entries="acuteEntries"
+        :as-of="acute.asOf"
+        :rolling="acute.from !== week"
+      />
 
       <p v-if="!summary.total.sets" class="muted">
         Nothing logged {{ isThisWeek ? "yet this week" : `the week of ${formatWeek(week)}` }}.

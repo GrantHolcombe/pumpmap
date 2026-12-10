@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convert, dayKey } from "./lifting";
-import { compact, daysBetween, formatWeek, freshness, loadLabel, muscleLoad, signed, summarizeWeek, totals, trainedDays, weekStart, type SummaryEntry } from "./summary";
+import { ACUTE_LAMBDA, acuteWindow, compact, daysBetween, FRESHNESS_HALF_LIFE, formatWeek, freshness, loadLabel, muscleLoad, signed, summarizeWeek, totals, trainedDays, weekStart, type SummaryEntry } from "./summary";
 
 let id = 0;
 // Noon local time on a day, so the entry lands on that local day in any time zone.
@@ -200,23 +200,39 @@ describe("muscleLoad", () => {
     expect(muscleLoad([]).every((g) => g.sets === 0 && g.intensity === 0)).toBe(true);
   });
 
-  it("with an as-of day, weights sets by freshness: x1 that day, 0.1 less per day before", () => {
+  it("with an as-of day, weights sets by freshness: x1 that day, x0.75 per day before", () => {
     const l = load2(
       [
         entry("2026-11-29", "Squat", "Legs", { sets: 4 }), // Sunday: x1 -> 4
-        entry("2026-11-24", "Bench Press", "Chest", { sets: 6 }), // Tuesday, 5 days before: x0.5 -> 3
+        entry("2026-11-27", "Bench Press", "Chest", { sets: 8 }), // Friday, 2 days before: x0.5625 -> 4.5
       ],
       "2026-11-29",
     );
-    expect(l.Legs).toMatchObject({ sets: 4, weighted: 4, intensity: 1, lastDay: "2026-11-29" });
-    expect(l.Chest).toMatchObject({ sets: 6, intensity: 0.75, lastDay: "2026-11-24" });
-    expect(l.Chest!.weighted).toBeCloseTo(3);
+    expect(l.Chest).toMatchObject({ sets: 8, intensity: 1, lastDay: "2026-11-27" });
+    expect(l.Chest!.weighted).toBeCloseTo(4.5);
+    expect(l.Legs).toMatchObject({ sets: 4, weighted: 4, lastDay: "2026-11-29" });
+    expect(l.Legs!.intensity).toBeCloseTo(4 / 4.5);
   });
 
-  it("freshness bottoms out at zero and ignores the future", () => {
-    expect([0, 1, 6, 10, 20].map(freshness).map((f) => Math.round(f * 10) / 10)).toEqual([1, 0.9, 0.4, 0, 0]);
+  it("freshness is the EWMA decay for a 7-day window (Williams et al. 2017: lambda = 2 / (N + 1))", () => {
+    expect(ACUTE_LAMBDA).toBe(0.25);
+    const two = (n: number) => Math.round(n * 100) / 100;
+    expect([0, 1, 2, 3, 4, 5, 6].map(freshness).map(two)).toEqual([1, 0.75, 0.56, 0.42, 0.32, 0.24, 0.18]);
+    expect(freshness(1) / freshness(0)).toBeCloseTo(freshness(6) / freshness(5)); // a fixed ratio
+    expect(FRESHNESS_HALF_LIFE).toBeCloseTo(2.41, 2);
+    expect(freshness(FRESHNESS_HALF_LIFE)).toBeCloseTo(0.5);
     expect(freshness(-1)).toBe(1);
     expect(daysBetween("2026-11-30", "2026-12-02")).toBe(2);
+  });
+
+  it("acuteWindow: past weeks run Monday to Sunday; this week is Monday to today, or the last 7 days", () => {
+    // Monday Dec 7 2026; today Wednesday Dec 9.
+    expect(acuteWindow("2026-11-30", "2026-12-09", "rolling")).toEqual({ from: "2026-11-30", to: "2026-12-07", asOf: "2026-12-06" });
+    expect(acuteWindow("2026-11-30", "2026-12-09", "week")).toEqual({ from: "2026-11-30", to: "2026-12-07", asOf: "2026-12-06" });
+    expect(acuteWindow("2026-12-07", "2026-12-09", "week")).toEqual({ from: "2026-12-07", to: "2026-12-14", asOf: "2026-12-09" });
+    expect(acuteWindow("2026-12-07", "2026-12-09", "rolling")).toEqual({ from: "2026-12-03", to: "2026-12-10", asOf: "2026-12-09" });
+    // On Sunday the current week is still "this week".
+    expect(acuteWindow("2026-12-07", "2026-12-13", "rolling")).toEqual({ from: "2026-12-07", to: "2026-12-14", asOf: "2026-12-13" });
   });
 
   it("labels sets in words", () => {
