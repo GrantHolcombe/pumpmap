@@ -83,6 +83,10 @@ export interface ExerciseFields {
   name: string;
   equipment: (typeof EQUIPMENT)[number];
   muscle_group: (typeof MUSCLE_GROUPS)[number];
+  /** null: weights. Otherwise the share of body weight one rep moves (1-100). */
+  body_weight_pct?: number | null;
+  /** The logged weight is the assist; needs body_weight_pct. */
+  assisted?: boolean;
 }
 
 /** A lift, quick or per set; or, for a Cardio exercise, a time. */

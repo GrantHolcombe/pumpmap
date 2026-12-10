@@ -53,3 +53,27 @@ test("with a weigh-in, bodyweight and assisted sets count toward volume", async 
   const totals = page.getByRole("region", { name: "Week totals" });
   await expect(totals.locator(".stat").filter({ hasText: "Volume" })).toContainText("7,200 lb");
 });
+
+test("a custom exercise can be bodyweight or assisted, and switched back", async ({ page, signIn }) => {
+  await signIn();
+  await page.getByRole("button", { name: "+ New custom exercise" }).click();
+  await page.getByLabel("Name").fill("Dip Station");
+  await page.getByLabel("Weight logged").selectOption({ label: "Added weight" });
+  await expect(page.getByLabel("Body weight %")).toHaveValue("100");
+  await page.getByRole("button", { name: "Create" }).click();
+
+  await expect(page.getByRole("heading", { name: "Dip Station" })).toBeVisible();
+  await expect(page.getByLabel("Added weight (lb)", { exact: true })).toBeVisible();
+
+  const edit = async (kind: string, share?: string) => {
+    await page.getByRole("button", { name: "Edit this custom exercise" }).click();
+    await page.getByLabel("Weight logged").selectOption({ label: kind });
+    if (share) await page.getByLabel("Body weight %").fill(share);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status")).toHaveText("Saved");
+  };
+  await edit("Assist", "90");
+  await expect(page.getByLabel("Assist (lb)", { exact: true })).toBeVisible();
+  await edit("Weight lifted");
+  await expect(page.getByLabel("Weight (lb)", { exact: true })).toBeVisible();
+});

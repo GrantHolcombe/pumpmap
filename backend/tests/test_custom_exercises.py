@@ -109,3 +109,63 @@ def test_delete_custom_removes_its_logs(client, signed_in):
     assert "Hammer Strength Row" not in names(client, headers)
     assert client.get("/api/exercises/recent", headers=headers).json() == []
     assert client.get("/api/stats", headers=headers).json()["entries"] == 0
+
+
+def test_bodyweight_and_assisted_custom_exercises(client, signed_in):
+    headers = signed_in()
+    weighted = create(client, headers, name="Weighted Dip Station", muscle="Chest").json()
+    assert weighted["body_weight_pct"] is None and weighted["assisted"] is False
+
+    res = client.post(
+        "/api/exercises",
+        json={
+            "name": "Assisted Dip",
+            "equipment": "Machine",
+            "muscle_group": "Chest",
+            "body_weight_pct": 100,
+            "assisted": True,
+        },
+        headers=headers,
+    )
+    assert res.status_code == 201
+    assert res.json()["body_weight_pct"] == 100 and res.json()["assisted"] is True
+
+    # Weights to bodyweight, then back: null clears assisted too.
+    url = f"/api/exercises/{weighted['id']}"
+    res = client.patch(url, json={"body_weight_pct": 90}, headers=headers)
+    assert res.status_code == 200 and res.json()["body_weight_pct"] == 90
+    res = client.patch(url, json={"assisted": True}, headers=headers)
+    assert res.json()["assisted"] is True
+    res = client.patch(url, json={"body_weight_pct": None}, headers=headers)
+    assert res.status_code == 200
+    assert res.json()["body_weight_pct"] is None and res.json()["assisted"] is False
+    listed = {e["id"]: e for e in client.get("/api/exercises", headers=headers).json()}
+    assert listed[weighted["id"]]["body_weight_pct"] is None
+
+
+def test_body_weight_rules(client, signed_in):
+    headers = signed_in()
+    base = {"name": "Thing", "equipment": "Other", "muscle_group": "Back"}
+
+    def post(**extra):
+        return client.post("/api/exercises", json=base | extra, headers=headers)
+
+    assert post(body_weight_pct=0).status_code == 422
+    assert post(body_weight_pct=101).status_code == 422
+    assert post(assisted=True).status_code == 422  # assisted needs a share
+    assert post(muscle_group="Cardio", body_weight_pct=50).status_code == 422
+
+    ex = post().json()
+    url = f"/api/exercises/{ex['id']}"
+    assert client.patch(url, json={"assisted": True}, headers=headers).status_code == 422
+    assert client.patch(url, json={"assisted": None}, headers=headers).status_code == 422
+    assert (
+        client.patch(url, json={"body_weight_pct": None, "assisted": True}, headers=headers)
+    ).status_code == 422
+    client.patch(url, json={"body_weight_pct": 50}, headers=headers)
+    # Turning a bodyweight exercise into cardio would leave it a load it can't use.
+    assert client.patch(url, json={"muscle_group": "Cardio"}, headers=headers).status_code == 422
+    res = client.patch(
+        url, json={"muscle_group": "Cardio", "body_weight_pct": None}, headers=headers
+    )
+    assert res.status_code == 200

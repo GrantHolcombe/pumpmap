@@ -22,6 +22,7 @@ from app.schemas import (
     LogWithExercise,
     RecentExercise,
     SetIn,
+    check_load,
 )
 
 router = APIRouter(prefix="/api", tags=["exercises"])
@@ -98,8 +99,18 @@ def update_exercise(
                 f"Free can edit {limit} custom exercises. Go Pro to edit this one, or delete it."
             )
     changes = body.model_dump(exclude_unset=True)
-    if any(v is None for v in changes.values()):
+    # body_weight_pct may be null (back to weights); nothing else may.
+    if any(v is None for k, v in changes.items() if k != "body_weight_pct"):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Fields can't be empty")
+    if "body_weight_pct" in changes and changes["body_weight_pct"] is None:
+        changes.setdefault("assisted", False)
+    problem = check_load(
+        changes.get("muscle_group", exercise.muscle_group),
+        changes.get("body_weight_pct", exercise.body_weight_pct),
+        changes.get("assisted", exercise.assisted),
+    )
+    if problem:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
     if "name" in changes and _name_taken(db, user, changes["name"], except_id=exercise.id):
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"You already have an exercise called {changes['name']}."
