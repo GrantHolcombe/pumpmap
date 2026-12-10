@@ -43,7 +43,7 @@ def delete(client, headers, email="lifter@example.com"):
 @pytest.fixture
 def lifter(client, signed_in):
     """A signed-in account with a bit of everything: quick, per-set and cardio entries, a
-    custom exercise, a workout and a routine."""
+    custom exercise, a routine and a run of it."""
     h = signed_in()
     bench, squat = ex_id(client, h, "Bench Press"), ex_id(client, h, "Back Squat")
     treadmill = ex_id(client, h, "Treadmill")
@@ -52,18 +52,22 @@ def lifter(client, signed_in):
         json={"name": "Sled Push", "equipment": "Other", "muscle_group": "Legs"},
         headers=h,
     ).json()
-    quick = log(client, h, bench, {"weight": 135, "reps": 8, "sets": 3})
-    per_set = log(
-        client, h, squat, {"set_details": [{"weight": 185, "reps": 5}, {"weight": 205, "reps": 3}]}
+    routine = client.post(
+        "/api/routines", json={"name": "Day 1", "exercise_ids": [squat, custom["id"]]}, headers=h
+    ).json()
+    run = client.post("/api/workouts", json={"routine_id": routine["id"]}, headers=h).json()
+    log(client, h, bench, {"weight": 135, "reps": 8, "sets": 3, "workout_id": run["id"]})
+    log(
+        client,
+        h,
+        squat,
+        {
+            "set_details": [{"weight": 185, "reps": 5}, {"weight": 205, "reps": 3}],
+            "workout_id": run["id"],
+        },
     )
     log(client, h, treadmill, {"duration_seconds": 1200})
     log(client, h, custom["id"], {"weight": 90, "reps": 20, "sets": 1, "unit": "kg"})
-    client.post(
-        "/api/workouts", json={"name": "Push", "entry_ids": [quick["id"], per_set["id"]]}, headers=h
-    )
-    client.post(
-        "/api/routines", json={"name": "Day 1", "exercise_ids": [squat, custom["id"]]}, headers=h
-    )
     return h
 
 
@@ -87,10 +91,10 @@ def test_export_has_everything_in_order(client, lifter):
         "Sled Push",
     ]
     quick, per_set, cardio, custom = entries
-    assert (quick["weight"], quick["reps"], quick["sets"], quick["workout"]) == (135, 8, 3, "Push")
+    assert (quick["weight"], quick["reps"], quick["sets"], quick["workout"]) == (135, 8, 3, "Day 1")
     assert quick["set_details"] == []
     assert per_set["set_details"] == [{"weight": 185, "reps": 5}, {"weight": 205, "reps": 3}]
-    assert per_set["workout"] == "Push"
+    assert per_set["workout"] == "Day 1"
     assert (cardio["duration_seconds"], cardio["weight"], cardio["workout"]) == (1200, None, None)
     assert (custom["unit"], custom["muscle_group"]) == ("kg", "Legs")
     assert entries[0]["performed_at"].endswith("+00:00")

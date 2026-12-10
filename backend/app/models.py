@@ -326,7 +326,8 @@ class RoutineExercise(Base):
 
 
 class Workout(Base):
-    """A named group of log entries from one session. Grouping is optional."""
+    """One run of a routine (internal: no UI or naming since 2026-12-10's daily summaries); it
+    takes the routine's name. Older rows may be manual groups from before then."""
 
     __tablename__ = "workout"
 

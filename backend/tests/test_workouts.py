@@ -1,4 +1,6 @@
-"""Workouts (grouping entries) and routines (saved exercise lists)."""
+"""Routine runs (workouts) and routines (saved exercise lists)."""
+
+from urllib.parse import urlencode
 
 
 def ex_id(client, headers, name):
@@ -11,51 +13,39 @@ def log(client, headers, exercise, **extra):
     return client.post(f"/api/exercises/{exercise}/logs", json=body, headers=headers).json()
 
 
-def test_group_rename_and_ungroup(client, signed_in):
+def start(client, headers, routine_id):
+    return client.post("/api/workouts", json={"routine_id": routine_id}, headers=headers)
+
+
+def routine(client, headers, name, exercise_ids):
+    body = {"name": name, "exercise_ids": exercise_ids}
+    return client.post("/api/routines", json=body, headers=headers).json()
+
+
+def test_no_manual_grouping(client, signed_in):
+    """Daily summaries replaced grouping (2026-12-10): a workout needs a routine, and can't be
+    renamed, regrouped or ungrouped."""
     h = signed_in()
-    bench, squat = ex_id(client, h, "Bench Press"), ex_id(client, h, "Back Squat")
-    a, b, c = log(client, h, bench), log(client, h, squat), log(client, h, squat)
-
-    w = client.post(
-        "/api/workouts", json={"name": "Push", "entry_ids": [a["id"], b["id"]]}, headers=h
+    bench = ex_id(client, h, "Bench Press")
+    a = log(client, h, bench)
+    res = client.post("/api/workouts", json={"name": "Push", "entry_ids": [a["id"]]}, headers=h)
+    assert res.status_code == 422
+    w = start(client, h, routine(client, h, "Push", [bench])["id"]).json()
+    assert (
+        client.patch(f"/api/workouts/{w['id']}", json={"name": "x"}, headers=h).status_code == 405
     )
-    assert w.status_code == 201
-    workout = w.json()
-    assert [e["id"] for e in workout["entries"]] == [a["id"], b["id"]]
-    assert workout["entries"][0]["exercise"]["name"] == "Bench Press"
-
-    # Replacing the entries moves c in and b out; renaming works alongside.
-    w = client.patch(
-        f"/api/workouts/{workout['id']}", json={"name": "Legs", "entry_ids": [c["id"]]}, headers=h
-    ).json()
-    assert (w["name"], [e["id"] for e in w["entries"]]) == ("Legs", [c["id"]])
-
-    # The day's logs say which workout each entry is in.
-    logs = client.get(f"/api/exercises/{squat}/logs", headers=h).json()
-    assert {e["id"]: e["workout_id"] for e in logs} == {b["id"]: None, c["id"]: workout["id"]}
-
-    # Deleting ungroups; entries stay.
-    assert client.delete(f"/api/workouts/{workout['id']}", headers=h).status_code == 204
-    logs = client.get(f"/api/exercises/{squat}/logs", headers=h).json()
-    assert len(logs) == 2 and all(e["workout_id"] is None for e in logs)
+    assert client.delete(f"/api/workouts/{w['id']}", headers=h).status_code == 405
 
 
 def test_workouts_are_private(client, signed_in):
     alice, bob = signed_in("alice@example.com"), signed_in("bob@example.com")
     bench = ex_id(client, alice, "Bench Press")
-    mine = log(client, alice, bench)
+    mine = routine(client, alice, "A", [bench])
     theirs = log(client, bob, bench)
 
-    # Bob can't group Alice's entry, see her workout, or log into it.
-    assert (
-        client.post(
-            "/api/workouts", json={"name": "x", "entry_ids": [mine["id"]]}, headers=bob
-        ).status_code
-        == 404
-    )
-    w = client.post(
-        "/api/workouts", json={"name": "A", "entry_ids": [mine["id"]]}, headers=alice
-    ).json()
+    # Bob can't start Alice's routine, see her run, or log into it.
+    assert start(client, bob, mine["id"]).status_code == 404
+    w = start(client, alice, mine["id"]).json()
     assert client.get(f"/api/workouts/{w['id']}", headers=bob).status_code == 404
     r = client.post(
         f"/api/exercises/{bench}/logs",
@@ -64,6 +54,48 @@ def test_workouts_are_private(client, signed_in):
     )
     assert r.status_code == 404
     assert theirs["workout_id"] is None
+    assert runs(client, bob, "2000-01-01T00:00:00Z", "2000-02-01T00:00:00Z").json() == []
+
+
+def runs(client, headers, start, end):
+    return client.get("/api/workouts?" + urlencode({"start": start, "end": end}), headers=headers)
+
+
+def test_runs_for_a_day(client, signed_in):
+    """A day's runs: started that day, or with an entry logged that day (a backfill)."""
+    from datetime import UTC, datetime, timedelta
+
+    h = signed_in()
+    squat, bench = ex_id(client, h, "Back Squat"), ex_id(client, h, "Bench Press")
+    legs, push = routine(client, h, "Legs", [squat]), routine(client, h, "Push", [bench])
+    started = start(client, h, legs["id"]).json()
+    assert started["name"] == "Legs" and started["created_at"]
+    # Push started now, but its one entry is backdated to ten days ago.
+    old = start(client, h, push["id"]).json()
+    when = (datetime.now(UTC) - timedelta(days=10)).replace(microsecond=0)
+    log(client, h, bench, workout_id=old["id"], performed_at=when.isoformat())
+
+    now = datetime.now(UTC)
+    today = runs(
+        client, h, (now - timedelta(hours=1)).isoformat(), (now + timedelta(hours=1)).isoformat()
+    )
+    assert [w["name"] for w in today.json()] == ["Legs", "Push"]
+    then = runs(
+        client, h, (when - timedelta(hours=1)).isoformat(), (when + timedelta(hours=1)).isoformat()
+    )
+    assert [w["name"] for w in then.json()] == ["Push"]
+    assert [e["exercise"]["name"] for e in then.json()[0]["entries"]] == ["Bench Press"]
+
+    # A deleted routine's runs drop out.
+    client.delete(f"/api/routines/{legs['id']}", headers=h)
+    today = runs(
+        client, h, (now - timedelta(hours=1)).isoformat(), (now + timedelta(hours=1)).isoformat()
+    )
+    assert [w["name"] for w in today.json()] == ["Push"]
+
+    bad = runs(client, h, "2026-01-02T00:00:00Z", "2026-01-01T00:00:00Z")
+    assert bad.status_code == 422
+    assert runs(client, h, "2026-01-01T00:00:00Z", "2026-06-01T00:00:00Z").status_code == 422
 
 
 def test_routine_crud_and_order(client, signed_in):
@@ -99,10 +131,8 @@ def test_start_a_routine_and_log_into_it(client, signed_in):
         "/api/routines", json={"name": "Day 1", "exercise_ids": [squat, bench]}, headers=h
     ).json()
 
-    w = client.post(
-        "/api/workouts", json={"name": "Day 1", "routine_id": routine["id"]}, headers=h
-    ).json()
-    assert w["entries"] == []
+    w = start(client, h, routine["id"]).json()
+    assert (w["name"], w["entries"]) == ("Day 1", [])
     assert [e["name"] for e in w["routine_exercises"]] == ["Back Squat", "Bench Press"]
 
     entry = log(client, h, squat, workout_id=w["id"])

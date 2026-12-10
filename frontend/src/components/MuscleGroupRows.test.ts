@@ -21,7 +21,7 @@ describe("MuscleGroupRows", () => {
     expect(items[2]).toContain("Not trained");
   });
 
-  it("without compare: no previous bars, diffs or legend (a single workout)", () => {
+  it("without compare: no previous bars, diffs or legend (a single day)", () => {
     const w = mount(MuscleGroupRows, { props: { groups: rows, unit: "lb" } });
     expect(w.find(".bar.before").exists()).toBe(false);
     expect(w.find(".legend").exists()).toBe(false);
@@ -62,7 +62,7 @@ describe("SummaryStats", () => {
     { label: "Days trained", value: "2", diff: "" },
   ];
   it("shows the comparison line only when asked", () => {
-    const plain = mount(SummaryStats, { props: { label: "Workout summary", stats } });
+    const plain = mount(SummaryStats, { props: { label: "Day summary", stats } });
     expect(plain.findAll("small")).toHaveLength(0);
     const compared = mount(SummaryStats, { props: { label: "Week totals", stats, vsLabel: "vs last week" } });
     const lines = compared.findAll("small").map((s) => s.text());

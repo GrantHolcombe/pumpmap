@@ -49,7 +49,7 @@ test("with a weigh-in, bodyweight and assisted sets count toward volume", async 
   await expect(page.getByRole("status")).toHaveText("Logged");
   await page.getByRole("button", { name: "Back" }).click();
 
-  await page.getByRole("link", { name: "This week" }).click();
+  await page.getByRole("link", { name: "Weekly summary" }).click();
   const totals = page.getByRole("region", { name: "Week totals" });
   await expect(totals.locator(".stat").filter({ hasText: "Volume" })).toContainText("7,200 lb");
 });

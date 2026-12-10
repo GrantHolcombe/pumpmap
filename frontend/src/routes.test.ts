@@ -48,14 +48,14 @@ describe("backTarget", () => {
   it("steps back to a parent you came from", () => {
     expect(backTarget(at("/exercise/1/progress"), at("/exercise/1"))).toBe("history");
     expect(backTarget(at("/exercise/1"), at("/?day=2026-12-01"))).toBe("history");
-    expect(backTarget(at("/exercise/1?workout=4"), at("/workout/4"))).toBe("history");
-    expect(backTarget(at("/workout/4"), at("/routines"))).toBe("history");
+    expect(backTarget(at("/exercise/1?workout=4&day=2026-12-01"), at("/day/2026-12-01"))).toBe("history");
+    expect(backTarget(at("/day/2026-12-01"), at("/routines"))).toBe("history");
   });
 
   it("never steps back down or sideways (the chart ↔ exercise loop)", () => {
     expect(backTarget(at("/exercise/1"), at("/exercise/1/progress"))).toBe("/");
-    expect(backTarget(at("/exercise/1?workout=4"), at("/exercise/2?workout=4"))).toBe("/workout/4");
-    expect(backTarget(at("/workout/4"), at("/exercise/1?workout=4"))).toBe("/");
+    expect(backTarget(at("/exercise/1?workout=4&day=2026-12-01"), at("/exercise/2?workout=4&day=2026-12-01"))).toBe("/day/2026-12-01");
+    expect(backTarget(at("/day/2026-12-01"), at("/exercise/1?workout=4&day=2026-12-01"))).toBe("/");
   });
 
   it("a nested parent has to be the same one", () => {
@@ -64,7 +64,8 @@ describe("backTarget", () => {
 
   it("opened directly, goes to the default parent", () => {
     expect(backTarget(at("/exercise/1/progress"))).toBe("/exercise/1");
-    expect(backTarget(at("/exercise/1?workout=4"))).toBe("/workout/4");
+    expect(backTarget(at("/exercise/1?day=2026-12-01"))).toBe("/day/2026-12-01");
+    expect(backTarget(at("/exercise/1?workout=4"))).toBe("/");
     expect(backTarget(at("/routines/new"))).toBe("/routines");
   });
 });

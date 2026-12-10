@@ -4,6 +4,8 @@
 // (`npm run nav:diagram`). Adding a screen: give it meta.screen and meta.back here first.
 import type { RouteRecordRaw } from "vue-router";
 
+const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
 export const routes: RouteRecordRaw[] = [
   {
     path: "/signin",
@@ -17,11 +19,11 @@ export const routes: RouteRecordRaw[] = [
     props: (route) => ({ id: Number(route.params.id) }),
     meta: {
       screen: "Exercise",
-      // Opened from Home (search, a day) or a workout. Opened directly, back to its workout if
-      // it's part of one.
+      // Opened from Home (search, a day) or a day summary (?day=2026-12-10, also set while
+      // following a routine). Opened directly, back to that day if it has one.
       back: {
-        parents: ["/", "/workout/:id"],
-        fallback: (route) => (route.query.workout ? `/workout/${String(route.query.workout)}` : "/"),
+        parents: ["/", "/day/:date"],
+        fallback: (route) => (isDay(route.query.day) ? `/day/${route.query.day}` : "/"),
       },
     },
   },
@@ -32,11 +34,24 @@ export const routes: RouteRecordRaw[] = [
     meta: { screen: "Progress chart", back: { parents: ["/exercise/:id"] } },
   },
   {
+    path: "/day/:date",
+    component: () => import("./views/DayView.vue"),
+    props: (route) => ({ date: String(route.params.date) }),
+    // From Home (a day), a day in the week summary, or a routine just started.
+    meta: { screen: "Day summary", back: { parents: ["/", "/summary", "/routines"] } },
+  },
+  {
+    // Workout pages became day summaries (2026-12-10): old links open the run's day.
     path: "/workout/:id",
-    component: () => import("./views/WorkoutView.vue"),
-    props: (route) => ({ id: Number(route.params.id) }),
-    // From Home (a day) or started from Routines.
-    meta: { screen: "Workout", back: { parents: ["/", "/routines"] } },
+    component: () => import("./views/DayView.vue"),
+    beforeEnter: async (to) => {
+      try {
+        const [{ api }, { workoutDay }] = await Promise.all([import("./lib/api"), import("./lib/workout")]);
+        return `/day/${workoutDay(await api.workout(Number(to.params.id)))}`;
+      } catch {
+        return "/";
+      }
+    },
   },
   {
     path: "/routines",
@@ -73,7 +88,7 @@ export const routes: RouteRecordRaw[] = [
     meta: {
       screen: "Go Pro",
       back: {
-        parents: ["/settings", "/", "/routines", "/summary", "/workout/:id", "/exercise/:id/progress"],
+        parents: ["/settings", "/", "/routines", "/exercise/:id/progress"],
       },
     },
   },

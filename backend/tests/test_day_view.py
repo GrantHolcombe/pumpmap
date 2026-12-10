@@ -48,3 +48,40 @@ def test_range_validation(client, signed_in):
     assert day(client, headers, "2026-01-01T00:00:00Z", "2026-12-01T00:00:00Z").status_code == 422
     assert day(client, headers, "2026-11-20T00:00:00", "2026-11-21T00:00:00").status_code == 422
     assert client.get("/api/logs", headers=headers).status_code == 422
+
+
+def neighbors(client, headers, start, end):
+    return client.get(
+        "/api/logs/neighbors?" + urlencode({"start": start, "end": end}), headers=headers
+    )
+
+
+def test_neighbors_skip_empty_days(client, signed_in):
+    """The day arrows jump to the nearest days with something logged (Grant, 2026-12-10)."""
+    headers = signed_in()
+    bench = exercise_id(client, headers, "Bench Press")
+    log(client, headers, bench, "2026-11-10T18:00:00Z")
+    log(client, headers, bench, "2026-11-12T09:00:00Z")
+    log(client, headers, bench, "2026-11-20T18:00:00Z")  # the day itself (UTC-8)
+    log(client, headers, bench, "2026-11-25T18:00:00Z")
+    log(client, headers, bench, "2026-11-28T18:00:00Z")
+
+    day = ("2026-11-20T00:00:00-08:00", "2026-11-21T00:00:00-08:00")
+    res = neighbors(client, headers, *day)
+    assert res.status_code == 200
+    assert res.json() == {
+        "previous": "2026-11-12T09:00:00Z",
+        "next": "2026-11-25T18:00:00Z",
+    }
+
+    # Nothing before the first entry or after the last.
+    first = neighbors(client, headers, "2026-11-10T00:00:00-08:00", "2026-11-11T00:00:00-08:00")
+    assert first.json()["previous"] is None
+    last = neighbors(client, headers, "2026-11-28T00:00:00-08:00", "2026-11-29T00:00:00-08:00")
+    assert last.json()["next"] is None
+
+    # Only your own entries count.
+    other = signed_in("other@example.com")
+    assert neighbors(client, other, *day).json() == {"previous": None, "next": None}
+    bad = neighbors(client, headers, day[1], day[0])
+    assert bad.status_code == 422

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // "Acute load": the body outline shaded by how much each muscle group did, with the same
-// numbers as a list for anyone who can't rely on the colors. Pro in the plan; ungated until
-// billing (ROADMAP.md).
+// numbers as a list for anyone who can't rely on the colors. Free (Grant, 2026-12-10: the app
+// is named after it).
 //
-// Its scope is the summary it's on (Grant, 2026-12-02): a workout page passes that workout's
+// Its scope is the summary it's on (Grant, 2026-12-02): a day summary passes that day's
 // entries, the week summary passes that week's. Shading is each group's sets relative to the
 // most-trained group in those entries (lib/summary.ts muscleLoad). The week also passes `asOf`
 // (today, or a past week's Sunday) so recent sets count more (x1 that day, 0.1 less per day
@@ -80,7 +80,7 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
     </div>
     <!-- One line here; the knowledge base (pages/help/acute-load.html) explains the rest. -->
     <p class="note">
-      {{ asOf ? "Shaded by sets, weighted toward the last few days." : "Shaded by sets in this workout." }}
+      {{ asOf ? "Shaded by sets, weighted toward the last few days." : "Shaded by sets on this day." }}
       <a :href="asOf ? '/help/acute-load/#freshness' : '/help/acute-load/'">How it works</a>
     </p>
   </section>

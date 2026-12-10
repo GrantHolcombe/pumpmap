@@ -30,7 +30,7 @@ test("the knowledge base is public, and the app links into it", async ({ page, s
   await page.getByRole("button", { name: "Log it" }).click();
   await expect(page.getByRole("status")).toHaveText("Logged");
   await page.getByRole("button", { name: "Back" }).click();
-  await page.getByRole("link", { name: "This week" }).click();
+  await page.getByRole("link", { name: "Weekly summary" }).click();
   await page.getByRole("region", { name: "Acute load" }).getByRole("link", { name: "How it works" }).click();
   await expect(page).toHaveURL(/\/help\/acute-load\/#freshness$/);
   await expect(page.getByRole("heading", { name: "Freshness: recent days count more" })).toBeInViewport();

@@ -17,7 +17,7 @@ never goes sideways or down:
   loop, or if a default goes somewhere that isn't a parent.
 
 Forward links (solid arrows) can go anywhere, including up the tree (an exercise links to its
-workout) or to itself (Next in a workout). Only Back (dashed) has to follow the tree. Every screen uses the shared `BackButton` component (`lib/back.ts`); a screen never
+day summary) or to itself (Next in a routine). Only Back (dashed) has to follow the tree. Every screen uses the shared `BackButton` component (`lib/back.ts`); a screen never
 writes its own Back.
 
 This came from a real bug: the progress chart's Back opened the exercise as a new page, so the
@@ -39,15 +39,15 @@ exercise's Back returned to the chart and the two looped (see `HUMAN_IN_THE_LOOP
 | --- | --- | --- | --- |
 | Sign in | `/signin` | `SignInView.vue` | none |
 | Home | `/` | `HomeView.vue` | none |
-| Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Workout (default depends on the page; see routes.ts) |
+| Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Day summary (default depends on the page; see routes.ts) |
 | Progress chart | `/exercise/:id/progress` | `ProgressView.vue` | Exercise (default Exercise) |
-| Workout | `/workout/:id` | `WorkoutView.vue` | Home, Routines (default Home) |
+| Day summary | `/day/:date` | `DayView.vue` | Home, Week summary, Routines (default Home) |
 | Routines | `/routines` | `RoutinesView.vue` | Home (default Home) |
 | Routine editor | `/routines/:id` | `RoutineEditView.vue` | Routines (default Routines) |
 | Week summary | `/summary` | `SummaryView.vue` | Home (default Home) |
 | Settings | `/settings` | `SettingsView.vue` | Home (default Home) |
 | Body stats | `/body` | `BodyView.vue` | Home, Settings (default Home) |
-| Go Pro | `/pro` | `ProView.vue` | Settings, Home, Routines, Week summary, Workout, Progress chart (default Settings) |
+| Go Pro | `/pro` | `ProView.vue` | Settings, Home, Routines, Progress chart (default Settings) |
 
 ```mermaid
 flowchart TD
@@ -55,7 +55,7 @@ flowchart TD
   home["Home<br/>/"]
   exercise["Exercise<br/>/exercise/:id"]
   progress_chart["Progress chart<br/>/exercise/:id/progress"]
-  workout["Workout<br/>/workout/:id"]
+  day_summary["Day summary<br/>/day/:date"]
   routines["Routines<br/>/routines"]
   routine_editor["Routine editor<br/>/routines/:id"]
   week_summary["Week summary<br/>/summary"]
@@ -63,30 +63,32 @@ flowchart TD
   body_stats["Body stats<br/>/body"]
   go_pro["Go Pro<br/>/pro"]
   sign_in --> home
-  home --> workout
   home --> exercise
   home --> routines
   home --> body_stats
   home --> settings
   home --> week_summary
+  home --> day_summary
   exercise --> home
-  exercise --> workout
-  exercise --> exercise
+  exercise --> day_summary
   exercise --> progress_chart
-  workout --> exercise
-  workout --> home
-  routines --> workout
+  day_summary --> home
+  day_summary --> day_summary
+  day_summary --> exercise
+  routines --> day_summary
   routines --> routine_editor
   routine_editor --> routines
+  week_summary --> day_summary
   settings --> body_stats
   settings --> sign_in
   settings --> go_pro
   go_pro --> settings
   exercise -. Back .-> home
-  exercise -. Back .-> workout
+  exercise -. Back .-> day_summary
   progress_chart -. Back .-> exercise
-  workout -. Back .-> home
-  workout -. Back .-> routines
+  day_summary -. Back .-> home
+  day_summary -. Back .-> week_summary
+  day_summary -. Back .-> routines
   routines -. Back .-> home
   routine_editor -. Back .-> routines
   week_summary -. Back .-> home
@@ -96,8 +98,6 @@ flowchart TD
   go_pro -. Back .-> settings
   go_pro -. Back .-> home
   go_pro -. Back .-> routines
-  go_pro -. Back .-> week_summary
-  go_pro -. Back .-> workout
   go_pro -. Back .-> progress_chart
 ```
 

@@ -65,12 +65,12 @@ describe("MuscleHeatCard", () => {
     expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/#freshness");
   });
 
-  it("workout mode: no weighting, no last day; the note says so", () => {
+  it("day mode: no weighting, no last day; the note says so", () => {
     const w = card([entry("Chest", 6, "2026-12-01"), entry("Legs", 4, "2026-12-06")]);
     expect(shade(w, "Chest")).toBeGreaterThan(shade(w, "Legs"));
     expect(w.text()).not.toContain("last");
     expect(w.text()).not.toContain("weighted");
-    expect(w.get(".note").text()).toBe("Shaded by sets in this workout. How it works");
+    expect(w.get(".note").text()).toBe("Shaded by sets on this day. How it works");
     expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/");
   });
 

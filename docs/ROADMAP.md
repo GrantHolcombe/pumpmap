@@ -33,21 +33,24 @@ billing in Phase 2:
    when signal returns, with the time it was lifted. Each entry carries a `client_id`, so a retry
    after a lost reply can't log it twice (migration `0005`). The service worker also keeps the
    last copy of what you've viewed, so the app opens in a dead zone.
-3. [x] Weekly training summary (Pro, 2026-11-27): "This week" on the home screen opens
+3. [x] Weekly training summary (2026-11-27; Free since 2026-12-10): "Weekly summary" (was "This week") on the home screen opens
    `/summary`, with days trained, sets, volume and exercises, plus sets and volume per muscle
    group, each against the week before. Weeks run Monday to Sunday; ‹ › steps back through past
    weeks. The math is in `lib/summary.ts` for the heat map to reuse.
-4. [x] Muscle-group heat map (Pro, 2026-12-01): "Acute load" in the week and workout
-   summaries, a front/back body outline (original SVG, `components/BodyMap.vue`) with each group
+4. [x] Muscle-group heat map (2026-12-01; Free since 2026-12-10): "Acute load" in the week
+   and day summaries, a front/back body outline (original SVG, `components/BodyMap.vue`) with each group
    shaded by its sets relative to the most-trained group. Same scope as the page it's on (Grant,
-   2026-12-02): one workout, or one week. Full-body sets count half toward every group; "Other"
+   2026-12-02): one day, or one week. Full-body sets count half toward every group; "Other"
    is ignored. A list beside it gives the sets in words.
 5. [x] Routines and workouts (2026-12-01):
-   - **Workouts:** in the day view, "Group into a workout" names a set of the day's exercises;
-     `/workout/:id` shows its summary (exercises, sets, reps, volume, muscle groups, duration).
-     Grouping is free; the per-workout summary is Pro (Grant, 2026-11-30), ungated until billing.
+   - **Workouts:** in the day view, "Group into a workout" named a set of the day's exercises;
+     `/workout/:id` showed its summary. Replaced 2026-12-10 by **day summaries** (`/day/:date`,
+     Free): every local day gets one automatically, named after the routine run that day or by
+     the date; `/workout/:id` now opens its day. Grant's call: the app is named after the pump
+     map, so the summaries that show it lead, free, instead of hiding behind a grouping step.
    - **Routines (Pro):** saved exercise lists in order (`/routines`). Start one to get a workout
-     with "Next: …" through each exercise; logs made from it join the workout.
+     with "Next: …" through each exercise; logs made from it join the workout (now an internal
+     "routine run" record, shown on the day's summary).
 6. [x] From Grant's gym notes (2026-12-01):
    - **Beta section** in Settings for testers (`app_user.beta`), to compare UI variants at the gym.
    - **After logging**, the form clears with "Fill from last" (default); other variants in Beta.
@@ -109,8 +112,8 @@ privacy law).
 | Progress chart: top weight, all time | ✅ | ✅ |
 | Custom exercises | Up to 5 | Unlimited |
 | Charts: est. 1RM and volume, date ranges, compare exercises | — | ✅ |
-| Weekly volume by muscle group, training summary | — | ✅ |
-| Muscle-group heat map (body outline shaded by recency) | — | ✅ |
+| Day and week summaries, volume by muscle group | ✅ | ✅ |
+| Muscle-group heat map (body outline shaded by recency) | ✅ | ✅ |
 | View any past day's logs | ✅ | ✅ |
 | Routines (saved workouts you log in order) | — | ✅ |
 | Plate calculator, warm-up set suggestions | — | ✅ |
@@ -123,8 +126,8 @@ Rules (carried over from Setups.Bike):
 - Enforced in `backend/app/plans.py` (2026-12-03): custom exercises (Free 5; lapsed Pro can
   edit the 5 oldest, the rest are read-only but still loggable and deletable) and routines (Pro;
   lapsed Pro can view and delete, not edit or start). Refusals are 402 so the app can offer
-  Go Pro. Charts, summaries, the heat map and the plate calculator are drawn on the phone from
-  logs the user owns, so the app gates those. No limits apply until billing is switched on for
+  Go Pro. Charts and the plate calculator are drawn on the phone from logs the user owns, so
+  the app gates those. Summaries and the heat map are Free (Grant, 2026-12-10). No limits apply until billing is switched on for
   the account.
 - Billing ships behind a `BILLING_ENABLED_FOR` switch (only Grant at first), Stripe sandbox
   first, and Grant's account comped (`plan_source = 'comp'`).

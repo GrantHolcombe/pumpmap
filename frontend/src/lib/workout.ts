@@ -1,7 +1,7 @@
-// Workouts and routines: pure helpers (unit tested) for the day view, the workout summary and
-// following a routine.
-import type { EntryWithExercise, Exercise } from "./api";
-import type { Unit } from "./lifting";
+// Day summaries and routines: pure helpers (unit tested) for the day summary and following a
+// routine.
+import type { EntryWithExercise, Exercise, Workout } from "./api";
+import { dayKey, type Unit } from "./lifting";
 import { totals, type Totals } from "./summary";
 
 export interface WorkoutStats extends Totals {
@@ -54,18 +54,16 @@ export function routineSteps(routine: Exercise[], entries: EntryWithExercise[]):
 /** The first step not done yet, or undefined when the routine is finished. */
 export const nextStep = (steps: RoutineStep[]) => steps.find((s) => !s.done);
 
-/** One day's entries split into their workouts (in order first done) and the ungrouped rest. */
-export function splitDay(entries: EntryWithExercise[]): {
-  workouts: { id: number; entries: EntryWithExercise[] }[];
-  loose: EntryWithExercise[];
-} {
-  const workouts = new Map<number, EntryWithExercise[]>();
-  const loose: EntryWithExercise[] = [];
-  for (const e of entries) {
-    if (e.workout_id) workouts.set(e.workout_id, [...(workouts.get(e.workout_id) ?? []), e]);
-    else loose.push(e);
-  }
-  return { workouts: [...workouts].map(([id, list]) => ({ id, entries: list })), loose };
+/** The local day a routine run belongs to: its first entry's, or the day it was started. */
+export function workoutDay(w: Pick<Workout, "entries" | "created_at">): string {
+  return dayKey(w.entries[0]?.performed_at ?? w.created_at);
+}
+
+/** A day summary's title: the routines run that day ("Push", "Push + Pull"), or null for the
+ *  date. The same routine run twice counts once. */
+export function dayTitle(runs: Pick<Workout, "name">[]): string | null {
+  const names = [...new Set(runs.map((w) => w.name))];
+  return names.length ? names.join(" + ") : null;
 }
 
 /** One row per exercise with its entries, in the order each was first done. */

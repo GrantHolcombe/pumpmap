@@ -39,7 +39,7 @@ test("log time on a cardio machine, beat it, and see it in the week", async ({ p
 
   // The week: Cardio by time, and not shaded in Acute load.
   await page.goto("/");
-  await page.getByRole("link", { name: "This week" }).click();
+  await page.getByRole("link", { name: "Weekly summary" }).click();
   const cardio = page.getByRole("list", { name: "Sets by muscle group" }).getByRole("listitem").filter({ hasText: "Cardio" });
   await expect(cardio).toContainText("50 min");
   await expect(cardio).toContainText("Treadmill");

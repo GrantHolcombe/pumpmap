@@ -35,9 +35,9 @@ describe("UpgradeDialog", () => {
 
   it("Not now just closes", async () => {
     const { w, router } = await setup();
-    askPro("The weekly training summary");
+    askPro("Est. 1RM and volume charts");
     await flushPromises();
-    expect(w.text()).toContain("The weekly training summary is part of");
+    expect(w.text()).toContain("Est. 1RM and volume charts are part of");
     await w.get("button.btn:not(.btn-primary)").trigger("click");
     expect(upgrade.feature).toBeNull();
     expect(router.currentRoute.value.path).toBe("/");

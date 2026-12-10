@@ -109,6 +109,27 @@ export function summarizeWeek(entries: SummaryEntry[], start: string, unit: Unit
   };
 }
 
+/** The days of a week (Monday `start`) with anything logged, oldest first, each with its sets
+ *  and exercises: the week summary's list of days, each opening that day's summary. */
+export function trainedDays(
+  entries: SummaryEntry[],
+  start: string,
+  unit: Unit,
+): { day: string; sets: number; exercises: string[] }[] {
+  const end = shiftDay(start, 7);
+  const byDay = new Map<string, SummaryEntry[]>();
+  for (const e of entries) {
+    const day = dayKey(e.performed_at);
+    if (day >= start && day < end) byDay.set(day, [...(byDay.get(day) ?? []), e]);
+  }
+  return [...byDay]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([day, list]) => {
+      const t = totals(list, unit);
+      return { day, sets: t.sets, exercises: t.exercises };
+    });
+}
+
 /**
  * Totals per muscle group for some entries, each with the same group's totals from `before`
  * (empty when there's nothing to compare with, e.g. one workout). Every main group is listed,

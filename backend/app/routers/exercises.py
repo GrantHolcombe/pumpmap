@@ -16,6 +16,7 @@ from app.schemas import (
     ExerciseOut,
     ExerciseUpdate,
     LogIn,
+    LogNeighbors,
     LogOut,
     LogUpdate,
     LogWithExercise,
@@ -278,6 +279,25 @@ def logs_in_range(
         .order_by(LogEntry.performed_at, LogEntry.id)
     )
     return [LogWithExercise.model_validate(r) for r in rows]
+
+
+@router.get("/logs/neighbors")
+def log_neighbors(
+    start: AwareDatetime, end: AwareDatetime, user: CurrentUser, db: DB
+) -> LogNeighbors:
+    """When the nearest entries around a day were logged: the last one before `start` and the
+    first one at or after `end`, or null. The app turns them into local days, so its day arrows
+    skip days with nothing logged."""
+    if end <= start:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "end must be after start")
+    mine = LogEntry.user_id == user.id
+    previous = db.scalar(
+        select(func.max(LogEntry.performed_at)).where(mine, LogEntry.performed_at < start)
+    )
+    following = db.scalar(
+        select(func.min(LogEntry.performed_at)).where(mine, LogEntry.performed_at >= end)
+    )
+    return LogNeighbors(previous=previous, next=following)
 
 
 @router.patch("/logs/{log_id}")
