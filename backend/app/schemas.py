@@ -175,16 +175,42 @@ class ExerciseOut(BaseModel):
     assisted: bool = False
 
 
+# Share of body weight one rep moves (Pull-Up 100, Push-Up 64), as in the catalog CSV.
+BodyWeightPct = Annotated[int, Field(ge=1, le=100)]
+
+
+def check_load(muscle_group: str, body_weight_pct: int | None, assisted: bool) -> str | None:
+    """Why this body weight rule can't apply, or None. The same rules as the exercise table's
+    checks, plus cardio, which logs time and has no load."""
+    if assisted and body_weight_pct is None:
+        return "An assisted exercise needs a body weight share."
+    if body_weight_pct is not None and muscle_group == CARDIO:
+        return "Cardio exercises log time, so they can't count body weight."
+    return None
+
+
 class ExerciseIn(BaseModel):
     name: ExerciseName
     equipment: Equipment
     muscle_group: MuscleGroup
+    # Bodyweight: a share; assisted: a share and the logged weight is the assist; neither: weights.
+    body_weight_pct: BodyWeightPct | None = None
+    assisted: bool = False
+
+    @model_validator(mode="after")
+    def _load(self) -> "ExerciseIn":
+        if problem := check_load(self.muscle_group, self.body_weight_pct, self.assisted):
+            raise ValueError(problem)
+        return self
 
 
 class ExerciseUpdate(BaseModel):
     name: ExerciseName | None = None
     equipment: Equipment | None = None
     muscle_group: MuscleGroup | None = None
+    # null switches back to weights (and clears assisted unless it's sent too).
+    body_weight_pct: BodyWeightPct | None = None
+    assisted: bool | None = None
 
 
 Weight = Annotated[Decimal, Field(ge=0, le=5000, max_digits=7, decimal_places=2)]

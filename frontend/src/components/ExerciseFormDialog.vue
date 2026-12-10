@@ -20,6 +20,11 @@ const emit = defineEmits<{ save: [fields: ExerciseFields]; delete: []; cancel: [
 const name = ref("");
 const equipment = ref<ExerciseFields["equipment"]>("Machine");
 const muscle = ref<ExerciseFields["muscle_group"]>("Chest");
+// What a rep's load is: the logged weight, body weight plus it, or body weight minus it.
+type LoadKind = "weights" | "bodyweight" | "assisted";
+const loadKind = ref<LoadKind>("weights");
+const share = ref("100");
+const cardio = computed(() => muscle.value === "Cardio");
 const nameInput = ref<HTMLInputElement>();
 const editing = computed(() => props.exercise !== null);
 
@@ -31,17 +36,30 @@ watch(
     name.value = e?.name ?? props.initialName.trim();
     equipment.value = (e?.equipment as ExerciseFields["equipment"]) ?? "Machine";
     muscle.value = (e?.muscle_group as ExerciseFields["muscle_group"]) ?? "Chest";
+    loadKind.value = e?.body_weight_pct ? (e.assisted ? "assisted" : "bodyweight") : "weights";
+    share.value = String(e?.body_weight_pct ?? 100);
     await nextTick();
     if (!editing.value) nameInput.value?.focus();
   },
   { immediate: true },
 );
 
-const valid = computed(() => name.value.trim().length > 0 && name.value.trim().length <= 80);
+const usesBodyWeight = computed(() => !cardio.value && loadKind.value !== "weights");
+const shareValue = computed(() => (/^\d{1,3}$/.test(share.value.trim()) ? Number(share.value) : NaN));
+const shareValid = computed(() => !usesBodyWeight.value || (shareValue.value >= 1 && shareValue.value <= 100));
+const valid = computed(
+  () => name.value.trim().length > 0 && name.value.trim().length <= 80 && shareValid.value,
+);
 
 function save() {
   if (!valid.value) return;
-  emit("save", { name: name.value.trim(), equipment: equipment.value, muscle_group: muscle.value });
+  emit("save", {
+    name: name.value.trim(),
+    equipment: equipment.value,
+    muscle_group: muscle.value,
+    body_weight_pct: usesBodyWeight.value ? shareValue.value : null,
+    assisted: usesBodyWeight.value && loadKind.value === "assisted",
+  });
 }
 </script>
 
@@ -83,6 +101,37 @@ function save() {
           </select>
         </div>
       </div>
+      <div v-if="!cardio" class="pair">
+        <div>
+          <label class="label" for="exercise-load">Weight logged</label>
+          <select id="exercise-load" v-model="loadKind" class="input" aria-describedby="exercise-load-hint">
+            <option value="weights">Weight lifted</option>
+            <option value="bodyweight">Added weight</option>
+            <option value="assisted">Assist</option>
+          </select>
+        </div>
+        <div v-if="usesBodyWeight">
+          <label class="label" for="exercise-share">Body weight %</label>
+          <input
+            id="exercise-share"
+            v-model="share"
+            class="input"
+            inputmode="numeric"
+            maxlength="3"
+            autocomplete="off"
+            :aria-invalid="!shareValid"
+          />
+        </div>
+      </div>
+      <p v-if="!cardio" id="exercise-load-hint" class="hint">
+        <template v-if="loadKind === 'weights'">Volume counts the weight you log.</template>
+        <template v-else>
+          Volume counts your body weight share
+          {{ loadKind === "assisted" ? "minus the assist" : "plus any added weight" }}. Pull-ups and
+          dips move about 100%, push-ups about 64%.
+          <a href="/help/volume-and-1rm/#bodyweight">How it works</a>
+        </template>
+      </p>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button
         v-if="editing"
