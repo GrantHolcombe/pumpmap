@@ -1,7 +1,7 @@
 // Weekly training summary: totals for a week and per muscle group, compared with the week
 // before. Pure functions over log entries (each with its exercise), so the muscle-group heat map
 // can reuse the per-group totals later.
-import { CARDIO, dayKey, liftMetrics, setsOf, shiftDay, type LoadFields, type LogEntry, type Unit } from "./lifting";
+import { CARDIO, dayKey, liftMetrics, setsOf, shiftDay, today, type LoadFields, type LogEntry, type Unit } from "./lifting";
 
 /** Always listed, trained or not, so a skipped group stands out. Others appear when logged. */
 export const MAIN_GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"] as const;
@@ -193,18 +193,13 @@ export const freshness = (daysAgo: number) => (1 - ACUTE_LAMBDA) ** Math.max(0, 
 export const FRESHNESS_HALF_LIFE = Math.log(0.5) / Math.log(1 - ACUTE_LAMBDA);
 
 /** Which entries a week summary's body map covers ([from, to), local days) and the day its
- *  freshness is measured from. Past weeks run Monday to Sunday, as of Sunday. The current week
- *  is a Beta experiment (lib/experiments.ts "acute-window", Grant 2026-12-10): Monday to today
- *  ("week", fits the week summary), or the last 7 days ("rolling", what the EWMA window means). */
-export function acuteWindow(
-  week: string,
-  today: string,
-  variant: "week" | "rolling",
-): { from: string; to: string; asOf: string } {
+ *  freshness is measured from: always 7 days. For the current week that's the last 7 days up to
+ *  today, so Sunday's work still shows on Monday (Grant, 2026-12-10); a past week is its Monday to
+ *  Sunday, as of Sunday. */
+export function acuteWindow(week: string, today: string): { from: string; to: string; asOf: string } {
   const sunday = shiftDay(week, 6);
-  if (sunday < today) return { from: week, to: shiftDay(week, 7), asOf: sunday };
-  if (variant === "rolling") return { from: shiftDay(today, 1 - ACUTE_DAYS), to: shiftDay(today, 1), asOf: today };
-  return { from: week, to: shiftDay(week, 7), asOf: today };
+  const asOf = sunday < today ? sunday : today;
+  return { from: shiftDay(asOf, 1 - ACUTE_DAYS), to: shiftDay(asOf, 1), asOf };
 }
 
 /** Whole calendar days from one YYYY-MM-DD to another (local days, DST-safe). */
@@ -231,8 +226,8 @@ export interface GroupLoad {
 }
 
 /**
- * Load per main muscle group from exactly the entries given: one workout, or one week (Grant,
- * 2026-12-02: Acute load has the same scope as the summary it's on). Shaded relative to the
+ * Load per main muscle group from exactly the entries given: one day, or 7 days
+ * (acuteWindow). Shaded relative to the
  * most-loaded group. A full-body set counts half toward every group; "Other" toward none.
  *
  * With `asOf` (the week view: today, or a past week's Sunday), each set is weighted by
@@ -275,4 +270,82 @@ export function loadLabel(sets: number): string {
   if (sets <= 0) return "Not trained";
   const n = Number.isInteger(sets) ? String(sets) : sets.toFixed(1);
   return `${n} ${sets === 1 ? "set" : "sets"}`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Trend: each muscle group's last 7 days against its own usual (Pro; Grant, 2026-12-10)
+// ---------------------------------------------------------------------------------------------
+
+/** Chronic load, "your usual": the same EWMA over 28 days (Williams et al., 2017, as above). */
+export const CHRONIC_DAYS = 28;
+export const CHRONIC_LAMBDA = 2 / (CHRONIC_DAYS + 1);
+/** How many days of logs, ending on the "as of" day, the trend is worked out from: far enough
+ *  back that anything older would count under 2%. */
+export const TREND_HISTORY_DAYS = 2 * CHRONIC_DAYS;
+/** Acute / chronic cutoffs. Between `below` and `above` is "about usual". */
+export const TREND_CUTOFFS = { wellBelow: 0.6, below: 0.85, above: 1.15, wellAbove: 1.3 } as const;
+
+export type Trend = "well-below" | "below" | "about" | "above" | "well-above";
+
+/** Words only, never a safety claim: no "risk", "danger" or "sweet spot" (Grant, 2026-12-10). */
+export const TREND_LABELS: Record<Trend, string> = {
+  "well-below": "Well below usual",
+  below: "Below usual",
+  about: "About usual",
+  above: "Above usual",
+  "well-above": "Well above usual",
+};
+
+export function trendOf(ratio: number): Trend {
+  if (ratio < TREND_CUTOFFS.wellBelow) return "well-below";
+  if (ratio <= TREND_CUTOFFS.below) return "below";
+  if (ratio < TREND_CUTOFFS.above) return "about";
+  return ratio < TREND_CUTOFFS.wellAbove ? "above" : "well-above";
+}
+
+export interface GroupTrends {
+  /** False until there are about 4 weeks of logs to call "usual". */
+  ready: boolean;
+  /** Acute / chronic per group; no entry for a group not trained in the last 28 days. */
+  ratios: Partial<Record<(typeof MAIN_GROUPS)[number], number>>;
+}
+
+/**
+ * Compares each group's acute load with its chronic load as of a day, from sets (counted as
+ * muscleLoad does). `entries` should cover TREND_HISTORY_DAYS up to `asOf`.
+ *
+ * The plain ratio swings with the day of the week: legs once a week, never changing, reads 1.64
+ * on leg day and 0.45 six days later. So both sides are averaged over the last 7 days, which makes
+ * any routine that repeats weekly read exactly 1 (Grant, 2026-12-10). For the same reason, today
+ * only counts for a group once it's been trained today: the day isn't over.
+ */
+export function groupTrends(entries: SummaryEntry[], asOf: string, now = today()): GroupTrends {
+  const counted = entries
+    .map((e) => ({ day: dayKey(e.performed_at), group: e.exercise.muscle_group, sets: setsOf(e).length }))
+    .filter((e) => e.sets && e.day <= asOf && e.group !== "Other" && e.group !== CARDIO);
+  const first = counted.reduce((min, e) => (e.day < min ? e.day : min), asOf);
+  const lastIndex = daysBetween(first, asOf);
+  if (lastIndex < CHRONIC_DAYS) return { ready: false, ratios: {} };
+
+  const ratios: GroupTrends["ratios"] = {};
+  for (const group of MAIN_GROUPS) {
+    const work = counted
+      .filter((e) => e.group === group || e.group === "Full body")
+      .map((e) => ({ at: daysBetween(first, e.day), sets: e.group === group ? e.sets : e.sets / 2 }));
+    const end = asOf === now && !work.some((w) => w.at === lastIndex) ? lastIndex - 1 : lastIndex;
+    if (!work.some((w) => w.at > end - CHRONIC_DAYS)) continue;
+
+    // The EWMA on each of the last 7 days, added up. Dividing by the weight of the days there
+    // are logs for keeps a short history from reading low.
+    const average = (lambda: number) => {
+      let sum = 0;
+      for (let d = end - ACUTE_DAYS + 1; d <= end; d++) {
+        const load = work.reduce((s, w) => (w.at <= d ? s + w.sets * lambda * (1 - lambda) ** (d - w.at) : s), 0);
+        sum += load / (1 - (1 - lambda) ** (d + 1));
+      }
+      return sum;
+    };
+    ratios[group] = average(ACUTE_LAMBDA) / average(CHRONIC_LAMBDA);
+  }
+  return { ready: true, ratios };
 }

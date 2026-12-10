@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { requireTestDatabase } from "./scripts/test-db.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -15,7 +16,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 const backend = resolve(here, "../backend");
 
-function testDatabaseUrl(): string {
+function configuredDatabaseUrl(): string {
   if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
   const envFile = resolve(backend, ".env");
   if (existsSync(envFile)) {
@@ -29,7 +30,7 @@ const python = process.platform === "win32" ? resolve(backend, ".venv/Scripts/py
 export const CODE_DIR = resolve(here, "e2e/.codes");
 
 const apiEnv = {
-  DATABASE_URL: testDatabaseUrl(),
+  DATABASE_URL: requireTestDatabase(configuredDatabaseUrl()),
   ENV: "dev",
   JWT_SECRET: "e2e-secret-that-is-long-enough-for-hs256",
   RESEND_API_KEY: "",

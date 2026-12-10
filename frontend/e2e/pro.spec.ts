@@ -19,6 +19,23 @@ const PRO_MONTHLY: Plan = {
   custom_exercise_limit: null,
 };
 
+/** Logs 3 sets of Bench Press on each of these days back, through the API. */
+async function logHistory(page: Page, daysAgo: number[]) {
+  await page.evaluate(async (days) => {
+    const { token } = JSON.parse(localStorage.getItem("pumpmap.session")!);
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const exercises: { id: number; name: string }[] = await (await fetch("/api/exercises", { headers })).json();
+    const bench = exercises.find((e) => e.name === "Bench Press")!;
+    for (const n of days) {
+      const when = new Date(Date.now() - 1000);
+      when.setDate(when.getDate() - n);
+      const body = JSON.stringify({ weight: 135, reps: 8, sets: 3, performed_at: when.toISOString() });
+      const res = await fetch(`/api/exercises/${bench.id}/logs`, { method: "POST", headers, body });
+      if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
+    }
+  }, daysAgo);
+}
+
 /** Serves the real /api/me with `plan()`'s fields on top, then reloads so the app picks it up. */
 async function asPlan(page: Page, plan: () => Plan) {
   await page.route("**/api/me", async (route) => {
@@ -94,10 +111,16 @@ test("free accounts see what's Pro instead of using it", async ({ page, signIn }
   await expect(page.getByRole("dialog", { name: "Part of Pro" })).toContainText("Routines are part of");
   await page.getByRole("button", { name: "Not now" }).click();
 
-  // Summaries and the body map are free (2026-12-10): the week opens, no Pro in sight.
+  // Summaries and the body map are free (2026-12-10): the week opens, nothing asks for Pro by itself.
+  await logHistory(page, [0]);
   await page.goto("/summary");
   await expect(page.getByRole("region", { name: "Week totals" })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Part of Pro" })).toBeHidden();
+
+  // Trends on the body map are Pro.
+  await page.getByRole("button", { name: "Trend vs your usual · Pro" }).click();
+  await expect(page.getByRole("dialog", { name: "Part of Pro" })).toContainText("Muscle group trends are part of");
+  await page.getByRole("button", { name: "Not now" }).click();
 
   // Settings shows the plan and Go Pro.
   await page.goto("/settings");
@@ -105,4 +128,31 @@ test("free accounts see what's Pro instead of using it", async ({ page, signIn }
   await expect(page.getByRole("link", { name: "Go Pro" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Manage subscription" })).toBeHidden();
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("the week's body map shows each group's trend once there are four weeks of logs", async ({ page, signIn }) => {
+  await signIn(); // Pro is open to everyone here
+  await logHistory(page, [0]);
+  await page.goto("/summary");
+  const card = page.getByRole("region", { name: "Acute load" });
+  await expect(card).toContainText("building your baseline");
+
+  // The same session every week: about usual, whatever day the test runs.
+  await logHistory(page, [7, 14, 21, 28, 35, 42, 49]);
+  await page.reload();
+  const chest = card.getByRole("listitem").filter({ hasText: "Chest" });
+  await expect(chest).toContainText("About usual");
+  await expect(card.getByRole("listitem").filter({ hasText: "Legs" })).not.toContainText("usual");
+
+  await card.getByRole("link", { name: "About trends" }).click();
+  await expect(page.getByRole("heading", { name: "Trend: compared with your usual" })).toBeVisible();
+});
+
+test("the body map covers the last 7 days, not just since Monday", async ({ page, signIn }) => {
+  await signIn();
+  await logHistory(page, [0, 6, 7]);
+  await page.goto("/summary");
+  const card = page.getByRole("region", { name: "Acute load" });
+  // Today and 6 days ago count; 7 days ago doesn't.
+  await expect(card.getByRole("listitem").filter({ hasText: "Chest" })).toContainText("6 sets · today");
 });

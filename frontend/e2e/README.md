@@ -4,6 +4,7 @@ Real browser, real API, real Postgres. They check the flows people actually use,
 person would: finding buttons and fields by their names and labels, not CSS classes.
 
 ```
+docker compose up -d --wait   # in the repo root: the test database (needs Docker Desktop running)
 npm run e2e        # from frontend/; all tests, desktop + phone-size smoke and landing tests
 npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 ```
@@ -13,7 +14,8 @@ npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 - `playwright.config.ts` starts its **own** servers, so your dev servers (:8000 / :5180) and the
   dev database are never touched:
   - **API on :8100** against `TEST_DATABASE_URL` (from `backend/.env` or the environment), the
-    same disposable database pytest uses. Don't run pytest and the e2e tests at the same time:
+    same disposable database pytest uses: Postgres in Docker, from `compose.yaml`. The tests
+    refuse a database whose name doesn't end in `_test` or `_e2e`. Don't run pytest and the e2e tests at the same time:
     pytest wipes that database.
   - **Vite on :5190**, proxying `/api` to :8100.
 - `global-setup.ts` migrates that database and syncs the catalog first, like a deploy.
@@ -45,6 +47,7 @@ npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 | `beta.spec.ts` | only beta testers see Beta (opted in with the real `python -m app.beta`); after-log variants (confirmation card and its Back to Home, keep + Logged ✓); quick-pick weights scaled / fixed / off; the loader on a slow page |
 | `races.spec.ts` | logging while the history is still loading: the new entry shows exactly once, in either arrival order (requests held with `page.route`) |
 | `passkeys.spec.ts` | Chrome's virtual authenticator (DevTools protocol): the offer after an email code, add, sign out, sign in with the passkey; Not now sticks; rename and remove, after which the removed passkey is refused; the email field's keyboard-suggestion request (asked, cancelled quietly when a code is sent). The button tests turn the suggestion request off, because Chromium completes it by itself with a virtual authenticator |
+| `pro.spec.ts` | a free account is asked gently, subscribes and manages its plan (Stripe stood in for); what Free sees; muscle group trends on the body map |
 | `workouts.spec.ts` | build a routine, start it, log through it with "Next"; group a day into a workout (summary laid out like the week), then ungroup; two workouts in a day get separate boxes, rows open exercises, a box's heading opens its summary |
 
 ## Flaky test? Find the race

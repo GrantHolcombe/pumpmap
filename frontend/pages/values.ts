@@ -44,7 +44,7 @@ export function serverValues(read: (file: string) => string, freeCustomExercises
   };
 }
 
-type SummaryValues = Pick<typeof Summary, "freshness" | "ACUTE_DAYS" | "ACUTE_LAMBDA" | "FRESHNESS_HALF_LIFE">;
+type SummaryValues = Pick<typeof Summary, "freshness" | "ACUTE_DAYS" | "ACUTE_LAMBDA" | "FRESHNESS_HALF_LIFE" | "CHRONIC_DAYS" | "CHRONIC_LAMBDA" | "TREND_CUTOFFS">;
 type RestValues = Pick<
   typeof Rest,
   "DEFAULT_REST" | "EXTRA_REST" | "MAX_REST" | "MIN_REST" | "REST_PRESETS" | "formatClock"
@@ -55,6 +55,12 @@ export function codeValues(summary: SummaryValues, rest: RestValues): Values {
   return {
     acuteDays: String(summary.ACUTE_DAYS),
     acuteLambda: round(summary.ACUTE_LAMBDA),
+    chronicDays: String(summary.CHRONIC_DAYS),
+    chronicLambda: round(summary.CHRONIC_LAMBDA),
+    trendWellBelow: round(summary.TREND_CUTOFFS.wellBelow),
+    trendBelow: round(summary.TREND_CUTOFFS.below),
+    trendAbove: round(summary.TREND_CUTOFFS.above),
+    trendWellAbove: round(summary.TREND_CUTOFFS.wellAbove),
     freshnessDecay: round(1 - summary.ACUTE_LAMBDA),
     freshnessHalfLife: String(Math.round(summary.FRESHNESS_HALF_LIFE * 10) / 10),
     // freshness0 ... freshness6: what a set counts for, 0 to 6 days before; freshnessBar0 ...

@@ -1,6 +1,6 @@
 // Free vs Pro in the app. The API enforces what it stores (custom exercises, routines; see
 // backend/app/plans.py) and answers 402 when Pro is needed. Charts are drawn here from the
-// user's own logs, so the app gates those. Day and week summaries and the body map are Free
+// user's own logs, so the app gates those, and the body map's trends too. Day and week summaries and the body map are Free
 // (Grant, 2026-12-10).
 import { reactive } from "vue";
 import { ApiError } from "./api";
@@ -26,6 +26,7 @@ export function renewalNote(i: Interval): string {
 
 export const PRO_FEATURES = [
   "Est. 1RM and volume charts",
+  "Muscle group trends: your last 7 days against your usual",
   "Routines: saved workouts you log in order and share by link",
   `Unlimited custom exercises (Free has ${FREE_CUSTOM_EXERCISES})`,
 ];

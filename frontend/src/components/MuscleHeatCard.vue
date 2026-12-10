@@ -3,17 +3,20 @@
 // numbers as a list for anyone who can't rely on the colors. Free (Grant, 2026-12-10: the app
 // is named after it).
 //
-// Its scope is the summary it's on (Grant, 2026-12-02): a day summary passes that day's
-// entries, the week summary passes that week's. Shading is each group's sets relative to the
+// The page picks the entries: a day summary passes that day's, the week summary the last 7 days
+// (or, for a past week, that week's; lib/summary.ts acuteWindow). Shading is each group's sets relative to the
 // most-trained group in those entries (lib/summary.ts muscleLoad). The week also passes `asOf`
 // (today, or a past week's Sunday) so recent sets count more (an exponential decay, x0.75 per day
 // before; lib/summary.ts freshness); the list still shows plain set counts and the last day
-// trained. `rolling`: the entries are the last 7 days rather than this week (a Beta choice).
+// trained. The week can pass `trend` too: each group's last 7 days against its own usual (Pro;
+// lib/summary.ts groupTrends), in words, or "locked" on Free. `rolling`: the entries are the last
+// 7 days up to today (the current week), rather than a past week.
 import { computed, ref } from "vue";
 import BodyMap from "./BodyMap.vue";
 import { today } from "../lib/lifting";
 import { session } from "../lib/session";
-import { loadLabel, muscleLoad, type SummaryEntry } from "../lib/summary";
+import { askPro } from "../lib/pro";
+import { loadLabel, muscleLoad, TREND_LABELS, trendOf, type GroupTrends, type SummaryEntry, type Trend } from "../lib/summary";
 
 // Show or hide the body map (the list always shows); remembered on this device.
 const SHOW_KEY = "pumpmap.heatmap";
@@ -34,14 +37,21 @@ function toggle() {
   }
 }
 
-const props = defineProps<{ entries: SummaryEntry[]; asOf?: string; rolling?: boolean }>();
+const props = defineProps<{ entries: SummaryEntry[]; asOf?: string; rolling?: boolean; trend?: GroupTrends | "locked" | null }>();
+
+const ARROWS: Record<Trend, string> = { "well-below": "↓↓", below: "↓", about: "=", above: "↑", "well-above": "↑↑" };
+const trends = computed(() => (props.trend && props.trend !== "locked" ? props.trend : null));
+function trendFor(group: keyof GroupTrends["ratios"]): Trend | null {
+  const ratio = trends.value?.ratios[group];
+  return ratio === undefined ? null : trendOf(ratio);
+}
 
 const load = computed(() => muscleLoad(props.entries, props.asOf));
-/** "today" or a short weekday ("Tue"), for "6 sets · last Tue". */
+/** "today" or "last Tue", for "6 sets · last Tue". */
 function lastLabel(day: string | null) {
   if (!day) return "";
   if (day === today()) return "today";
-  return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" });
+  return `last ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}`;
 }
 const shading = computed(() => Object.fromEntries(load.value.map((g) => [g.group, g.intensity])));
 // Most sets first; untrained groups keep body order at the end.
@@ -74,7 +84,10 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
           <span class="name">{{ h.group }}</span>
           <small>
             {{ loadLabel(h.sets) }}{{ h.viaFullBody ? " (full body)" : ""
-            }}<template v-if="asOf && h.lastDay"> · last {{ lastLabel(h.lastDay) }}</template>
+            }}<template v-if="asOf && h.lastDay"> · {{ lastLabel(h.lastDay) }}</template>
+          </small>
+          <small v-if="trendFor(h.group)" class="trend">
+            <span aria-hidden="true">{{ ARROWS[trendFor(h.group)!] }}</span> {{ TREND_LABELS[trendFor(h.group)!] }}
           </small>
         </li>
       </ul>
@@ -89,6 +102,17 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
             : "Shaded by sets on this day."
       }}
       <a :href="asOf ? '/help/acute-load/#freshness' : '/help/acute-load/'">How it works</a>
+    </p>
+    <button v-if="trend === 'locked'" type="button" class="trend-pro" @click="askPro('Muscle group trends')">
+      Trend vs your usual · Pro
+    </button>
+    <p v-else-if="trends" class="note">
+      {{
+        trends.ready
+          ? "Trend: 7 days of sets against your usual 4 weeks."
+          : "Trend: building your baseline, about 4 weeks of logs."
+      }}
+      <a href="/help/acute-load/#trend">About trends</a>
     </p>
   </section>
 </template>
@@ -106,6 +130,20 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
 .note a {
   color: var(--accent);
   white-space: nowrap;
+}
+.trend-pro {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: -8px;
+  font-size: 0.8rem;
+  color: var(--accent);
+}
+.trend-pro:focus-visible {
+  outline: 3px solid var(--accent);
+  border-radius: 6px;
 }
 .head {
   display: flex;
@@ -184,6 +222,9 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
   color: var(--text-muted);
   font-size: 0.8rem;
   line-height: 1.2;
+}
+.groups .trend {
+  grid-column: 2;
 }
 .idle .name {
   color: var(--text-muted);

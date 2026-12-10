@@ -1,0 +1,19 @@
+# The local test database: the same Postgres CI uses. Start it with `docker compose up -d --wait`.
+# Only this PC can reach it and it only holds made-up test data, so its password isn't a secret.
+# The data lives in memory: stopping the container empties it, and the tests rebuild it.
+name: pumpmap
+services:
+  test-db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: pumpmap_test
+    ports: ["127.0.0.1:5432:5432"]
+    # Postgres 18 images keep their data under /var/lib/postgresql, not .../data.
+    tmpfs: ["/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d pumpmap_test"]
+      interval: 1s
+      timeout: 5s
+      retries: 30

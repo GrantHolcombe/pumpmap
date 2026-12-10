@@ -4,11 +4,12 @@ means more sets. It's a quick way to see what you've been training, and what you
 
 <h2 id="what-it-shows">What it shows</h2>
 <p>Acute load appears on the <strong>week summary</strong> and on each <strong>day summary</strong>.
-Each covers only its own entries:</p>
+Here's what each counts:</p>
 <ul>
   <li><strong>A day</strong> counts the sets logged that day.</li>
-  <li><strong>A week</strong> counts the sets from Monday to Sunday, with recent days counting more
-    (see <a href="/help/acute-load/#freshness">freshness</a>).</li>
+  <li><strong>This week</strong> counts the sets from the last {{acuteDays}} days, up to today, so
+    Sunday's work still shows on Monday. A <strong>past week</strong> counts Monday to Sunday.
+    Either way, recent days count more (see <a href="/help/acute-load/#freshness">freshness</a>).</li>
 </ul>
 <p>The six main groups are Chest, Back, Legs, Shoulders, Arms and Core. The group with the most
 load is shaded fully, and every other group is shaded in proportion to it. So the map compares
@@ -17,7 +18,8 @@ your groups with each other; it doesn't say whether a week was hard or easy over
 <h2 id="reading-it">Reading the list</h2>
 <p>Next to the map, a list gives the same information in words, for anyone who can't rely on the
 colors. It shows the plain number of sets for each group (not the weighted number) and, on the
-week summary, the last day you trained it: for example <em>6 sets · last Tue</em>. A group with
+week summary, the last day you trained it: for example <em>6 sets · last Tue</em>, or <em>6 sets ·
+today</em>. A group with
 no sets says <em>Not trained</em>.</p>
 <p>The figure button above the map hides it, leaving only the list. Your phone remembers that
 choice.</p>
@@ -74,11 +76,29 @@ acute:chronic workload ratio?</cite>, British Journal of Sports Medicine 51(3), 
 For an average over N days it uses a decay of 2 ÷ (N + 1). For a {{acuteDays}}-day acute window
 that's {{acuteLambda}}, so each day keeps {{freshnessDecay}} of the day after's weight.</p>
 
-<h2 id="beta">Trying other versions</h2>
-<p>Beta testers can choose which days this week's map covers in <strong>Settings › Beta › Acute
-load window</strong>: Monday to today (the default, matching the rest of the week summary), or the
-last {{acuteDays}} days, which is what the research's window means. Past weeks always run Monday to
-Sunday.</p>
+<h2 id="trend">Trend: compared with your usual</h2>
+<p>The map compares your muscle groups with each other. With Pro, the week summary's list also
+compares each group with <em>itself</em>: your last {{acuteDays}} days against what's usual for you.
+It needs about four weeks of logs first; until then it says it's building your baseline.</p>
+<table>
+  <thead><tr><th>Trend</th><th>Compared with your usual</th></tr></thead>
+  <tbody>
+    <tr><td>Well below usual</td><td>under {{trendWellBelow}} times</td></tr>
+    <tr><td>Below usual</td><td>{{trendWellBelow}} to {{trendBelow}} times</td></tr>
+    <tr><td>About usual</td><td>between {{trendBelow}} and {{trendAbove}} times</td></tr>
+    <tr><td>Above usual</td><td>{{trendAbove}} to {{trendWellAbove}} times</td></tr>
+    <tr><td>Well above usual</td><td>{{trendWellAbove}} times or more</td></tr>
+  </tbody>
+</table>
+<p>Your recent load is the decaying average above ({{acuteDays}} days, {{acuteLambda}}), and your usual is the
+same average over {{chronicDays}} days ({{chronicLambda}}), both counted in sets. Each is then averaged over
+the last {{acuteDays}} days, so a routine you repeat every week reads <em>About usual</em> on any day
+of it. That also means one big week moves the trend less than you might expect: doubling your
+sets for a week reads about 1.3 times, and a change takes two or three days to show fully. A group you haven't trained in {{chronicDays}} days shows no trend.</p>
+<p>It's a description, not a score: above isn't bad and below isn't good. Ratios like this have been
+used to predict injuries, but whether they can is disputed (Impellizzeri and colleagues, 2020,
+<cite>Acute:chronic workload ratio: conceptual issues and fundamental pitfalls</cite>,
+International Journal of Sports Physiology and Performance). PumpMap only shows the trend.</p>
 
 <h2 id="full-body">Full-body, cardio and other exercises</h2>
 <ul>
@@ -95,7 +115,7 @@ week) and <em>chronic</em> load (roughly the last four weeks). Comparing them, t
 <em>acute:chronic workload ratio</em>, is a common way to spot a sudden jump in training. Those
 calculations usually use a decaying average, so recent sessions count more than older ones.</p>
 <p>PumpMap's map shows the acute side, per muscle group, with that same decay (see
-<a href="/help/acute-load/#why-exponential">Why exponential?</a>). It doesn't compare with your
-longer-term average yet.</p>
+<a href="/help/acute-load/#why-exponential">Why exponential?</a>). The <a href="/help/acute-load/#trend">trend</a>
+adds the chronic side: how that compares with your usual.</p>
 <p class="note">It's a guide to what you've trained, not medical advice. Sets are a rough measure:
 they don't know how heavy or how hard each one was.</p>

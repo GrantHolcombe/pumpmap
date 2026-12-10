@@ -13,6 +13,44 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-10: A training trend that doesn't cry wolf
+
+**Situation:** Next for the body map was comparing each muscle group's recent work with its usual. My
+card set the method: the research's 7-day and 28-day averages, one divided by the other.
+
+**Decision:**
+- **Trend, not risk.** Plain words ("Above usual"), no red and no "danger zone". The help page says
+  that using this ratio to predict injuries is disputed.
+- **Smooth it.** Before building, the agent simulated my formula: someone training legs once a week,
+  changing nothing, would read anywhere from 0.45 to 1.64 depending on the day they looked. I
+  chose to average both sides over 7 days, so a steady routine always reads "About usual".
+- **Accept slower reactions.** A doubled week reads 1.34 rather than 2, so the five labels' cutoffs
+  were set from simulated weeks.
+- **Pro.** The body map stays free; analysis on top of it is what Pro sells.
+
+**Why:** A label that changes when your training hasn't is worse than none, and people stop
+believing it. A published formula still has to be checked against how people really train.
+
+---
+
+## 2026-12-10: Faster tests by moving the database, not by running fewer tests
+
+**Situation:** The full API test run had grown to 12 minutes on my PC. I asked for the tests to be
+split by area, so a change would run only its own tests.
+
+**Decision:**
+- **Measure before building.** The agent timed each suite: the same API tests took under 20
+  seconds in CI. The time was going to network trips to the cloud test database, not to the tests.
+- **Drop my own plan.** Run the tests against a local Postgres in Docker, the same image CI uses,
+  and put splitting on hold. The run went from 12 minutes to 19 seconds with every test kept.
+- **Guard the wipe.** The tests erase their database and I was changing which one that is, so they
+  now refuse any database not named as a test one.
+
+**Why:** Splitting would have meant maintaining a map of which tests cover which code, and a mistake
+in it skips tests without anyone noticing.
+
+---
+
 ## 2026-12-10: Sending a routine is Pro, receiving one is free
 
 **Situation:** Routines are the main Pro feature. Letting people share one by link could spread
@@ -32,7 +70,7 @@ Pro is better than a feature list does. Anyone who passes routines around is bri
 
 ---
 
-## 2026-12-10: The body map's decay follows the research, and the window is tested, not guessed
+## 2026-12-10: The body map's decay follows the research, and covers the last 7 days
 
 **Situation:** The week's body map weighted older sets with a straight line I'd picked early on
 (x1 today, 0.1 less each day, so six days ago counted 0.4). It worked, but it had no basis, and
@@ -44,15 +82,19 @@ the planned acute vs long-term view needs a decay that holds up.
   determine the acute:chronic workload ratio?*, Br J Sports Med 51(3):209–210. For a 7-day
   acute window, λ = 2/(N+1) = 0.25, so each day back counts x0.75 (1, 0.75, 0.56 … 0.18; a
   half-life of about 2.4 days, in line with the usual 48–72 h recovery guidance).
-- **Run the window as a Beta experiment** rather than choosing on paper: this week Monday to
+- **Run the window as a Beta experiment first,** rather than choosing on paper: this week Monday to
   today (fits the week summary) vs the last 7 days (what the math means). Past weeks stay Monday
   to Sunday in both.
 - **The help page quotes the app's own numbers** (table and chart built from the code), and still
   says it's a guide, not medical advice, and that sets don't capture intensity.
 
 **Why:** A published method is easier to defend than a number I made up, and the acute:chronic
-view built on it next will be comparable to how coaches measure load. The window is a UX
-question the math can't settle, so real use decides it.
+view built on it next will be comparable to how coaches measure load. The window looked like a UX
+question the math couldn't settle, so I set it up to be decided by use.
+
+**Result (same day):** The last 7 days won, and I retired the experiment. Once the trend against
+your usual was built on 7 days too, a map that emptied every Monday made no sense: legs on Sunday
+aren't gone the next morning.
 
 ---
 

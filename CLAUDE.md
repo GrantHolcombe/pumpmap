@@ -16,7 +16,7 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   `alembic upgrade head`, run `python -m app.catalog` (dry run) then `--apply`. Never delete a
   catalog row from the database; the sync retires it.
 - `backend/Dockerfile` is the production image (Lambda Web Adapter 1.1.0, ARM64, non-root,
-  `ENV=production` by default). Docker isn't installed on Grant's PC; the `image` job in
+  `ENV=production` by default). The `image` job in
   `checks.yml` builds it on `ubuntu-24.04-arm` and smoke-tests migrate / catalog sync / serve.
   Keep the app free of Lambda-specific code.
 - **Python dependencies are locked** in `backend/uv.lock` (2026-12-04, after opentelemetry-api
@@ -88,11 +88,17 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   - A component's behavior: `frontend/src/components/*.test.ts` (Vue Test Utils + happy-dom).
   - A user-facing flow: Playwright in `frontend/e2e/` (see its README), using roles and labels.
 - Before pushing: `ruff check . && ruff format --check . && pytest` in `backend/` (pytest needs
-  `TEST_DATABASE_URL`, a database it may wipe), and `npm test && npm run build && npm run e2e` in
+  the local test database below), and `npm test && npm run build && npm run e2e` in
   `frontend/` (e2e uses the same test database; don't run both at once). CI
   (`.github/workflows/checks.yml`) runs all of it on every pull request (jobs api, image, web and e2e),
   and the deploys run their share again on `main` as their gate. Changes still reach `main`
   through a PR, docs included.
+- **The test database is local** (Grant, 2026-12-10): Postgres 18 in Docker, the same image as CI.
+  Start Docker Desktop, then `docker compose up -d --wait` in the repo root (`compose.yaml`); it
+  keeps its data in memory and the tests rebuild it. `TEST_DATABASE_URL` in `backend/.env` points at it.
+  pytest takes about 20 s and e2e about 40 s (pytest took 12 min against Neon). Both refuse a
+  database whose name doesn't end in `_test` or `_e2e` (`backend/tests/db_guard.py` and
+  `frontend/scripts/test-db.ts`, the same rule twice), so a wrong URL can't wipe a real one.
 - The API runs on AWS Lambda as a container image (Lambda Web Adapter + uvicorn, ARM64,
   us-west-2 next to Neon) behind a Function URL, with Cloudflare in front. Keep the app
   host-agnostic (no Lambda-specific code), so the same image can move to Fargate or Fly.io.

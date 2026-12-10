@@ -12,17 +12,20 @@ import { track } from "../lib/loading";
 import { api } from "../lib/api";
 import { dayKey, dayRange, formatDay, shiftDay, today } from "../lib/lifting";
 import { session } from "../lib/session";
-import { useExperiment } from "../lib/experiments";
+import { hasPro } from "../lib/pro";
 import { useWeekNeighbors } from "../lib/day-nav";
 import { useWeighIns, withLoad } from "../lib/body-weight";
 import {
   acuteWindow,
   compact,
   formatWeek,
+  groupTrends,
   signed,
   summarizeWeek,
+  TREND_HISTORY_DAYS,
   trainedDays,
   weekStart,
+  type GroupTrends,
   type SummaryEntry,
   type WeekSummary,
 } from "../lib/summary";
@@ -76,10 +79,9 @@ watch(
   { immediate: true },
 );
 
-// The body map's entries: this week, or for beta testers on "rolling", the last 7 days (the
-// request reaches back far enough: it starts the Monday before this week's).
-const acuteVariant = useExperiment("acute-window");
-const acute = computed(() => acuteWindow(week.value, today(), acuteVariant.value));
+// The body map's entries: the last 7 days, or a past week (the request reaches back far enough: it
+// starts the Monday before this week's).
+const acute = computed(() => acuteWindow(week.value, today()));
 const acuteEntries = computed(() => {
   const { from, to } = acute.value;
   return entries.value.filter((e) => {
@@ -87,6 +89,25 @@ const acuteEntries = computed(() => {
     return day >= from && day < to;
   });
 });
+// Trends (Pro): needs weeks of earlier logs, so it has its own request, and the summary doesn't wait
+// for it. If it fails (offline), the card just shows no trend.
+const trends = ref<{ asOf: string; value: GroupTrends } | null>(null);
+const pro = computed(() => hasPro(session.user));
+watch(
+  [() => acute.value.asOf, pro],
+  async ([asOf, isPro]) => {
+    trends.value = null;
+    if (!isPro) return;
+    try {
+      const rows = await api.logsBetween(dayRange(shiftDay(asOf, 1 - TREND_HISTORY_DAYS))[0], dayRange(asOf)[1]);
+      if (acute.value.asOf === asOf) trends.value = { asOf, value: groupTrends(rows, asOf) };
+    } catch {
+      // No trend.
+    }
+  },
+  { immediate: true },
+);
+const trend = computed(() => (pro.value ? (trends.value?.value ?? null) : "locked"));
 // Volume counts body weight on bodyweight and assisted exercises (lib/body-weight.ts).
 const weighIns = useWeighIns();
 const summary = computed<WeekSummary | null>(() =>
@@ -152,12 +173,12 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
     <template v-else>
       <SummaryStats label="Week totals" :stats="stats" :vs-label="vsLabel" />
 
-      <!-- This week's entries (or the last 7 days, a Beta choice), weighted toward the most
-           recent days as of today (this week) or Sunday (a past week). -->
+      <!-- The last 7 days (a past week: its Monday to Sunday), weighted toward the most recent. -->
       <MuscleHeatCard
         :entries="acuteEntries"
         :as-of="acute.asOf"
-        :rolling="acute.from !== week"
+        :rolling="isThisWeek"
+        :trend="trend"
       />
 
       <p v-if="!summary.total.sets" class="muted">

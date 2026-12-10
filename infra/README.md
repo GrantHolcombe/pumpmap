@@ -49,7 +49,7 @@ The pumpmap project's branches (set up 2026-11-27):
 | --- | --- | --- |
 | **prod** (root, default) | `pumpmap` | production; the API and migrations |
 | **dev** (child of prod) | `neondb` | local development (`backend/.env` `DATABASE_URL`) |
-| **test** (child of prod) | `neondb` | pytest (`TEST_DATABASE_URL`); wiped every run |
+| **test** (child of prod) | `neondb` | nothing since 2026-12-10: tests use a local Postgres in Docker (`compose.yaml`) |
 
 New branches copy their parent's data *and passwords*, so `prod`'s `neondb_owner` password was
 reset after `dev` was branched from it. Neon's create-branch dialog defaults to auto-deleting the
