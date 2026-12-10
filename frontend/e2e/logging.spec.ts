@@ -44,6 +44,29 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   await expect(page.getByRole("list", { name: "Sets by muscle group" }).getByRole("listitem").filter({ hasText: "Chest" })).toContainText("6 sets");
 });
 
+test("Settings > Body map figure draws the heat map with wider hips", async ({ page, signIn }) => {
+  await signIn();
+  await openExercise(page, "Bench Press");
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("135");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByRole("status")).toHaveText("Logged");
+
+  await page.goto("/settings");
+  const shape = page.getByRole("group", { name: "Body map figure" });
+  await expect(shape.getByRole("button", { name: "Broader shoulders" })).toHaveAttribute("aria-pressed", "true");
+  await shape.getByRole("button", { name: "Wider hips" }).click();
+  await expect(shape.getByRole("button", { name: "Wider hips" })).toHaveAttribute("aria-pressed", "true");
+  await page.reload(); // saved on the account, not just this screen
+  await expect(shape.getByRole("button", { name: "Wider hips" })).toHaveAttribute("aria-pressed", "true");
+
+  await page.goto("/");
+  await page.getByRole("link", { name: "This week" }).click();
+  // The drawing is aria-hidden (the list says the same in words), so check which figure it is.
+  const heat = page.getByRole("region", { name: "Acute load" });
+  await expect(heat.locator(".body-map")).toHaveAttribute("data-shape", "hips");
+  await expect(heat.getByRole("listitem").first()).toContainText("Chest");
+});
+
 test("Enter moves through the fields instead of logging", async ({ page, signIn }) => {
   await signIn();
   await openExercise(page, "Back Squat");

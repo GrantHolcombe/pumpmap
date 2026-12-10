@@ -18,7 +18,7 @@ export interface ExportedEntry {
 
 export interface AccountExport {
   exported_at: string;
-  account: { email: string; created_at: string; unit: string; plan: string };
+  account: { email: string; created_at: string; unit: string; body_shape: string; plan: string };
   /** What's kept about each passkey (not its key). */
   passkeys: { name: string; created_at: string; last_used_at: string | null }[];
   custom_exercises: { name: string; equipment: string; muscle_group: string }[];

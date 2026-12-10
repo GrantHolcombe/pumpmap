@@ -26,6 +26,7 @@ erDiagram
         varchar unit "lb | kg, display unit"
         varchar log_mode "quick | sets, how new exercises open"
         int rest_seconds "rest timer, 15-900, default 120"
+        varchar body_shape "shoulders | hips, body map figure"
         bool beta "sees Settings > Beta"
         jsonb experiments "beta UI choices {id: variant}"
         timestamptz created_at
@@ -142,7 +143,9 @@ erDiagram
 
 - **app_user**: created on first successful sign-in. No name or password is stored. `log_mode`
   (migration `0006`) is the Settings choice for how an exercise with no history opens;
-  `rest_seconds` (migration `0010`) is the rest timer's interval between sets.
+  `rest_seconds` (migration `0010`) is the rest timer's interval between sets; `body_shape`
+  (migration `0016`) is which figure the Acute load body map is drawn on (broader shoulders or
+  wider hips), a display preference that nothing else reads.
 - **Plans** (migration `0012`, same shape as Setups.Bike's): everyone starts on `free`.
   `plan_source` says where Pro came from: `stripe` (a subscription; the webhook keeps the
   `plan_*` columns in step, so the API never calls Stripe to check) or `comp` (given free with

@@ -37,6 +37,9 @@ class User(Base):
     log_mode: Mapped[str] = mapped_column(String(5), server_default="quick")
     # Rest timer interval between sets (Settings), 15 s to 15 min.
     rest_seconds: Mapped[int] = mapped_column(Integer, server_default="120")
+    # The Acute load body map's figure (Settings > Body map figure, migration 0016): broader
+    # shoulders or wider hips. A display preference only; nothing else reads it.
+    body_shape: Mapped[str] = mapped_column(String(9), server_default="shoulders")
     # Beta testers see Settings > Beta and pick UI variants (experiments: {id: variant}).
     beta: Mapped[bool] = mapped_column(Boolean, server_default=false())
     experiments: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
@@ -67,6 +70,7 @@ class User(Base):
         CheckConstraint("unit IN ('lb', 'kg')", name="app_user_unit"),
         CheckConstraint("log_mode IN ('quick', 'sets')", name="app_user_log_mode"),
         CheckConstraint("rest_seconds BETWEEN 15 AND 900", name="app_user_rest_seconds"),
+        CheckConstraint("body_shape IN ('shoulders', 'hips')", name="app_user_body_shape"),
         CheckConstraint("plan IN ('free', 'pro')", name="app_user_plan"),
         CheckConstraint(
             "plan_source IS NULL OR plan_source IN ('stripe', 'comp')", name="app_user_plan_source"

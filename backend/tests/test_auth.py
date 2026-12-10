@@ -116,6 +116,22 @@ def test_default_log_mode(client, signed_in):
     assert client.patch("/api/me", json={"log_mode": "fast"}, headers=headers).status_code == 422
 
 
+def test_body_shape(client, signed_in):
+    """The body map's figure: broader shoulders by default, wider hips on request, nothing else."""
+    headers = signed_in()
+    assert client.get("/api/me", headers=headers).json()["body_shape"] == "shoulders"
+
+    me = client.patch("/api/me", json={"body_shape": "hips"}, headers=headers).json()
+    assert (me["body_shape"], me["log_mode"], me["unit"]) == ("hips", "quick", "lb")
+    assert client.get("/api/me", headers=headers).json()["body_shape"] == "hips"
+
+    me = client.patch("/api/me", json={"unit": "kg"}, headers=headers).json()
+    assert me["body_shape"] == "hips"  # other settings leave it alone
+    for bad in ("other", "", "Hips", "male"):
+        res = client.patch("/api/me", json={"body_shape": bad}, headers=headers)
+        assert res.status_code == 422, bad
+
+
 def test_rest_interval(client, signed_in):
     """The rest timer's interval: 2:00 by default, saved on the account, 15 s to 15 min."""
     headers = signed_in()
