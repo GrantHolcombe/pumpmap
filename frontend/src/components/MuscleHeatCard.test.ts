@@ -68,7 +68,7 @@ describe("MuscleHeatCard", () => {
     expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/#freshness");
   });
 
-  it("rolling (a Beta choice): the note says it covers the last 7 days", () => {
+  it("rolling (the current week): the note says it covers the last 7 days", () => {
     const w = card([entry("Chest", 6, "2025-11-25")], "2025-11-30", true);
     expect(w.get(".note").text()).toBe("Shaded by sets over the last 7 days, weighted toward the most recent. How it works");
     expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/#freshness");

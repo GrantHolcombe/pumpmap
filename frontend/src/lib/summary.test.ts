@@ -225,14 +225,13 @@ describe("muscleLoad", () => {
     expect(daysBetween("2026-11-30", "2026-12-02")).toBe(2);
   });
 
-  it("acuteWindow: past weeks run Monday to Sunday; this week is Monday to today, or the last 7 days", () => {
-    // Monday Dec 7 2026; today Wednesday Dec 9.
-    expect(acuteWindow("2026-11-30", "2026-12-09", "rolling")).toEqual({ from: "2026-11-30", to: "2026-12-07", asOf: "2026-12-06" });
-    expect(acuteWindow("2026-11-30", "2026-12-09", "week")).toEqual({ from: "2026-11-30", to: "2026-12-07", asOf: "2026-12-06" });
-    expect(acuteWindow("2026-12-07", "2026-12-09", "week")).toEqual({ from: "2026-12-07", to: "2026-12-14", asOf: "2026-12-09" });
-    expect(acuteWindow("2026-12-07", "2026-12-09", "rolling")).toEqual({ from: "2026-12-03", to: "2026-12-10", asOf: "2026-12-09" });
-    // On Sunday the current week is still "this week".
-    expect(acuteWindow("2026-12-07", "2026-12-13", "rolling")).toEqual({ from: "2026-12-07", to: "2026-12-14", asOf: "2026-12-13" });
+  it("acuteWindow: always 7 days, up to today for this week and up to Sunday for a past one", () => {
+    expect(acuteWindow("2026-11-30", "2026-12-09")).toEqual({ from: "2026-11-30", to: "2026-12-07", asOf: "2026-12-06" });
+    expect(acuteWindow("2026-12-07", "2026-12-09")).toEqual({ from: "2026-12-03", to: "2026-12-10", asOf: "2026-12-09" });
+    // On Monday, Sunday's work is still there.
+    expect(acuteWindow("2026-12-07", "2026-12-07")).toEqual({ from: "2026-12-01", to: "2026-12-08", asOf: "2026-12-07" });
+    // On Sunday, that's the calendar week.
+    expect(acuteWindow("2026-12-07", "2026-12-13")).toEqual({ from: "2026-12-07", to: "2026-12-14", asOf: "2026-12-13" });
   });
 
   it("labels sets in words", () => {

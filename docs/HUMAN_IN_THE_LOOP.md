@@ -70,7 +70,7 @@ Pro is better than a feature list does. Anyone who passes routines around is bri
 
 ---
 
-## 2026-12-10: The body map's decay follows the research, and the window is tested, not guessed
+## 2026-12-10: The body map's decay follows the research, and covers the last 7 days
 
 **Situation:** The week's body map weighted older sets with a straight line I'd picked early on
 (x1 today, 0.1 less each day, so six days ago counted 0.4). It worked, but it had no basis, and
@@ -82,15 +82,19 @@ the planned acute vs long-term view needs a decay that holds up.
   determine the acute:chronic workload ratio?*, Br J Sports Med 51(3):209–210. For a 7-day
   acute window, λ = 2/(N+1) = 0.25, so each day back counts x0.75 (1, 0.75, 0.56 … 0.18; a
   half-life of about 2.4 days, in line with the usual 48–72 h recovery guidance).
-- **Run the window as a Beta experiment** rather than choosing on paper: this week Monday to
+- **Run the window as a Beta experiment first,** rather than choosing on paper: this week Monday to
   today (fits the week summary) vs the last 7 days (what the math means). Past weeks stay Monday
   to Sunday in both.
 - **The help page quotes the app's own numbers** (table and chart built from the code), and still
   says it's a guide, not medical advice, and that sets don't capture intensity.
 
 **Why:** A published method is easier to defend than a number I made up, and the acute:chronic
-view built on it next will be comparable to how coaches measure load. The window is a UX
-question the math can't settle, so real use decides it.
+view built on it next will be comparable to how coaches measure load. The window looked like a UX
+question the math couldn't settle, so I set it up to be decided by use.
+
+**Result (same day):** The last 7 days won, and I retired the experiment. Once the trend against
+your usual was built on 7 days too, a map that emptied every Monday made no sense: legs on Sunday
+aren't gone the next morning.
 
 ---
 

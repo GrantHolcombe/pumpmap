@@ -13,7 +13,6 @@ import { api } from "../lib/api";
 import { dayKey, dayRange, formatDay, shiftDay, today } from "../lib/lifting";
 import { session } from "../lib/session";
 import { hasPro } from "../lib/pro";
-import { useExperiment } from "../lib/experiments";
 import { useWeekNeighbors } from "../lib/day-nav";
 import { useWeighIns, withLoad } from "../lib/body-weight";
 import {
@@ -80,10 +79,9 @@ watch(
   { immediate: true },
 );
 
-// The body map's entries: this week, or for beta testers on "rolling", the last 7 days (the
-// request reaches back far enough: it starts the Monday before this week's).
-const acuteVariant = useExperiment("acute-window");
-const acute = computed(() => acuteWindow(week.value, today(), acuteVariant.value));
+// The body map's entries: the last 7 days, or a past week (the request reaches back far enough: it
+// starts the Monday before this week's).
+const acute = computed(() => acuteWindow(week.value, today()));
 const acuteEntries = computed(() => {
   const { from, to } = acute.value;
   return entries.value.filter((e) => {
@@ -175,12 +173,11 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
     <template v-else>
       <SummaryStats label="Week totals" :stats="stats" :vs-label="vsLabel" />
 
-      <!-- This week's entries (or the last 7 days, a Beta choice), weighted toward the most
-           recent days as of today (this week) or Sunday (a past week). -->
+      <!-- The last 7 days (a past week: its Monday to Sunday), weighted toward the most recent. -->
       <MuscleHeatCard
         :entries="acuteEntries"
         :as-of="acute.asOf"
-        :rolling="acute.from !== week"
+        :rolling="isThisWeek"
         :trend="trend"
       />
 

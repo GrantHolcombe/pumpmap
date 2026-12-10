@@ -3,13 +3,14 @@
 // numbers as a list for anyone who can't rely on the colors. Free (Grant, 2026-12-10: the app
 // is named after it).
 //
-// Its scope is the summary it's on (Grant, 2026-12-02): a day summary passes that day's
-// entries, the week summary passes that week's. Shading is each group's sets relative to the
+// The page picks the entries: a day summary passes that day's, the week summary the last 7 days
+// (or, for a past week, that week's; lib/summary.ts acuteWindow). Shading is each group's sets relative to the
 // most-trained group in those entries (lib/summary.ts muscleLoad). The week also passes `asOf`
 // (today, or a past week's Sunday) so recent sets count more (an exponential decay, x0.75 per day
 // before; lib/summary.ts freshness); the list still shows plain set counts and the last day
 // trained. The week can pass `trend` too: each group's last 7 days against its own usual (Pro;
-// lib/summary.ts groupTrends), in words, or "locked" on Free. `rolling`: the entries are the last 7 days rather than this week (a Beta choice).
+// lib/summary.ts groupTrends), in words, or "locked" on Free. `rolling`: the entries are the last
+// 7 days up to today (the current week), rather than a past week.
 import { computed, ref } from "vue";
 import BodyMap from "./BodyMap.vue";
 import { today } from "../lib/lifting";

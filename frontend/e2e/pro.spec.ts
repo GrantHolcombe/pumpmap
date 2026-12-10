@@ -147,3 +147,12 @@ test("the week's body map shows each group's trend once there are four weeks of 
   await card.getByRole("link", { name: "About trends" }).click();
   await expect(page.getByRole("heading", { name: "Trend: compared with your usual" })).toBeVisible();
 });
+
+test("the body map covers the last 7 days, not just since Monday", async ({ page, signIn }) => {
+  await signIn();
+  await logHistory(page, [0, 6, 7]);
+  await page.goto("/summary");
+  const card = page.getByRole("region", { name: "Acute load" });
+  // Today and 6 days ago count; 7 days ago doesn't.
+  await expect(card.getByRole("listitem").filter({ hasText: "Chest" })).toContainText("6 sets · today");
+});

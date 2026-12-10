@@ -70,14 +70,15 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   There's no grouping: every day gets its summary (`/day/:date`) automatically.
 - **Summaries look the same** (Grant, 2026-12-01): the week summary and a day summary share
   `SummaryStats.vue` (2x2 stat cards; a "vs last week" line only when comparing),
-  `MuscleHeatCard.vue` ("Acute load", from the page's own entries: that week, or that day)
+  `MuscleHeatCard.vue` ("Acute load", from the entries the page gives it)
   and
   `MuscleGroupRows.vue` (sets, volume and exercises per group; previous-period bars only when
   comparing). Add to these, not to one page.
 - **Heat map** (`components/BodyMap.vue`, `MuscleHeatCard.vue`): regions are `--surface-2` mixed
   with `--accent` by heat (`color-mix`), so it works in both themes. Never color alone: the list
   beside it names each group and its sets, and the drawing is `aria-hidden`. The card is given
-  its entries by the page (`:entries`), so its scope always matches the summary it's on. The week
+  its entries by the page (`:entries`): that day, that past week, or for the current week the last 7
+  days (Grant, 2026-12-10). The week
   also passes `:as-of`, which weights shading by freshness and adds "· last Tue" (or "· today") and
   a one-line note; the list itself always shows plain set counts. On Pro each row also gets its
   trend ("↑ Above usual"): muted words and an arrow, never red or a warning, because it describes

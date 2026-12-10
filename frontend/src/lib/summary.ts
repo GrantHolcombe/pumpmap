@@ -193,18 +193,13 @@ export const freshness = (daysAgo: number) => (1 - ACUTE_LAMBDA) ** Math.max(0, 
 export const FRESHNESS_HALF_LIFE = Math.log(0.5) / Math.log(1 - ACUTE_LAMBDA);
 
 /** Which entries a week summary's body map covers ([from, to), local days) and the day its
- *  freshness is measured from. Past weeks run Monday to Sunday, as of Sunday. The current week
- *  is a Beta experiment (lib/experiments.ts "acute-window", Grant 2026-12-10): Monday to today
- *  ("week", fits the week summary), or the last 7 days ("rolling", what the EWMA window means). */
-export function acuteWindow(
-  week: string,
-  today: string,
-  variant: "week" | "rolling",
-): { from: string; to: string; asOf: string } {
+ *  freshness is measured from: always 7 days. For the current week that's the last 7 days up to
+ *  today, so Sunday's work still shows on Monday (Grant, 2026-12-10); a past week is its Monday to
+ *  Sunday, as of Sunday. */
+export function acuteWindow(week: string, today: string): { from: string; to: string; asOf: string } {
   const sunday = shiftDay(week, 6);
-  if (sunday < today) return { from: week, to: shiftDay(week, 7), asOf: sunday };
-  if (variant === "rolling") return { from: shiftDay(today, 1 - ACUTE_DAYS), to: shiftDay(today, 1), asOf: today };
-  return { from: week, to: shiftDay(week, 7), asOf: today };
+  const asOf = sunday < today ? sunday : today;
+  return { from: shiftDay(asOf, 1 - ACUTE_DAYS), to: shiftDay(asOf, 1), asOf };
 }
 
 /** Whole calendar days from one YYYY-MM-DD to another (local days, DST-safe). */
@@ -231,8 +226,8 @@ export interface GroupLoad {
 }
 
 /**
- * Load per main muscle group from exactly the entries given: one workout, or one week (Grant,
- * 2026-12-02: Acute load has the same scope as the summary it's on). Shaded relative to the
+ * Load per main muscle group from exactly the entries given: one day, or 7 days
+ * (acuteWindow). Shaded relative to the
  * most-loaded group. A full-body set counts half toward every group; "Other" toward none.
  *
  * With `asOf` (the week view: today, or a past week's Sunday), each set is weighted by
