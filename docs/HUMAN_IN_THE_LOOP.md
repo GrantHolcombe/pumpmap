@@ -13,6 +13,28 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-09: The second body map figure describes the drawing, not a gender
+
+**Situation:** My card asked for a female version of the Acute load body map, picked in Settings
+as Male / Female. The agent drew the figure and wired the setting with those labels, storing
+`male` / `female` on the account. Mid-build I stopped it: the choice only picks a drawing, so
+nothing about it should read as asking someone's sex or gender.
+
+**Decision:**
+- **Name the figures by what's drawn:** Settings > Body map figure, with "Broader shoulders" (the
+  default) and "Wider hips". The agent suggested these labels after I asked for neutral wording.
+- **Neutral all the way down:** the stored values (`shoulders` / `hips`), the API and the code
+  use the same words, not just the UI copy, so a future feature can't quietly start treating the
+  column as gender data.
+- **Say so where it's promised:** the Privacy Policy lists the setting as a display choice used
+  for nothing else, and the help article explains it.
+
+**Why:** It's a visual preference, and gendered labels would exclude people or make them answer a
+question nobody asked. Changing it before the first commit meant one migration instead of a later
+rename of data already in production.
+
+---
+
 ## 2026-12-09: Volume for bodyweight and assisted lifts measures what you control
 
 **Situation:** At the gym I noticed the app had assisted pull-ups backwards: logging *more*
