@@ -137,12 +137,36 @@ jobs:
       - name: Cloudflare Worker routing
         run: node ../cloudflare/edge/worker.test.mjs
 
-  # Browser tests: the real API and app against a throwaway Postgres (frontend/e2e/README.md).
-  e2e:
+  # The Playwright version in frontend/package-lock.json, so e2e runs in the matching image
+  # without a tag to bump by hand (Dependabot sends no routine npm bumps here).
+  playwright-version:
     if: inputs.only == '' || contains(format(' {0} ', inputs.only), ' e2e ')
     runs-on: ubuntu-latest
-    # Extra room: a slow Ubuntu mirror once made playwright install --with-deps take 8 minutes.
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: frontend/package-lock.json
+          sparse-checkout-cone-mode: false
+      - id: read
+        run: |
+          version=$(jq -r '.packages["node_modules/@playwright/test"].version' frontend/package-lock.json)
+          echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "no @playwright/test version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  # Browser tests: the real API and app against a throwaway Postgres (frontend/e2e/README.md).
+  # Runs inside Playwright's own image, which already has Chromium and the system packages it
+  # needs, so there's no apt step (a slow Ubuntu mirror once made `playwright install --with-deps`
+  # take 8 minutes). Inside a container, Postgres is reached by its service name, not localhost.
+  e2e:
+    if: inputs.only == '' || contains(format(' {0} ', inputs.only), ' e2e ')
+    needs: playwright-version
+    runs-on: ubuntu-latest
     timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
     services:
       postgres:
         image: postgres:18
@@ -150,18 +174,16 @@ jobs:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: pumpmap_e2e
-        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
-      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pumpmap_e2e
+      TEST_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/pumpmap_e2e
       CI: "1"
+      # uv downloads this Python (the image only has Ubuntu's), the same version the api job uses.
+      UV_PYTHON: "3.14"
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.14"
       - uses: astral-sh/setup-uv@v10.4.2  # exact tags only; this action has no moving v10
         with:
           version: "0.13.13"
@@ -176,7 +198,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         working-directory: frontend
-      - run: npx playwright install --with-deps chromium
+      # The image's browsers must be the ones this Playwright expects (no download fallback).
+      - run: npx playwright --version && ls "$PLAYWRIGHT_BROWSERS_PATH"
         working-directory: frontend
       - run: npm run e2e
         working-directory: frontend
