@@ -1,6 +1,7 @@
 import vue from "@vitejs/plugin-vue";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+import { inlineMainCss } from "./pages/inline-css.ts";
 import { STATIC_PAGES, staticPages } from "./pages/plugin.ts";
 
 // The app's public address, for link previews (og:url, og:image, canonical in index.html, which
@@ -12,6 +13,7 @@ export default defineConfig({
     vue(),
     // The knowledge base at /help/ (pages/): plain HTML pages, public and indexable.
     staticPages({ root: import.meta.dirname, siteUrl: SITE_URL }),
+    inlineMainCss(),
     {
       name: "site-url",
       transformIndexHtml: (html) => html.replaceAll("%SITE_URL%", SITE_URL.replace(/\/$/, "")),

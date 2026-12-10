@@ -109,7 +109,8 @@ export function tokensFrom(css: string): string {
 }
 
 // Same look as the app: dark first, 560 px column, 16 px gutters, safe areas, the orange accent
-// for links. Reading text is a little larger and looser than the app's.
+// for links. Reading text is a little larger and looser than the app's. Wider screens use their
+// width (Grant, 2026-12-10): from 700 px and from 900 px, at the end; phones never reach those rules.
 const CSS = `
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
@@ -150,6 +151,31 @@ th { color: var(--text-muted); font-weight: 600; }
 footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 0.9rem; }
 footer nav { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; }
 footer a { color: var(--text-muted); }
+.toc { display: none; }
+/* Tablets: a wider column, and the section's list of pages as a grid of cards. */
+@media (min-width: 700px) {
+  .wrap { max-width: 712px; }
+  .index { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .index li { margin: 0; }
+  .index a { height: 100%; }
+  .index a:hover { border-color: var(--accent); }
+  /* The index's cards are already the list of pages. */
+  .is-index footer nav { display: none; }
+}
+/* Computers: the article beside its "On this page" list, which stays in view. The article keeps a
+   readable line (680 px) instead of filling the window. */
+@media (min-width: 900px) {
+  .wrap { max-width: 1012px; }
+  .page { display: grid; grid-template-columns: minmax(0, 680px) minmax(0, 1fr); column-gap: 56px; align-items: start; }
+  .page main { grid-column: 1; grid-row: 1; }
+  .toc { display: block; grid-column: 2; grid-row: 1; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; margin-top: 32px; padding-left: 16px; border-left: 1px solid var(--border); font-size: 0.9rem; line-height: 1.4; }
+  .toc p { margin: 0 0 4px; font-weight: 600; }
+  .toc ul { list-style: none; margin: 0; padding: 0; }
+  .toc li { margin: 0; }
+  .toc a { display: block; padding: 5px 0; color: var(--text-muted); text-decoration: none; }
+  .toc a:hover { color: var(--text); text-decoration: underline; }
+  .index.many { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 `;
 
 interface LayoutArgs {
@@ -168,6 +194,24 @@ published so it can be reviewed, and will get an effective date when it takes ef
 `;
 const NOINDEX = `
   <meta name="robots" content="noindex" />`;
+
+/**
+ * The "On this page" list beside an article on a computer (hidden on phones and tablets): its h2s,
+ * in order. Nothing for a page with fewer than two.
+ */
+export function tocOf(body: string): string {
+  const items = [...body.matchAll(/<h2\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/h2>/g)].map(
+    ([, id, text]) => `        <li><a href="#${id}">${text!.replace(/<[^>]+>/g, "").trim()}</a></li>`,
+  );
+  if (items.length < 2) return "";
+  return `<nav class="toc" aria-labelledby="toc-title">
+      <p id="toc-title">On this page</p>
+      <ul>
+${items.join("\n")}
+      </ul>
+    </nav>
+    `;
+}
 
 function layout({ draft, title, description, url, section, body, values, tokens }: LayoutArgs): string {
   const site = values.siteUrl!.replace(/\/$/, "");
@@ -202,14 +246,14 @@ ${CSS}
   </style>
 </head>
 <body>
-  <div class="wrap">
+  <div class="wrap${isIndex ? " is-index" : ""}">
     <header class="top">
       <a class="brand" href="/"><img src="/favicon.svg" alt="" /> ${app}</a>
       ${isIndex ? "" : `<a class="crumb" href="/${section.id}/">${escapeHtml(section.title)}</a>`}
     </header>
-    <main>
+    ${isIndex ? "" : `<div class="page">\n    ${tocOf(body)}`}<main>
 ${draft ? DRAFT_NOTE : ""}${body}
-    </main>
+    </main>${isIndex ? "" : "\n    </div>"}
     <footer>
       <nav aria-label="${escapeHtml(section.title)}">
       ${nav}
@@ -231,7 +275,7 @@ function indexBody(section: Section): string {
     .join("\n");
   return `<h1>${escapeHtml(section.title)}</h1>
 <p class="lede">${escapeHtml(section.description)}</p>
-<ul class="index">
+<ul class="index${section.pages.length > 4 ? " many" : ""}">
 ${items}
 </ul>`;
 }
