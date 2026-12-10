@@ -155,6 +155,13 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   with " · Pro" after their label. The API's 402 opens the same dialog. Go Pro (`/pro`) puts the
   auto-renewal terms directly under Subscribe and links Terms and Refunds; Settings > Plan shows
   the plan in words and opens Stripe's portal for everything else (card, cancel, receipts).
+- **Sharing a routine** (`ShareRoutineDialog.vue`, `views/SharedRoutineView.vue` at `/r/<token>`;
+  2026-12-10): "Share routine" sits under Save in the routine editor. The dialog says who can see
+  what before making a link, then gives each link Copy link, Send… (the phone's share sheet, where
+  there is one) and "Turn off link", confirmed in place rather than in a second dialog. The public
+  page puts the one primary action, "Add to my routines", above a small body map and the list.
+  Signed out, it goes through sign-in and adds it on the way back. Without Pro a routine opens
+  read-only: the list, Start (if it came from a link), Share · Pro and Delete.
 - **Body stats** (`views/BodyView.vue`, `/body`; Grant, 2026-12-08): opt-in health data. Until
   someone agrees, the screen is only the consent card (`BodyStatsConsent.vue`): what's kept, why,
   who stores it, how to undo it, a link to the Consumer Health Data Notice, then **Not now**

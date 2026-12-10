@@ -116,6 +116,8 @@ privacy law).
 | Muscle-group heat map (body outline shaded by recency) | ✅ | ✅ |
 | View any past day's logs | ✅ | ✅ |
 | Routines (saved workouts you log in order) | — | ✅ |
+| Share a routine by link | — | ✅ |
+| Add and log a routine someone shared | ✅ | ✅ |
 | Plate calculator, warm-up set suggestions | — | ✅ |
 | Data export (CSV), account deletion | ✅ always | ✅ |
 
@@ -125,7 +127,8 @@ Rules (carried over from Setups.Bike):
   the charts fall back to top weight.
 - Enforced in `backend/app/plans.py` (2026-12-03): custom exercises (Free 5; lapsed Pro can
   edit the 5 oldest, the rest are read-only but still loggable and deletable) and routines (Pro;
-  lapsed Pro can view and delete, not edit or start). Refusals are 402 so the app can offer
+  lapsed Pro can view and delete, not edit or start; a routine added from a shared link can be
+  started on Free too). Refusals are 402 so the app can offer
   Go Pro. Charts and the plate calculator are drawn on the phone from logs the user owns, so
   the app gates those. Summaries and the heat map are Free (Grant, 2026-12-10). No limits apply until billing is switched on for
   the account.

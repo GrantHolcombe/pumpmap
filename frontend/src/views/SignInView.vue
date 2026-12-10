@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { LEGAL } from "../lib/legal";
 import { autofillAvailable, markCodeSignIn, passkeysSupported, signInWithPasskey } from "../lib/passkeys";
 import { signIn } from "../lib/session";
+import { pendingShare } from "../lib/share";
 
 const router = useRouter();
 // Just deleted the account (Settings): say so once.
@@ -40,8 +41,11 @@ const canPasskey = passkeysSupported();
 const passkeyBusy = ref(false);
 let autofill: AbortController | null = null;
 
+// Came from a shared routine's "Add to my routines": back to it, which adds it.
+const sharedToken = pendingShare();
+
 function done() {
-  router.replace("/");
+  router.replace(sharedToken ? `/r/${sharedToken}` : "/");
 }
 
 async function startAutofill() {
@@ -124,6 +128,9 @@ async function verify() {
     <p v-if="deleted" class="card notice" role="status">
       Your account and everything in it are deleted.
     </p>
+    <p v-if="sharedToken" class="card share" role="status">
+      Sign in to add the routine. New here? Your email makes a free account.
+    </p>
     <form v-if="step === 'email'" class="card stack" @submit.prevent="sendCode">
       <template v-if="canPasskey">
         <button
@@ -187,6 +194,9 @@ async function verify() {
 .notice {
   margin: 0 0 12px;
   color: var(--success);
+}
+.share {
+  margin: 0 0 12px;
 }
 .signin {
   padding-top: 8vh;

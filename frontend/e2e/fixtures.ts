@@ -64,18 +64,23 @@ export async function signInAsNewUser(page: Page): Promise<string> {
   return signInAs(page, `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`);
 }
 
-/** Signs in with a given address (a new account if it has none). */
-export async function signInAs(page: Page, email: string): Promise<string> {
+/** Signs in with a given address (a new account if it has none). `from: "here"` starts on the
+ *  sign-in screen already open; `to` is where signing in should land. */
+export async function signInAs(
+  page: Page,
+  email: string,
+  { from, to = "/" }: { from?: "here"; to?: string | RegExp } = {},
+): Promise<string> {
   // A code file left from an earlier sign-in with this address would be read before the new one.
   rmSync(resolve(CODE_DIR, `${email}.txt`), { force: true });
-  await page.goto("/signin");
+  if (from !== "here") await page.goto("/signin");
   await page.getByLabel("Email").fill(email);
   await page.getByRole("button", { name: "Email me a code" }).click();
   const code = await readCode(email);
   // The six boxes advance as you type, like a person (or iOS's one-time-code fill) would.
   await page.getByLabel("Digit 1 of 6").click();
   await page.keyboard.type(code);
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL(to);
   return email;
 }
 

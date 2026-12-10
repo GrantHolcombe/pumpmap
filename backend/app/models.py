@@ -297,6 +297,13 @@ class Routine(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"))
     name: Mapped[str] = mapped_column(String(60))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Added from a shared link (migration 0017): which one, while it exists, and that it was.
+    from_share_id: Mapped[int | None] = mapped_column(
+        ForeignKey(
+            "routine_share.id", ondelete="SET NULL", name="routine_from_share", use_alter=True
+        )
+    )
+    received: Mapped[bool] = mapped_column(Boolean, server_default=false())
 
     items: Mapped[list["RoutineExercise"]] = relationship(
         order_by="RoutineExercise.position",
@@ -305,7 +312,35 @@ class Routine(Base):
         lazy="selectin",
     )
 
-    __table_args__ = (Index("routine_user", "user_id"),)
+    __table_args__ = (
+        Index("routine_user", "user_id"),
+        Index(
+            "routine_user_share",
+            "from_share_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("from_share_id IS NOT NULL"),
+        ),
+    )
+
+
+class RoutineShare(Base):
+    """A link to a routine (pumpmap.app/r/<token>), until it's revoked. `copies` counts how many
+    times it was added; who added it isn't shown to anyone."""
+
+    __tablename__ = "routine_share"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    routine_id: Mapped[int] = mapped_column(ForeignKey("routine.id", ondelete="CASCADE"))
+    token: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    copies: Mapped[int] = mapped_column(Integer, server_default="0")
+
+    __table_args__ = (
+        UniqueConstraint("token", name="routine_share_token"),
+        Index("routine_share_routine", "routine_id"),
+    )
 
 
 class RoutineExercise(Base):

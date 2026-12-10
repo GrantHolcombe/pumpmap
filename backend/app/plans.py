@@ -9,6 +9,8 @@ Logging and your own data stay free. What the API limits is what it stores for P
 - Custom exercises: Free keeps 5. Lapsed Pro keeps everything, but only the 5 oldest can be
   edited; the rest are read-only (still loggable, and deletable).
 - Routines: Pro only. Lapsed Pro can still see and delete theirs, not edit or start them.
+  Sharing one by link is Pro; one received from a link is free to keep and start, but read-only
+  like a lapsed Pro's (app/routers/shares.py).
 Charts, summaries and the heat map are drawn on the phone from logs the user already owns, so
 they're gated in the app.
 """

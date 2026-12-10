@@ -81,7 +81,14 @@ def test_export_has_everything_in_order(client, lifter):
     assert data["custom_exercises"] == [
         {"name": "Sled Push", "equipment": "Other", "muscle_group": "Legs"}
     ]
-    assert data["routines"] == [{"name": "Day 1", "exercises": ["Back Squat", "Sled Push"]}]
+    assert data["routines"] == [
+        {
+            "name": "Day 1",
+            "exercises": ["Back Squat", "Sled Push"],
+            "from_shared_link": False,
+            "shared_links": [],
+        }
+    ]
 
     entries = data["entries"]
     assert [e["exercise"] for e in entries] == [

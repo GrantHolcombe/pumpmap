@@ -26,7 +26,7 @@ export function renewalNote(i: Interval): string {
 
 export const PRO_FEATURES = [
   "Est. 1RM and volume charts",
-  "Routines: saved workouts you log in order",
+  "Routines: saved workouts you log in order and share by link",
   `Unlimited custom exercises (Free has ${FREE_CUSTOM_EXERCISES})`,
 ];
 

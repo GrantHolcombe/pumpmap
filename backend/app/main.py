@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import account, auth, billing, body_stats, exercises, passkeys, workouts
+from app.routers import account, auth, billing, body_stats, exercises, passkeys, shares, workouts
 
 settings = get_settings()
 if settings.env != "dev" and settings.jwt_secret == "dev-only-change-me":
@@ -43,6 +43,7 @@ app.include_router(passkeys.router)
 app.include_router(body_stats.router)
 app.include_router(exercises.router)
 app.include_router(workouts.router)
+app.include_router(shares.router)
 
 
 @app.get("/api/health")

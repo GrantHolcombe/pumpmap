@@ -381,7 +381,39 @@ class RoutineUpdate(BaseModel):
 class RoutineOut(BaseModel):
     id: int
     name: str
+    # Came from a shared link, so a Free account can start it too.
+    received: bool
     exercises: list[ExerciseOut]
+
+
+class RoutineShareOut(BaseModel):
+    """One of the sharer's links."""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    token: str
+    created_at: datetime
+    copies: int
+
+
+class SharedExerciseOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    name: str
+    equipment: str
+    muscle_group: str
+
+
+class SharedRoutineOut(BaseModel):
+    """What anyone with the link sees: the routine, and nothing about whose it is."""
+
+    name: str
+    exercises: list[SharedExerciseOut]
+
+
+class AddedRoutineOut(BaseModel):
+    routine: RoutineOut
+    # They had it before (added earlier, or it's their own).
+    already: bool
 
 
 # Body stats -------------------------------------------------------------------------------------

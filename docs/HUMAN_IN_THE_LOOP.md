@@ -13,6 +13,25 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-10: Sending a routine is Pro, receiving one is free
+
+**Situation:** Routines are the main Pro feature. Letting people share one by link could spread
+the app, but only if the person who gets the link can use it.
+
+**Decision:**
+- **Sending is Pro, receiving is free.** Any account can add a shared routine and log with it;
+  editing it follows the usual Pro rule.
+- **Accept the exploit.** One subscriber could hand routines to friends who never pay. I'd rather
+  have that than a link that ends at a paywall.
+- **The public page shows the routine and nothing else:** no sharer name, email or account.
+- **The link is live, the copy isn't.** The sharer can fix or turn off the link; what someone
+  added stays theirs.
+
+**Why:** Every link is an ad from someone the reader trusts, and using a real routine shows what
+Pro is better than a feature list does. Anyone who passes routines around is bringing in users.
+
+---
+
 ## 2026-12-10: The body map's decay follows the research, and the window is tested, not guessed
 
 **Situation:** The week's body map weighted older sets with a straight line I'd picked early on

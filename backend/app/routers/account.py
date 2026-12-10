@@ -27,6 +27,7 @@ from app.models import (
     Exercise,
     LogEntry,
     Routine,
+    RoutineShare,
     WebauthnCredential,
     Workout,
 )
@@ -51,6 +52,20 @@ def export(user: CurrentUser, db: DB) -> dict:
     workouts = dict(
         db.execute(select(Workout.id, Workout.name).where(Workout.user_id == user.id)).all()
     )
+    links: dict[int, list[dict]] = {}
+    for s in db.scalars(
+        select(RoutineShare)
+        .join(Routine, Routine.id == RoutineShare.routine_id)
+        .where(Routine.user_id == user.id)
+        .order_by(RoutineShare.id)
+    ):
+        links.setdefault(s.routine_id, []).append(
+            {
+                "created_at": s.created_at.isoformat(),
+                "turned_off_at": s.revoked_at.isoformat() if s.revoked_at else None,
+                "times_added": s.copies,
+            }
+        )
     passkeys = db.scalars(
         select(WebauthnCredential)
         .where(WebauthnCredential.user_id == user.id)
@@ -107,7 +122,12 @@ def export(user: CurrentUser, db: DB) -> dict:
             for e in custom
         ],
         "routines": [
-            {"name": r.name, "exercises": [item.exercise.name for item in r.items]}
+            {
+                "name": r.name,
+                "exercises": [item.exercise.name for item in r.items],
+                "from_shared_link": r.received,
+                "shared_links": links.get(r.id, []),
+            }
             for r in routines
         ],
         "entries": [

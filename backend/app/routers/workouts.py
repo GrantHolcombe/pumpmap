@@ -62,7 +62,8 @@ def _workout_out(db: DB, workout: Workout) -> WorkoutOut:
 def start_routine(body: WorkoutIn, user: CurrentUser, db: DB) -> WorkoutOut:
     """Starts a run of a routine; it takes the routine's name."""
     routine = own_routine_or_404(db, user, body.routine_id)
-    if not plans.has_pro(user):
+    # One that came from a shared link is free to use (app/routers/shares.py).
+    if not routine.received and not plans.has_pro(user):
         raise plans.needs_pro("Starting a routine is part of Pro.")
     workout = Workout(user_id=user.id, name=routine.name, routine_id=routine.id)
     db.add(workout)
@@ -134,10 +135,11 @@ def _set_exercises(db: DB, user: User, routine: Routine, exercise_ids: list[int]
     )
 
 
-def _routine_out(routine: Routine) -> RoutineOut:
+def routine_out(routine: Routine) -> RoutineOut:
     return RoutineOut(
         id=routine.id,
         name=routine.name,
+        received=routine.received,
         exercises=[ExerciseOut.model_validate(i.exercise) for i in routine.items],
     )
 
@@ -147,7 +149,7 @@ def list_routines(user: CurrentUser, db: DB) -> list[RoutineOut]:
     rows = db.scalars(
         select(Routine).where(Routine.user_id == user.id).order_by(Routine.name, Routine.id)
     )
-    return [_routine_out(r) for r in rows]
+    return [routine_out(r) for r in rows]
 
 
 @router.post("/routines", status_code=status.HTTP_201_CREATED)
@@ -157,12 +159,12 @@ def create_routine(body: RoutineIn, user: ProUser, db: DB) -> RoutineOut:
     _set_exercises(db, user, routine, body.exercise_ids)
     db.commit()
     db.refresh(routine)
-    return _routine_out(routine)
+    return routine_out(routine)
 
 
 @router.get("/routines/{routine_id}")
 def get_routine(routine_id: int, user: CurrentUser, db: DB) -> RoutineOut:
-    return _routine_out(own_routine_or_404(db, user, routine_id))
+    return routine_out(own_routine_or_404(db, user, routine_id))
 
 
 @router.patch("/routines/{routine_id}")
@@ -174,7 +176,7 @@ def update_routine(routine_id: int, body: RoutineUpdate, user: ProUser, db: DB) 
         _set_exercises(db, user, routine, body.exercise_ids)
     db.commit()
     db.refresh(routine)
-    return _routine_out(routine)
+    return routine_out(routine)
 
 
 @router.delete("/routines/{routine_id}", status_code=status.HTTP_204_NO_CONTENT)
