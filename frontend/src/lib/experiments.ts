@@ -47,6 +47,16 @@ export const EXPERIMENTS = [
     ],
     default: "auto",
   },
+  {
+    id: "acute-window",
+    label: "Acute load window",
+    description: "Which days this week's body map covers. Past weeks always run Monday to Sunday.",
+    variants: [
+      { id: "week", label: "This week, Monday to today" },
+      { id: "rolling", label: "The last 7 days" },
+    ],
+    default: "week",
+  },
 ] as const satisfies readonly Experiment[];
 
 export type ExperimentId = (typeof EXPERIMENTS)[number]["id"];

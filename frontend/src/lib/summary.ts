@@ -176,10 +176,36 @@ export function compact(n: number): string {
 // Acute load: how much each muscle group did within one summary's scope
 // ---------------------------------------------------------------------------------------------
 
-/** Weight for a set done `daysAgo` days before the "as of" day: x1 that day, 0.1 less per day
- * before (Grant, 2026-12-02), so six days out is x0.4. Never below 0. */
-export const FRESHNESS_STEP = 0.1;
-export const freshness = (daysAgo: number) => Math.max(0, 1 - FRESHNESS_STEP * Math.max(0, daysAgo));
+/**
+ * Acute load is an exponentially weighted moving average (EWMA) over a 7-day window, as in
+ * Williams, West, Cross & Stokes (2017), "Better way to determine the acute:chronic workload
+ * ratio?", Br J Sports Med 51(3):209-210 (Grant, 2026-12-10; it replaced a straight-line
+ * x1, x0.9 ... x0.4). The decay is lambda = 2 / (N + 1), so each day back counts x(1 - lambda).
+ */
+export const ACUTE_DAYS = 7;
+export const ACUTE_LAMBDA = 2 / (ACUTE_DAYS + 1);
+
+/** Weight for a set done `daysAgo` days before the "as of" day: x1 that day, then x0.75 per day
+ * before (1, 0.75, 0.56, 0.42, 0.32, 0.24, 0.18). The future counts in full. */
+export const freshness = (daysAgo: number) => (1 - ACUTE_LAMBDA) ** Math.max(0, daysAgo);
+
+/** Days for a set's weight to halve (about 2.4). */
+export const FRESHNESS_HALF_LIFE = Math.log(0.5) / Math.log(1 - ACUTE_LAMBDA);
+
+/** Which entries a week summary's body map covers ([from, to), local days) and the day its
+ *  freshness is measured from. Past weeks run Monday to Sunday, as of Sunday. The current week
+ *  is a Beta experiment (lib/experiments.ts "acute-window", Grant 2026-12-10): Monday to today
+ *  ("week", fits the week summary), or the last 7 days ("rolling", what the EWMA window means). */
+export function acuteWindow(
+  week: string,
+  today: string,
+  variant: "week" | "rolling",
+): { from: string; to: string; asOf: string } {
+  const sunday = shiftDay(week, 6);
+  if (sunday < today) return { from: week, to: shiftDay(week, 7), asOf: sunday };
+  if (variant === "rolling") return { from: shiftDay(today, 1 - ACUTE_DAYS), to: shiftDay(today, 1), asOf: today };
+  return { from: week, to: shiftDay(week, 7), asOf: today };
+}
 
 /** Whole calendar days from one YYYY-MM-DD to another (local days, DST-safe). */
 export function daysBetween(from: string, to: string): number {
@@ -210,8 +236,7 @@ export interface GroupLoad {
  * most-loaded group. A full-body set counts half toward every group; "Other" toward none.
  *
  * With `asOf` (the week view: today, or a past week's Sunday), each set is weighted by
- * freshness(days before asOf), so recent work counts more, the way acute training load is
- * usually measured (the acute:chronic workload ratio uses a decaying average). A workout is a
+ * freshness(days before asOf), the EWMA decay above, so recent work counts more. A day is a
  * single day, so it passes no `asOf`.
  */
 export function muscleLoad(entries: SummaryEntry[], asOf?: string): GroupLoad[] {

@@ -7,7 +7,7 @@ test("the knowledge base is public, and the app links into it", async ({ page, s
   await expect(page.getByRole("heading", { level: 1, name: "Acute load" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Freshness: recent days count more" })).toBeVisible();
   // Numbers come from the app's code.
-  await expect(page.getByRole("row", { name: /Each set counts/ })).toHaveText(/1\s*0\.9\s*0\.8\s*0\.7\s*0\.6\s*0\.5\s*0\.4/);
+  await expect(page.getByRole("row", { name: /Each set counts/ })).toHaveText(/1\s*0\.75\s*0\.56\s*0\.42\s*0\.32\s*0\.24\s*0\.18/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://pumpmap.app/help/acute-load/");
 
   // Pages link to each other, and back to the app.

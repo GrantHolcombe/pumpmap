@@ -138,6 +138,11 @@ code, .math { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monosp
 table { border-collapse: collapse; width: 100%; margin: 10px 0; font-size: 0.95rem; }
 th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); }
 th { color: var(--text-muted); font-weight: 600; }
+.chart { display: block; width: 100%; max-width: 420px; height: auto; margin: 10px 0; }
+.chart .bar { fill: var(--accent); }
+.chart .axis { stroke: var(--border); }
+.chart .half { stroke: var(--text-muted); stroke-dasharray: 4 4; }
+.chart text { fill: var(--text-muted); font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 .index { list-style: none; padding: 0; margin: 16px 0; display: grid; gap: 8px; }
 .index a { display: block; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); text-decoration: none; color: var(--text); }
 .index strong { display: block; }
