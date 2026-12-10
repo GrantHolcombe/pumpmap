@@ -2,6 +2,9 @@ import { reactive } from "vue";
 import type { Unit } from "./lifting";
 
 export type LogMode = "quick" | "sets";
+/** The figure the Acute load body map is drawn on (broader shoulders or wider hips): a display
+ *  preference, used for nothing else. */
+export type BodyShape = "shoulders" | "hips";
 
 export interface User {
   id: number;
@@ -11,6 +14,8 @@ export interface User {
   log_mode?: LogMode;
   /** Rest timer interval in seconds (Settings). Missing on older sessions; read as 120. */
   rest_seconds?: number;
+  /** Settings > Body map figure. Missing on older sessions; read as "shoulders". */
+  body_shape?: BodyShape;
   /** Beta testers see Settings > Beta (lib/experiments.ts). */
   beta?: boolean;
   experiments?: Record<string, string>;

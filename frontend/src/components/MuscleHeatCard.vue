@@ -11,6 +11,7 @@
 import { computed, ref } from "vue";
 import BodyMap from "./BodyMap.vue";
 import { today } from "../lib/lifting";
+import { session } from "../lib/session";
 import { loadLabel, muscleLoad, type SummaryEntry } from "../lib/summary";
 
 // Show or hide the body map (the list always shows); remembered on this device.
@@ -65,7 +66,7 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
       </button>
     </div>
     <div class="layout" :class="{ 'no-map': !shown }">
-      <BodyMap v-if="shown" :heat="shading" />
+      <BodyMap v-if="shown" :heat="shading" :shape="session.user?.body_shape ?? 'shoulders'" />
       <ul class="groups">
         <li v-for="h in rows" :key="h.group" :class="{ idle: h.intensity === 0 }">
           <span class="swatch" :style="{ '--o': h.intensity ? 0.25 + 0.75 * h.intensity : 0 }" aria-hidden="true" />

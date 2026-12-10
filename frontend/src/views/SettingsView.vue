@@ -17,7 +17,7 @@ import { clearRest, formatClock, MAX_REST, MIN_REST, REST_PRESETS, restSecondsFo
 import { LEGAL } from "../lib/legal";
 import { removeUser } from "../lib/outbox";
 import { planSummary, showsPlan } from "../lib/pro";
-import { session, setUser, signOut, type LogMode } from "../lib/session";
+import { session, setUser, signOut, type BodyShape, type LogMode } from "../lib/session";
 
 const SUPPORT_EMAIL = "support@pumpmap.app";
 const router = useRouter();
@@ -90,6 +90,19 @@ async function toggleLogMode() {
     setUser(await api.setLogMode(next));
   } catch (e) {
     error.value = (e as Error).message;
+  }
+}
+
+// Body map figure: which figure the Acute load map is drawn on. Only the drawing changes.
+const bodyShape = computed<BodyShape>(() => session.user?.body_shape ?? "shoulders");
+const shapeError = ref("");
+async function chooseShape(shape: BodyShape) {
+  shapeError.value = "";
+  if (shape === bodyShape.value) return;
+  try {
+    setUser(await api.setBodyShape(shape));
+  } catch (e) {
+    shapeError.value = (e as Error).message;
   }
 }
 
@@ -324,6 +337,19 @@ function leave() {
           guidelines: 30–60 s for endurance, 1–2 min for muscle size, 2–5 min for heavy strength.
         </p>
         <p v-if="restError" class="error" role="alert">{{ restError }}</p>
+      </div>
+
+      <div>
+        <span class="label section-title" id="shape-label">Body map figure</span>
+        <div class="segmented" role="group" aria-labelledby="shape-label">
+          <button :aria-pressed="bodyShape === 'shoulders'" @click="chooseShape('shoulders')">Broader shoulders</button>
+          <button :aria-pressed="bodyShape === 'hips'" @click="chooseShape('hips')">Wider hips</button>
+        </div>
+        <p class="muted small">
+          The figure the Acute load map is drawn on. It only changes the drawing and isn't used for
+          anything else.
+        </p>
+        <p v-if="shapeError" class="error" role="alert">{{ shapeError }}</p>
       </div>
 
       <div v-if="installAs">

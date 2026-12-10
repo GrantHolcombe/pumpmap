@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { mount } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
+import { session } from "../lib/session";
 import type { SummaryEntry } from "../lib/summary";
 import MuscleHeatCard from "./MuscleHeatCard.vue";
 
@@ -20,7 +21,10 @@ const card = (entries: SummaryEntry[], asOf?: string) => mount(MuscleHeatCard, {
 const shade = (w: ReturnType<typeof card>, group: string) =>
   Number(w.findAll(".groups li").find((li) => li.text().includes(group))!.get(".swatch").attributes("style")!.match(/--o: ([\d.]+)/)![1]);
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  session.user = null;
+});
 
 describe("MuscleHeatCard", () => {
   it("shows the load of exactly the entries it's given, most sets first", () => {
@@ -68,6 +72,22 @@ describe("MuscleHeatCard", () => {
     expect(w.text()).not.toContain("weighted");
     expect(w.get(".note").text()).toBe("Shaded by sets in this workout. How it works");
     expect(w.get(".note a").attributes("href")).toBe("/help/acute-load/");
+  });
+
+  it("draws the figure picked in Settings > Body map figure, broader shoulders by default", () => {
+    const outline = (w: ReturnType<typeof card>) => w.get(".body-map path.outline").attributes("d");
+    const shoulders = card([entry("Chest", 6)]);
+    expect(shoulders.get(".body-map").attributes("data-shape")).toBe("shoulders");
+
+    session.user = { id: 1, email: "a@example.com", unit: "lb", body_shape: "hips" };
+    const hips = card([entry("Chest", 6)]);
+    expect(hips.get(".body-map").attributes("data-shape")).toBe("hips");
+    expect(outline(hips)).not.toBe(outline(shoulders));
+    // Same regions and shading either way: one path per region per side, Chest shaded.
+    expect(hips.findAll(".region")).toHaveLength(shoulders.findAll(".region").length);
+    const chest = (w: ReturnType<typeof card>) => w.findAll(".region").filter((r) => r.attributes("style") === "--o: 1;").length;
+    expect(chest(hips)).toBe(chest(shoulders));
+    expect(chest(hips)).toBe(2); // left and right, front only
   });
 
   it("doesn't show for a summary with nothing in it", () => {

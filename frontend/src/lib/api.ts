@@ -3,7 +3,7 @@ import type { QueuedLog, SendResult } from "./outbox";
 import type { AccountExport } from "./export";
 import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
-import { session, signOut, type LogMode, type User } from "./session";
+import { session, signOut, type BodyShape, type LogMode, type User } from "./session";
 
 // Empty in dev (Vite proxies /api to FastAPI). Set VITE_API_BASE when the API lives elsewhere.
 const BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -148,6 +148,8 @@ export const api = {
   setUnit: (unit: Unit) => request<User>("/api/me", { method: "PATCH", body: { unit } }),
   setLogMode: (log_mode: LogMode) =>
     request<User>("/api/me", { method: "PATCH", body: { log_mode } }),
+  setBodyShape: (body_shape: BodyShape) =>
+    request<User>("/api/me", { method: "PATCH", body: { body_shape } }),
   setRestSeconds: (rest_seconds: number) =>
     request<User>("/api/me", { method: "PATCH", body: { rest_seconds } }),
   /** Beta testers only: replaces all experiment choices. */

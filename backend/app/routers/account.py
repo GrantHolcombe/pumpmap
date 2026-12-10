@@ -73,6 +73,7 @@ def export(user: CurrentUser, db: DB) -> dict:
             "email": user.email,
             "created_at": user.created_at.isoformat(),
             "unit": user.unit,
+            "body_shape": user.body_shape,
             "plan": user.plan,
         },
         # What we keep about each passkey (its key and id are for checking sign-ins only).
