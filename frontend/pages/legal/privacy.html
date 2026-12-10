@@ -44,6 +44,14 @@ countries.</p>
     provider's address, which records which link was clicked, with the time and the device and network
     details your mail app sends (such as IP address and browser type), so we can see which emails
     are useful. We don't record whether an email was opened.</li>
+  <li><strong>Visit statistics:</strong> when you visit {{appName}}, usually only until your
+    browser has saved a copy of the app, a small script from our network provider may count the
+    visit and measure how fast pages load. It records the address of each page or screen you open
+    (an exercise's, the body stats screen's or a shared routine's link, for example), the page that
+    sent you here, loading times, your browser, operating system and type of device, and your
+    country. It doesn't record what you type or log, or who you are in {{appName}}. The provider
+    sees your IP address, as it does for every request, but says it doesn't use it to identify
+    visitors. Full records are kept for about a week, then only a sample of them.</li>
   <li><strong>If you subscribe to Pro:</strong> your plan, its status, billing period and renewal
     date, and the customer and subscription IDs that Stripe gives us. <strong>We never see or
     store your card details.</strong> Stripe collects and holds them.</li>
@@ -52,8 +60,9 @@ countries.</p>
     to keep the app working and fix problems, and they're deleted after {{logRetentionDays}}
     days.</li>
 </ul>
-<p>Apart from email link clicks, we don't use analytics, advertising or cross-site tracking tools,
-we don't use cookies, and we don't sell, rent or share your data for advertising.</p>
+<p>Email link clicks and visit statistics are the only analytics we use. We don't use advertising or
+cross-site tracking tools, we don't use cookies, and we don't sell, rent or share your data for
+advertising.</p>
 
 <h2 id="health-information">Your training log and health information</h2>
 <p>Your log is a record of your physical activity, and some laws (for example Washington's My
@@ -68,7 +77,7 @@ our <a href="/legal/health-data/">Consumer Health Data Notice</a> covers it in f
     any. You can withdraw it at any time by turning body stats off in Settings, which deletes them
     straight away.</li>
   <li>We don't sell it, share it with anyone for advertising, or use it to draw conclusions about
-    your health. We never put body stats in emails or in the technical logs. The only companies
+    your health. We never put body stats in emails, the technical logs or visit statistics. The only companies
     that handle it are the ones that host the app for us (listed below), under contract and only
     to run {{appName}}.</li>
   <li>We don't collect your location, or anything from other apps or devices.</li>
@@ -83,6 +92,8 @@ our <a href="/legal/health-data/">Consumer Health Data Notice</a> covers it in f
   <li>If you turn on body stats, to show them back to you, chart them, and work out the volume of
     bodyweight and assisted exercises.</li>
   <li>To run Pro subscriptions: billing, renewals and receipts (sent by Stripe).</li>
+  <li>To see how many people visit, which pages they use, and how fast pages load, so we can make
+    {{appName}} better.</li>
   <li>To keep the app secure and working, and to answer you when you contact us.</li>
 </ul>
 <p>We don't send newsletters or marketing emails. The only emails {{appName}} sends you are sign-in
@@ -99,7 +110,7 @@ provide the app:</p>
     States).</li>
   <li><strong>Network security and delivery:</strong> delivers the app securely. It sees your IP
     address to route requests, and uses it to tell which country you're in, because the app is
-    only offered in {{countries}}.</li>
+    only offered in {{countries}}. It also collects the visit statistics described above.</li>
   <li><strong>Email delivery:</strong> sends our emails, sign-in codes and the Pro confirmation (your
     email address and what the email says), and records clicks on links in them.</li>
   <li><strong>Stripe:</strong> payments for Pro. Stripe handles your card details under its own

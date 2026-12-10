@@ -312,6 +312,16 @@ describe("the legal pages as written", () => {
     expect(privacy).toContain("workouts, routines and body stats");
   });
 
+  it("says visits are counted, everywhere it says what isn't tracked", () => {
+    // The network provider's analytics script runs on the live site (2026-12-10).
+    const privacy = page("/legal/privacy/").html;
+    expect(privacy).toContain("<strong>Visit statistics:</strong>");
+    expect(privacy).toContain("Email link clicks and visit statistics are the only analytics we use");
+    const help = page("/help/your-data/").html;
+    expect(help).toContain("count\nvisits and measure how fast pages load");
+    expect(help).not.toMatch(/no advertising or tracking scripts/);
+  });
+
   it("quotes what the server actually does", () => {
     const privacy = page("/legal/privacy/").html;
     expect(privacy).toMatch(/works once, for 10 minutes/);
