@@ -3,11 +3,16 @@ import assert from "node:assert/strict";
 const mod = await import("./worker.js");
 const worker = mod.default;
 const env = { API_ORIGIN: "https://fn.lambda-url.us-west-2.on.aws/", SITE_ORIGIN: "http://bucket.s3-website-us-west-2.amazonaws.com", ORIGIN_SECRET: "s3cret" };
+const TOKEN = "abcdefghijklmnop_-1234";
 const calls = [];
 const files = { "/index.html": "<div id=\"app\"></div>", "/assets/app-1.js": "js" };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   calls.push({ url: u.toString(), init });
+  if (u.pathname === "/api/shared-routines/" + TOKEN) {
+    return Response.json({ name: "Push <day>", exercises: ["A", "B", "C", "D", "E", "A"].map((name) => ({ name })) });
+  }
+  if (u.pathname.startsWith("/api/shared-routines/slow")) throw new Error("timed out");
   if (u.host.startsWith("fn.")) return new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } });
   const body = files[u.pathname];
   return body ? new Response(body, { status: 200 }) : new Response("NoSuchKey", { status: 404 });
@@ -87,3 +92,43 @@ r = await worker.fetch(from("DE", "/", { headers: { "user-agent": "Mozilla/5.0 (
 assert.equal(r.status, 200);
 r = await worker.fetch(from("T1", "/"), env);
 assert.equal(r.status, 403); // Tor counts as outside
+
+// Shared routines: the app shell with the routine in its preview tags, not for search engines.
+// (HTMLRewriter only exists in Workers; this stand-in records what would be set.)
+let tags;
+globalThis.HTMLRewriter = class {
+  on(selector, handler) {
+    handler.element({
+      setAttribute: (name, value) => (tags[selector] = value),
+      setInnerContent: (value) => (tags[selector] = value),
+    });
+    return this;
+  }
+  transform(page) {
+    return page;
+  }
+};
+const open = async (path, opts) => {
+  tags = {};
+  return worker.fetch(req(path, opts), env);
+};
+r = await open(`/r/${TOKEN}`, { headers: { "CF-Connecting-IP": "203.0.113.9" } });
+assert.equal(r.status, 200);
+assert.match(await r.text(), /id="app"/);
+assert.equal(r.headers.get("x-robots-tag"), "noindex");
+assert.equal(tags.title, "Push <day>: a workout routine on PumpMap");
+assert.equal(tags['meta[property="og:description"]'], "A, B, C, D and 1 more. Add it to your routines, free.");
+assert.equal(tags['meta[property="og:url"]'], `https://pumpmap.app/r/${TOKEN}`);
+c = calls.find((x) => x.url.endsWith(TOKEN) && x.init.headers);
+assert.equal(c.init.headers["X-Origin-Verify"], "s3cret");
+assert.equal(c.init.headers["X-Client-IP"], "203.0.113.9");
+// The API down, or not a link: the normal page.
+for (const path of ["/r/slow-slow-slow-slow-1", "/r/short"]) {
+  r = await open(path);
+  assert.equal(r.status, 200, path);
+  assert.deepEqual(tags, {}, path);
+}
+r = await worker.fetch(from("DE", `/r/${TOKEN}`), env);
+assert.equal(r.status, 403); // North America only, like the app
+assert.equal(mod.previewText({ name: "X", exercises: [] }).description, "Add it to your routines, free.");
+console.log("worker shared routines: all checks pass");

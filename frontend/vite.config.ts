@@ -55,11 +55,13 @@ export default defineConfig({
           {
             // Everything else the app reads (recent, an exercise and its history, a day): fresh
             // when there's signal, the last copy when there isn't. Cleared on sign-in/out
-            // (session.ts), since responses are per user. Sign-in itself is never cached.
+            // (session.ts), since responses are per user. Sign-in itself is never cached, nor
+            // a shared routine: a link that's turned off has to stop working.
             urlPattern: ({ url, request }) =>
               request.method === "GET" &&
               url.pathname.startsWith("/api/") &&
-              !url.pathname.startsWith("/api/auth/"),
+              !url.pathname.startsWith("/api/auth/") &&
+              !url.pathname.startsWith("/api/shared-routines/"),
             handler: "NetworkFirst",
             options: {
               cacheName: "api",

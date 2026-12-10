@@ -113,7 +113,24 @@ export interface Workout {
 export interface Routine {
   id: number;
   name: string;
+  /** Came from a shared link, so a free account can start it too. */
+  received: boolean;
   exercises: Exercise[];
+}
+
+/** A link to one of your routines (lib/share.ts shareUrl). */
+export interface RoutineShare {
+  id: number;
+  token: string;
+  created_at: string;
+  /** How many times it's been added. */
+  copies: number;
+}
+
+/** What anyone with a link sees. */
+export interface SharedRoutine {
+  name: string;
+  exercises: Pick<Exercise, "name" | "equipment" | "muscle_group">[];
 }
 
 export interface RecentExercise {
@@ -228,6 +245,20 @@ export const api = {
   updateRoutine: (id: number, body: { name?: string; exercise_ids?: number[] }) =>
     request<Routine>(`/api/routines/${id}`, { method: "PATCH", body }),
   deleteRoutine: (id: number) => request<void>(`/api/routines/${id}`, { method: "DELETE" }),
+
+  routineShares: (routineId: number) => request<RoutineShare[]>(`/api/routines/${routineId}/shares`),
+  createRoutineShare: (routineId: number) =>
+    request<RoutineShare>(`/api/routines/${routineId}/shares`, { method: "POST" }),
+  revokeRoutineShare: (id: number) => request<void>(`/api/routine-shares/${id}`, { method: "DELETE" }),
+  /** A shared link's routine; works signed out. 404 when the link isn't active. */
+  sharedRoutine: (token: string) =>
+    request<SharedRoutine>(`/api/shared-routines/${encodeURIComponent(token)}`),
+  /** Copies it into this account; `already` when it was there before. */
+  addSharedRoutine: (token: string) =>
+    request<{ routine: Routine; already: boolean }>(
+      `/api/shared-routines/${encodeURIComponent(token)}/add`,
+      { method: "POST" },
+    ),
 
   /** A Stripe Checkout page for Pro; the app sends the browser there. */
   checkout: (interval: "month" | "year") =>

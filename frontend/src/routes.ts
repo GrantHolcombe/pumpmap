@@ -66,6 +66,13 @@ export const routes: RouteRecordRaw[] = [
     meta: { screen: "Routine editor", back: { parents: ["/routines"] } },
   },
   {
+    // A routine shared by link; anyone can see it.
+    path: "/r/:token",
+    component: () => import("./views/SharedRoutineView.vue"),
+    props: (route) => ({ token: String(route.params.token) }),
+    meta: { public: true, screen: "Shared routine", back: { parents: ["/"] } },
+  },
+  {
     path: "/summary",
     component: () => import("./views/SummaryView.vue"),
     meta: { screen: "Week summary", back: { parents: ["/"] } },

@@ -22,7 +22,12 @@ export interface AccountExport {
   /** What's kept about each passkey (not its key). */
   passkeys: { name: string; created_at: string; last_used_at: string | null }[];
   custom_exercises: { name: string; equipment: string; muscle_group: string }[];
-  routines: { name: string; exercises: string[] }[];
+  routines: {
+    name: string;
+    exercises: string[];
+    from_shared_link: boolean;
+    shared_links: { created_at: string; turned_off_at: string | null; times_added: number }[];
+  }[];
   entries: ExportedEntry[];
   /** Health data, only while body stats are on (null when off). */
   body_stats: {

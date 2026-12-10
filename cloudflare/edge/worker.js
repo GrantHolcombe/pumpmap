@@ -9,6 +9,8 @@
 //   anything else -> the built PWA in S3 (the bucket only answers Cloudflare's addresses). App
 //               routes like /exercise/56 aren't files, so they get index.html and the Vue router
 //               takes over.
+//               /r/<token> (a shared routine) also gets that routine's name and exercises in its
+//               link-preview tags, since the crawlers that read them don't run the app.
 //
 // Settings (dashboard: Workers & Pages > pumpmap-edge > Settings > Variables and Secrets):
 //   API_ORIGIN     plain text  the Function URL, e.g. https://abc.lambda-url.us-west-2.on.aws/
@@ -111,9 +113,63 @@ export default {
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       return proxyApi(request, url, env);
     }
+    const shared = SHARE_PATH.exec(url.pathname);
+    if (shared && request.method === "GET") return sharedRoutine(request, url, env, shared[1]);
     return serveSite(request, url, env);
   },
 };
+
+// --- Link previews for shared routines --------------------------------------------------------
+const SHARE_PATH = /^\/r\/([A-Za-z0-9_-]{16,32})\/?$/;
+
+/** The app, with the routine in its preview tags. A link that isn't active, or an API that's slow
+ *  or down, gets the normal page. */
+async function sharedRoutine(request, url, env, token) {
+  const [page, routine] = await Promise.all([
+    serveSite(request, url, env),
+    lookUpRoutine(request, env, token),
+  ]);
+  page.headers.set("X-Robots-Tag", "noindex"); // for people with the link, not for search
+  if (!page.ok || !routine) return page;
+  const { title, description } = previewText(routine);
+  const link = `${url.origin}/r/${token}`;
+  const set = (name, value) => ({ element: (el) => void el.setAttribute(name, value) });
+  return new HTMLRewriter()
+    .on("title", { element: (el) => void el.setInnerContent(title) })
+    .on('link[rel="canonical"]', set("href", link))
+    .on('meta[name="description"]', set("content", description))
+    .on('meta[property="og:title"]', set("content", title))
+    .on('meta[property="og:description"]', set("content", description))
+    .on('meta[property="og:url"]', set("content", link))
+    .transform(page);
+}
+
+async function lookUpRoutine(request, env, token) {
+  if (!env.API_ORIGIN || !env.ORIGIN_SECRET) return null;
+  try {
+    const res = await fetch(new URL(`/api/shared-routines/${token}`, env.API_ORIGIN), {
+      headers: {
+        "X-Origin-Verify": env.ORIGIN_SECRET,
+        "X-Client-IP": request.headers.get("CF-Connecting-IP") || "",
+      },
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Only what the public page shows: the routine's name and its first few exercises. */
+export function previewText({ name, exercises }) {
+  const names = [...new Set(exercises.map((e) => e.name))];
+  const more = names.length - 4;
+  const list = more > 0 ? `${names.slice(0, 4).join(", ")} and ${more} more` : names.join(", ");
+  return {
+    title: `${name}: a workout routine on PumpMap`,
+    description: `${list ? `${list}. ` : ""}Add it to your routines, free.`,
+  };
+}
 
 async function proxyApi(request, url, env) {
   if (!env.API_ORIGIN || !env.ORIGIN_SECRET) {

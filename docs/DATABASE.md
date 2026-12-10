@@ -16,6 +16,8 @@ erDiagram
     routine ||--o{ routine_exercise : "in order"
     exercise ||--o{ routine_exercise : "listed in"
     routine |o--o{ workout : "started"
+    routine ||--o{ routine_share : "shared by link"
+    routine_share |o--o{ routine : "copied to"
     app_user ||--o{ webauthn_credential : "signs in with"
     app_user |o--o{ webauthn_challenge : "adding a passkey"
     app_user ||--o{ body_stat : "measures (opt-in)"
@@ -123,6 +125,16 @@ erDiagram
         int user_id FK "cascade delete"
         varchar name "1-60"
         timestamptz created_at
+        int from_share_id FK "link it was added from; SET NULL"
+        bool received "added from a link, so Free can start it"
+    }
+    routine_share {
+        int id PK
+        int routine_id FK "cascade delete"
+        varchar token UK "random, in the link /r/token"
+        timestamptz created_at
+        timestamptz revoked_at "turned off; NULL = working"
+        int copies "times added"
     }
     routine_exercise {
         int id PK
@@ -226,6 +238,11 @@ erDiagram
   knows "Next: …", and it names that day's summary. Rows made by the old manual grouping are left
   as they are (the export still has the field). Removing a custom exercise removes it from
   routines.
+- **routine_share** (migration `0017`): one row per link to a routine (`/r/<token>`). The link
+  shows the routine as it is now; adding it makes an independent copy, with the sharer's custom
+  exercises copied too (or matched by name). `copies` is only a count. The copy's `from_share_id`
+  (unique per user) stops the same link being added twice; it goes NULL when the sharer deletes
+  the routine or their account, so `received` separately keeps the copy startable on Free.
 - **Beta** (migration `0008`): `app_user.beta` shows Settings > Beta, where a tester picks UI
   variants (`app_user.experiments`, e.g. `{"after-log": "confirm-card"}`). Only beta users may
   change it (403 otherwise); ids and variants are short slugs, and the app's registry

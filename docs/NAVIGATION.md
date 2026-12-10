@@ -44,6 +44,7 @@ exercise's Back returned to the chart and the two looped (see `HUMAN_IN_THE_LOOP
 | Day summary | `/day/:date` | `DayView.vue` | Home, Week summary, Routines (default Home) |
 | Routines | `/routines` | `RoutinesView.vue` | Home (default Home) |
 | Routine editor | `/routines/:id` | `RoutineEditView.vue` | Routines (default Routines) |
+| Shared routine | `/r/:token` | `SharedRoutineView.vue` | Home (default Home) |
 | Week summary | `/summary` | `SummaryView.vue` | Home (default Home) |
 | Settings | `/settings` | `SettingsView.vue` | Home (default Home) |
 | Body stats | `/body` | `BodyView.vue` | Home, Settings (default Home) |
@@ -58,10 +59,12 @@ flowchart TD
   day_summary["Day summary<br/>/day/:date"]
   routines["Routines<br/>/routines"]
   routine_editor["Routine editor<br/>/routines/:id"]
+  shared_routine["Shared routine<br/>/r/:token"]
   week_summary["Week summary<br/>/summary"]
   settings["Settings<br/>/settings"]
   body_stats["Body stats<br/>/body"]
   go_pro["Go Pro<br/>/pro"]
+  sign_in --> shared_routine
   sign_in --> home
   home --> exercise
   home --> routines
@@ -75,9 +78,11 @@ flowchart TD
   day_summary --> home
   day_summary --> day_summary
   day_summary --> exercise
-  routines --> day_summary
   routines --> routine_editor
   routine_editor --> routines
+  shared_routine --> sign_in
+  shared_routine --> routine_editor
+  shared_routine --> home
   week_summary --> day_summary
   settings --> body_stats
   settings --> sign_in
@@ -91,6 +96,7 @@ flowchart TD
   day_summary -. Back .-> routines
   routines -. Back .-> home
   routine_editor -. Back .-> routines
+  shared_routine -. Back .-> home
   week_summary -. Back .-> home
   settings -. Back .-> home
   body_stats -. Back .-> home
