@@ -13,6 +13,7 @@ import { api } from "../lib/api";
 import { dayKey, dayRange, formatDay, shiftDay, today } from "../lib/lifting";
 import { session } from "../lib/session";
 import { useExperiment } from "../lib/experiments";
+import { useWeekNeighbors } from "../lib/day-nav";
 import { useWeighIns, withLoad } from "../lib/body-weight";
 import {
   acuteWindow,
@@ -43,6 +44,8 @@ const isThisWeek = computed(() => week.value === thisWeek.value);
 function openWeek(start: string) {
   router.replace({ query: start >= thisWeek.value ? {} : { week: start } });
 }
+// The arrows skip weeks with nothing logged, like the day summary's (lib/day-nav.ts).
+const neighbors = useWeekNeighbors(week);
 
 
 const entries = ref<SummaryEntry[]>([]);
@@ -119,7 +122,13 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
     </header>
 
     <div class="week-nav">
-      <button type="button" class="btn icon-btn" aria-label="Previous week" @click="openWeek(shiftDay(week, -7))">
+      <button
+        type="button"
+        class="btn icon-btn"
+        aria-label="Previous week with logs"
+        :disabled="!neighbors?.previous"
+        @click="neighbors?.previous && openWeek(neighbors.previous)"
+      >
         ‹
       </button>
       <div class="week-label">
@@ -129,9 +138,9 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
       <button
         type="button"
         class="btn icon-btn"
-        aria-label="Next week"
-        :disabled="isThisWeek"
-        @click="openWeek(shiftDay(week, 7))"
+        aria-label="Next week with logs"
+        :disabled="!neighbors?.next"
+        @click="neighbors?.next && openWeek(neighbors.next)"
       >
         ›
       </button>

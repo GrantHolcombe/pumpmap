@@ -145,3 +145,34 @@ test("the day summary's arrows skip empty days; Home's step one day; an empty da
   await expect(page).toHaveURL(`/day/${seven}`);
   await expect(page.getByRole("button", { name: "Previous day with logs" })).toBeDisabled();
 });
+
+test("the week summary's arrows skip empty weeks", async ({ page, signIn }) => {
+  await signIn();
+  // Today, and three weeks back: the two weeks between have nothing logged.
+  const old = daysAgo(21);
+  for (const [name, date] of [["Bench Press", daysAgo(0)], ["Back Squat", old]] as const) {
+    await page.getByLabel("Find an exercise").fill(name);
+    await page.getByRole("link", { name: new RegExp(`^${name}`) }).first().click();
+    await page.getByLabel("Date").fill(date);
+    await page.getByLabel("Weight (lb)", { exact: true }).fill("100");
+    await page.getByRole("button", { name: /^Log (it|for )/ }).click();
+    await expect(page.getByRole("button", { name: /Edit 100 lb/ })).toBeVisible();
+    await page.getByRole("button", { name: "Back" }).click();
+  }
+
+  await page.goto("/summary");
+  await expect(page.getByRole("button", { name: "Next week with logs" })).toBeDisabled();
+  await page.getByRole("button", { name: "Previous week with logs" }).click();
+  await expect(page).toHaveURL(`/summary?week=${mondayOf(old)}`);
+  await expect(page.getByRole("button", { name: "Previous week with logs" })).toBeDisabled();
+  await page.getByRole("button", { name: "Next week with logs" }).click();
+  await expect(page).toHaveURL("/summary");
+  await expect(page.getByText("This week", { exact: true })).toBeVisible();
+});
+
+/** The Monday on or before a local YYYY-MM-DD day. */
+function mondayOf(day: string) {
+  const d = new Date(`${day}T12:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
