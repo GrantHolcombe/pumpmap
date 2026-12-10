@@ -13,6 +13,24 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-10: Faster tests by moving the database, not by running fewer tests
+
+**Situation:** The full API test run had grown to 12 minutes on my PC. I asked for the tests to be
+split by area, so a change would run only its own tests.
+
+**Decision:**
+- **Measure before building.** The agent timed each suite: the same API tests took under 20
+  seconds in CI. The time was going to network trips to the cloud test database, not to the tests.
+- **Drop my own plan.** Run the tests against a local Postgres in Docker, the same image CI uses,
+  and put splitting on hold. The run went from 12 minutes to 19 seconds with every test kept.
+- **Guard the wipe.** The tests erase their database and I was changing which one that is, so they
+  now refuse any database not named as a test one.
+
+**Why:** Splitting would have meant maintaining a map of which tests cover which code, and a mistake
+in it skips tests without anyone noticing.
+
+---
+
 ## 2026-12-10: Sending a routine is Pro, receiving one is free
 
 **Situation:** Routines are the main Pro feature. Letting people share one by link could spread

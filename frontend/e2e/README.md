@@ -4,6 +4,7 @@ Real browser, real API, real Postgres. They check the flows people actually use,
 person would: finding buttons and fields by their names and labels, not CSS classes.
 
 ```
+docker compose up -d --wait   # in the repo root: the test database (needs Docker Desktop running)
 npm run e2e        # from frontend/; all tests, desktop + phone-size smoke and landing tests
 npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 ```
@@ -13,7 +14,8 @@ npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 - `playwright.config.ts` starts its **own** servers, so your dev servers (:8000 / :5180) and the
   dev database are never touched:
   - **API on :8100** against `TEST_DATABASE_URL` (from `backend/.env` or the environment), the
-    same disposable database pytest uses. Don't run pytest and the e2e tests at the same time:
+    same disposable database pytest uses: Postgres in Docker, from `compose.yaml`. The tests
+    refuse a database whose name doesn't end in `_test` or `_e2e`. Don't run pytest and the e2e tests at the same time:
     pytest wipes that database.
   - **Vite on :5190**, proxying `/api` to :8100.
 - `global-setup.ts` migrates that database and syncs the catalog first, like a deploy.

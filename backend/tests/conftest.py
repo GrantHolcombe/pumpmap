@@ -1,18 +1,21 @@
 """Tests run against a real Postgres named by TEST_DATABASE_URL (CI uses a service container).
 
-The database is migrated to head once, and user data is wiped between tests. Never point this
-at a database you care about.
+The database is migrated to head once, and user data is wiped between tests. db_guard.py
+refuses any database whose name doesn't say it's for tests.
 """
 
 import os
 
 import pytest
+from db_guard import refusal
 from dotenv import dotenv_values
 
 ENV_FILE = os.path.join(os.path.dirname(__file__), "..", ".env")
 TEST_URL = os.environ.get("TEST_DATABASE_URL") or dotenv_values(ENV_FILE).get("TEST_DATABASE_URL")
 if not TEST_URL:
     pytest.exit("TEST_DATABASE_URL is not set (see backend/.env.example)", returncode=1)
+if why := refusal(TEST_URL):
+    pytest.exit(why, returncode=1)
 
 os.environ["DATABASE_URL"] = TEST_URL
 os.environ["ENV"] = "test"

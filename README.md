@@ -72,8 +72,9 @@ against Postgres.
 **On a phone:** `npm run dev:phone` serves the app on your LAN (the Network URL it prints).
 Plain HTTP off localhost means no service worker or install prompt; the rest works.
 
-**Tests:** `npm test` in `frontend/`; `pytest` in `backend/` with `TEST_DATABASE_URL` set to a
-database the tests may wipe (CI uses a throwaway Postgres container).
+**Tests:** `npm test` in `frontend/`; `docker compose up -d --wait` for a throwaway
+Postgres (the same image CI uses), then `pytest` in `backend/` with `TEST_DATABASE_URL` set as in
+`.env.example`. The tests wipe their database, so they refuse one not named `*_test` or `*_e2e`.
 
 > **Windows note:** if `import sqlalchemy` fails with *"An Application Control policy has blocked
 > this file"* (Smart App Control), reinstall it without its compiled extension (again after any `uv sync` that updates it):
