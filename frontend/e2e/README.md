@@ -26,8 +26,10 @@ npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 - **Console errors fail the test** (`fixtures.ts`): any browser console error or warning, or an
   uncaught exception. Allow one on purpose with `allowConsole(/pattern/)` in that test, with a
   comment saying why (see the wrong-code test).
-- Locally the tests use your installed **Chrome** (no browser download). CI installs Playwright's
-  Chromium and runs them in the `e2e` job of `.github/workflows/checks.yml`; on failure, the
+- Locally the tests use your installed **Chrome** (no browser download). CI runs them with Playwright's
+  Chromium in the `e2e` job of `.github/workflows/checks.yml`, inside Playwright's own Docker
+  image (tagged with the `@playwright/test` version from `package-lock.json`, so upgrading
+  Playwright upgrades the image too); on failure, the
   report and traces are uploaded as an artifact (`npx playwright show-trace <trace.zip>`).
   The two browsers can differ. To run exactly what CI runs, use Playwright's Chromium (already
   installed in `%LOCALAPPDATA%\ms-playwright`): `$env:CI=1; npx playwright test <spec>`. CI mode
