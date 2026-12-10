@@ -7,7 +7,7 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
 - **Tap targets ≥ 44px**, primary controls 52px (`--tap`).
 - **Numbers first.** Weight, reps and sets are the biggest text on the logging screen.
 - **One primary action per screen** (orange `btn-primary`): "Email me a code", "Sign in", "Log it".
-- **Mobile-first**, single column, max width 560px, 16px gutters, safe-area insets respected with room to spare: pages pad by `--edge-top` / `--edge-bottom` (`style.css`), the inset plus 16px / 24px, because iOS blurs a band just past the status bar and home indicator.
+- **Mobile-first**, single column, max width 560px (the public pages widen on bigger screens, below), 16px gutters, safe-area insets respected with room to spare: pages pad by `--edge-top` / `--edge-bottom` (`style.css`), the inset plus 16px / 24px, because iOS blurs a band just past the status bar and home indicator.
 - **No zoom, vertical scrolling only** (Grant's call, 2026-11-27): fast + / − taps were zooming
   iPhones. The page is `touch-action: pan-y` with `overflow-x: clip`, controls are
   `touch-action: manipulation`, and the viewport meta sets `maximum-scale=1, user-scalable=no`.
@@ -200,3 +200,13 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   (every h2/h3 needs an id, so it can be deep-linked); `.math` for a formula, `.note` for a
   caveat. Plain language first, the math below it. Links to other pages are absolute and end in
   `/` (`/help/records/#baseline`); the build checks them.
+- **Help and legal pages on wider screens** (Grant, 2026-12-10; the `CSS` in
+  `frontend/pages/render.ts`): phones keep the app's 560px column, untouched. From 700px the column
+  is 680px and an index's pages become a grid of cards, two across. From 900px the page is 980px: an index
+  with more than four cards goes three across, and an article sits beside a sticky "On this page"
+  list of its h2s (`tocOf`, built from the headings, so there's nothing to keep up by hand). Article
+  text stays at 680px however wide the window, because long lines are hard to read. The app's own
+  screens stay one phone-width column.
+- **Home page speed** (2026-12-10): the main stylesheet is inlined in `index.html` at build
+  (`pages/inline-css.ts`), and the hero's first screenshot has `fetchpriority="high"`, the second
+  `low`. Keep the first slide the high one if their order changes.

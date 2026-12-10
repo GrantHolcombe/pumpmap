@@ -35,3 +35,34 @@ test("the knowledge base is public, and the app links into it", async ({ page, s
   await expect(page).toHaveURL(/\/help\/acute-load\/#freshness$/);
   await expect(page.getByRole("heading", { name: "Freshness: recent days count more" })).toBeInViewport();
 });
+
+test("on a computer, help and legal use the width: a grid of pages, and an On this page list", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const columns = async () =>
+    new Set(await page.locator(".index li").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x))).size;
+  await page.goto("/legal/");
+  expect(await columns()).toBe(2);
+  await page.goto("/help/");
+  expect(await columns()).toBe(3);
+
+  await page.goto("/help/acute-load/");
+  const toc = page.getByRole("navigation", { name: "On this page" });
+  await toc.getByRole("link", { name: "The idea behind it" }).click();
+  await expect(page).toHaveURL(/#background$/);
+  await expect(page.getByRole("heading", { name: "The idea behind it" })).toBeInViewport();
+  await expect(toc).toBeInViewport(); // it stays in view
+  const line = (await page.getByRole("main").boundingBox())!.width;
+  expect(line).toBeLessThanOrEqual(680);
+});
+
+test("on a tablet, the list of pages is a grid; on a phone, nothing changes", async ({ page }) => {
+  for (const [width, columns] of [[768, 2], [390, 1]] as const) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/help/");
+    const xs = await page.locator(".index li").evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+    expect(new Set(xs).size).toBe(columns);
+    await page.goto("/legal/privacy/");
+    await expect(page.getByRole("navigation", { name: "On this page" })).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});

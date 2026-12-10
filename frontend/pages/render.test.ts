@@ -15,6 +15,7 @@ import {
   renderPages,
   siteFromDisk,
   sitemap,
+  tocOf,
   tokensFrom,
   type Section,
 } from "./render";
@@ -117,6 +118,23 @@ describe("the pages", () => {
     expect(t).toContain("--accent: #ff7a1a");
     expect(t).toContain("@media (prefers-color-scheme: light)");
     expect(() => tokensFrom("body {}")).toThrow(PagesError);
+  });
+});
+
+describe("the On this page list", () => {
+  it("links to each h2 in order, as plain words", () => {
+    const toc = tocOf('<h1>A</h1><h2 id="x">X <em>and</em> more</h2><h3 id="y">Y</h3>\n<h2 class="c" id="z">A &amp; B</h2>');
+    expect([...toc.matchAll(/<a href="([^"]+)">([^<]*)<\/a>/g)].map((m) => [m[1], m[2]])).toEqual([
+      ["#x", "X and more"],
+      ["#z", "A &amp; B"],
+    ]);
+  });
+
+  it("is on articles with sections to list, and never on an index", () => {
+    const [index, a, b] = pagesOf('<h1>A</h1><h2 id="x">X</h2><h2 id="y">Y</h2>');
+    expect(a!.html).toContain('<nav class="toc" aria-labelledby="toc-title">');
+    for (const page of [index!, b!]) expect(page.html).not.toContain('class="toc"');
+    expect(index!.html).toContain('<div class="wrap is-index">');
   });
 });
 
