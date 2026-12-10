@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import BackButton from "../components/BackButton.vue";
-// Saved workouts. "Start" makes a workout from the routine and opens it, ready to log each
-// exercise in order. Pro in the plan; ungated until billing (ROADMAP.md).
+// Saved workouts. "Start" begins a run of the routine and opens today's summary, ready to log
+// each exercise in order. Pro in the plan; ungated until billing (ROADMAP.md).
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { track } from "../lib/loading";
 import { api, type Routine } from "../lib/api";
 import { askPro, hasPro, needsPro } from "../lib/pro";
 import { session } from "../lib/session";
+import { workoutDay } from "../lib/workout";
 
 const router = useRouter();
 const routines = ref<Routine[]>([]);
@@ -32,8 +33,8 @@ async function start(routine: Routine) {
   starting.value = routine.id;
   error.value = "";
   try {
-    const workout = await api.createWorkout({ name: routine.name, routine_id: routine.id });
-    router.push(`/workout/${workout.id}`);
+    const run = await api.startRoutine(routine.id);
+    router.push(`/day/${workoutDay(run)}`);
   } catch (e) {
     if (needsPro(e)) askPro("Routines");
     else error.value = (e as Error).message;

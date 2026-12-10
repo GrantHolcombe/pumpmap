@@ -62,13 +62,15 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
 - **Beta section** (`components/BetaSettings.vue`): one fieldset per experiment with radio
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.
-- **Day view** (Grant, 2026-12-01): one box per workout, headed with its name, then a "Not in a
-  workout" box. Rows only share a box when they're in the same workout. Every row opens its
-  exercise, grouped or not; a box's heading ("Workout · Push ›") opens that workout's summary,
-  never by changing what a row does.
-- **Summaries look the same** (Grant, 2026-12-01): the week summary and a workout page share
+- **Day view** (Grant, 2026-12-10; replaced the per-workout boxes of 2026-12-01): one list of
+  the day's exercises, each row opening its exercise. The header links read "Daily summary" and
+  "Back to recent", in the spots where Recent has "Weekly summary" and "View a day".
+  "Daily summary" is disabled on a day with nothing logged. Home's ‹ › step one day at a time;
+  only the day summary's arrows skip to the nearest day with logs (Grant, 2026-12-10).
+  There's no grouping: every day gets its summary (`/day/:date`) automatically.
+- **Summaries look the same** (Grant, 2026-12-01): the week summary and a day summary share
   `SummaryStats.vue` (2x2 stat cards; a "vs last week" line only when comparing),
-  `MuscleHeatCard.vue` ("Acute load", from the page's own entries: that week, or that workout)
+  `MuscleHeatCard.vue` ("Acute load", from the page's own entries: that week, or that day)
   and
   `MuscleGroupRows.vue` (sets, volume and exercises per group; previous-period bars only when
   comparing). Add to these, not to one page.

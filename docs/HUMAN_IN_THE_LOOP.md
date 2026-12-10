@@ -13,6 +13,30 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-10: Every day gets a summary, and the namesake feature is free
+
+**Situation:** Seeing a session as a whole meant grouping its entries into a named workout by
+hand, after logging. Its summary (totals, muscle groups, the body map) was planned as Pro, and so
+were the week summary and the body map itself.
+
+**Decision:**
+- **Drop manual grouping.** Every local calendar day gets a summary automatically (`/day/:date`),
+  named after the routine run that day ("Push", or "Push + Pull") or by the date. Old
+  `/workout/:id` links open their day.
+- **Summaries and the body map are Free.** Day, week and the body map moved out of Pro; Pro keeps
+  the extra charts, routines and unlimited custom exercises.
+- **Keep the workout table, but only as an internal routine-run record**, with no naming or UI:
+  it's how a routine knows what's next. Existing rows are left alone and exports keep the field.
+- **A day is the phone's calendar day.** A session past midnight splits in two; rare, and it keeps
+  the logic and the mental model simple.
+
+**Why:** The app is named after the pump map, so the screens that show it should lead, not sit
+behind a chore and a paywall. A step nobody wants to do between sets doesn't get done, so the
+summary has to build itself. Pro stays about extra analysis and convenience, and the "free
+forever" line (your log and what it shows you) gets clearer.
+
+---
+
 ## 2026-12-09: The second body map figure describes the drawing, not a gender
 
 **Situation:** My card asked for a female version of the Acute load body map, picked in Settings

@@ -14,7 +14,7 @@ import { quickWeights } from "../lib/weights";
 import { useRoute, useRouter } from "vue-router";
 import { track } from "../lib/loading";
 import { api, ApiError, type Exercise, type ExerciseFields, type Workout } from "../lib/api";
-import { nextStep, routineSteps } from "../lib/workout";
+import { nextStep, routineSteps, workoutDay } from "../lib/workout";
 import { useExperiment } from "../lib/experiments";
 import { enqueue, isRetryable, newClientId, outbox, pendingEntries, remove } from "../lib/outbox";
 import {
@@ -51,8 +51,8 @@ const props = defineProps<{ id: number }>();
 const router = useRouter();
 const route = useRoute();
 
-// Opened from a workout (?workout=12, e.g. following a routine): logs join it, and a banner
-// shows the workout and what's next.
+// Following a routine (?workout=12, a run of it): logs join the run, and a banner shows the
+// routine, what's next, and links to that day's summary.
 const workoutId = computed(() => Number(route.query.workout) || null);
 const workout = ref<Workout>();
 async function loadWorkout() {
@@ -63,6 +63,9 @@ async function loadWorkout() {
     // Offline: logging still works; the banner just waits.
   }
 }
+const runDay = computed(() => (workout.value ? workoutDay(workout.value) : null));
+const runLink = (exerciseId: number) =>
+  `/exercise/${exerciseId}?workout=${workoutId.value}${runDay.value ? `&day=${runDay.value}` : ""}`;
 const nextInWorkout = computed(() => {
   const w = workout.value;
   if (!w?.routine_exercises.length) return undefined;
@@ -497,20 +500,20 @@ const time = (iso: string) =>
     </p>
 
     <div v-if="workoutId && workout" class="in-workout" aria-live="polite">
-      <RouterLink :to="`/workout/${workoutId}`" class="workout-link">
-        <small class="muted">Workout</small>
+      <RouterLink :to="`/day/${runDay}`" class="workout-link">
+        <small class="muted">Routine</small>
         <strong>{{ workout.name }}</strong>
       </RouterLink>
       <RouterLink
         v-if="nextInWorkout && nextInWorkout.exercise.id !== id"
-        :to="`/exercise/${nextInWorkout.exercise.id}?workout=${workoutId}`"
+        :to="runLink(nextInWorkout.exercise.id)"
         class="btn btn-ghost next"
         replace
       >
         Next: {{ nextInWorkout.exercise.name }} ›
       </RouterLink>
-      <RouterLink v-else-if="workout.routine_exercises.length && !nextInWorkout" :to="`/workout/${workoutId}`" class="btn btn-ghost next" replace>
-        Done · see workout ›
+      <RouterLink v-else-if="workout.routine_exercises.length && !nextInWorkout" :to="`/day/${runDay}`" class="btn btn-ghost next" replace>
+        Done · see the day ›
       </RouterLink>
     </div>
 

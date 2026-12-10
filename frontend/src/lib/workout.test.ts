@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntryWithExercise, Exercise } from "./api";
-import { byExercise, formatMinutes, nextStep, routineSteps, splitDay, workoutStats } from "./workout";
+import { byExercise, dayTitle, formatMinutes, nextStep, routineSteps, workoutDay, workoutStats } from "./workout";
 
 const ex = (id: number, name: string, muscle_group: string): Exercise => ({
   id,
@@ -61,19 +61,23 @@ describe("routineSteps", () => {
   });
 });
 
-describe("splitDay", () => {
-  it("groups by workout in the order first done, the rest loose", () => {
-    const a = entry(SQUAT, "09:00", { workout_id: 7 });
-    const b = entry(BENCH, "09:10");
-    const c = entry(ROW, "18:00", { workout_id: 3 });
-    const d = entry(BENCH, "09:20", { workout_id: 7 });
-    expect(splitDay([a, b, c, d])).toEqual({
-      workouts: [
-        { id: 7, entries: [a, d] },
-        { id: 3, entries: [c] },
-      ],
-      loose: [b],
-    });
+// Local noon on a day, so the test passes in any time zone.
+const noon = (y: number, m: number, d: number) => new Date(y, m - 1, d, 12).toISOString();
+
+describe("workoutDay", () => {
+  it("is the first entry's day, or the day it was started", () => {
+    const started = { created_at: noon(2026, 12, 3) };
+    expect(workoutDay({ ...started, entries: [] })).toBe("2026-12-03");
+    const backfilled = entry(SQUAT, "00:00", { performed_at: noon(2026, 11, 28) });
+    expect(workoutDay({ ...started, entries: [backfilled] })).toBe("2026-11-28");
+  });
+});
+
+describe("dayTitle", () => {
+  it("names the day after its routines, once each", () => {
+    expect(dayTitle([])).toBeNull();
+    expect(dayTitle([{ name: "Push" }])).toBe("Push");
+    expect(dayTitle([{ name: "Push" }, { name: "Pull" }, { name: "Push" }])).toBe("Push + Pull");
   });
 });
 

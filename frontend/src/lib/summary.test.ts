@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convert, dayKey } from "./lifting";
-import { compact, daysBetween, formatWeek, freshness, loadLabel, muscleLoad, signed, summarizeWeek, totals, weekStart, type SummaryEntry } from "./summary";
+import { compact, daysBetween, formatWeek, freshness, loadLabel, muscleLoad, signed, summarizeWeek, totals, trainedDays, weekStart, type SummaryEntry } from "./summary";
 
 let id = 0;
 // Noon local time on a day, so the entry lands on that local day in any time zone.
@@ -126,6 +126,22 @@ describe("summarizeWeek", () => {
     const none = summarizeWeek([], "2026-11-23", "kg");
     expect(none.total.sets).toBe(0);
     expect(none.groups).toHaveLength(6);
+  });
+});
+
+describe("trainedDays", () => {
+  it("lists the week's days with something logged, oldest first", () => {
+    const rows = [
+      entry("2026-11-27", "Squat", "Legs"),
+      entry("2026-11-23", "Bench", "Chest", { sets: 2 }),
+      entry("2026-11-27", "Lunge", "Legs"),
+      entry("2026-11-22", "Row", "Back"), // the week before
+      entry("2026-11-30", "Row", "Back"), // the week after
+    ];
+    expect(trainedDays(rows, "2026-11-23", "lb")).toEqual([
+      { day: "2026-11-23", sets: 2, exercises: ["Bench"] },
+      { day: "2026-11-27", sets: 6, exercises: ["Squat", "Lunge"] },
+    ]);
   });
 });
 

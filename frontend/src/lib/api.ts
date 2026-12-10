@@ -93,11 +93,13 @@ export type LogBody =
 
 export type EntryWithExercise = LogEntry & { exercise: Exercise };
 
-/** A named group of a session's entries; started from a routine, it lists what's next. */
+/** One run of a routine (named after it), with what's been logged into it and what's next. */
 export interface Workout {
   id: number;
   name: string;
   routine_id: number | null;
+  /** When the routine was started. */
+  created_at: string;
   /** Oldest first. */
   entries: EntryWithExercise[];
   routine_exercises: Exercise[];
@@ -201,14 +203,19 @@ export const api = {
     request<LogEntry>(`/api/logs/${id}`, { method: "PATCH", body }),
   deleteLog: (id: number) => request<void>(`/api/logs/${id}`, { method: "DELETE" }),
 
+  /** When the nearest entries around a day were logged (the last before `start`, the first at
+   *  or after `end`), so the day arrows can skip empty days. */
+  logNeighbors: (start: string, end: string) =>
+    request<{ previous: string | null; next: string | null }>(
+      `/api/logs/neighbors?${new URLSearchParams({ start, end })}`,
+    ),
   workout: (id: number) => request<Workout>(`/api/workouts/${id}`),
-  /** Groups entries into a new workout, or starts an empty one from a routine. */
-  createWorkout: (body: { name: string; entry_ids?: number[]; routine_id?: number }) =>
-    request<Workout>("/api/workouts", { method: "POST", body }),
-  updateWorkout: (id: number, body: { name?: string; entry_ids?: number[] }) =>
-    request<Workout>(`/api/workouts/${id}`, { method: "PATCH", body }),
-  /** Ungroups; the entries stay. */
-  deleteWorkout: (id: number) => request<void>(`/api/workouts/${id}`, { method: "DELETE" }),
+  /** Routine runs started in the range or with an entry logged in it (one local day). */
+  workoutsBetween: (start: string, end: string) =>
+    request<Workout[]>(`/api/workouts?${new URLSearchParams({ start, end })}`),
+  /** Starts a run of a routine: an empty workout that fills up as you log. */
+  startRoutine: (routineId: number) =>
+    request<Workout>("/api/workouts", { method: "POST", body: { routine_id: routineId } }),
 
   routines: () => request<Routine[]>("/api/routines"),
   routine: (id: number) => request<Routine>(`/api/routines/${id}`),

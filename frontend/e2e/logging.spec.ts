@@ -35,7 +35,7 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   // The week summary: Acute load and the muscle-group rows count this week's sets.
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page.getByRole("region", { name: "Acute load" })).toHaveCount(0); // not on Home
-  await page.getByRole("link", { name: "This week" }).click();
+  await page.getByRole("link", { name: "Weekly summary" }).click();
   await expect(page.getByRole("heading", { name: "Training summary" })).toBeVisible();
   const heat = page.getByRole("region", { name: "Acute load" });
   await expect(heat.getByRole("listitem").first()).toContainText("Chest");
@@ -60,7 +60,7 @@ test("Settings > Body map figure draws the heat map with wider hips", async ({ p
   await expect(shape.getByRole("button", { name: "Wider hips" })).toHaveAttribute("aria-pressed", "true");
 
   await page.goto("/");
-  await page.getByRole("link", { name: "This week" }).click();
+  await page.getByRole("link", { name: "Weekly summary" }).click();
   // The drawing is aria-hidden (the list says the same in words), so check which figure it is.
   const heat = page.getByRole("region", { name: "Acute load" });
   await expect(heat.locator(".body-map")).toHaveAttribute("data-shape", "hips");

@@ -135,7 +135,7 @@ def test_pro_routines(client, signed_in, billing_on, plan):
     routine = add_routine(client, h).json()
     res = client.patch(f"/api/routines/{routine['id']}", json={"name": "Day A"}, headers=h)
     assert res.status_code == 200
-    start = {"name": "Day A", "routine_id": routine["id"]}
+    start = {"routine_id": routine["id"]}
     assert client.post("/api/workouts", json=start, headers=h).status_code == 201
 
 
@@ -149,8 +149,6 @@ def test_lapsed_pro_routines_are_read_only(client, signed_in, billing_on):
     assert client.get(f"/api/routines/{routine['id']}", headers=h).status_code == 200
     res = client.patch(f"/api/routines/{routine['id']}", json={"name": "Day A"}, headers=h)
     assert res.status_code == 402
-    start = {"name": "Day 1", "routine_id": routine["id"]}
+    start = {"routine_id": routine["id"]}
     assert client.post("/api/workouts", json=start, headers=h).status_code == 402
-    # Grouping a day's logs into a workout is free.
-    assert client.post("/api/workouts", json={"name": "Legs"}, headers=h).status_code == 201
     assert client.delete(f"/api/routines/{routine['id']}", headers=h).status_code == 204

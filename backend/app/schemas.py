@@ -318,26 +318,24 @@ class RecentExercise(BaseModel):
 Name60 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
+class LogNeighbors(BaseModel):
+    """The nearest entries around a day (GET /api/logs/neighbors)."""
+
+    previous: datetime | None
+    next: datetime | None
+
+
 class WorkoutIn(BaseModel):
-    """Groups entries (usually one day's) into a workout. Empty is fine: starting a routine makes
-    an empty workout that fills up as you log."""
+    """Starts a run of a routine: an empty workout that fills up as you log."""
 
-    name: Name60
-    entry_ids: Annotated[list[int], Field(max_length=200)] = []
-    routine_id: int | None = None
-
-
-class WorkoutUpdate(BaseModel):
-    """Rename, and/or replace which entries belong to it."""
-
-    name: Name60 | None = None
-    entry_ids: Annotated[list[int], Field(max_length=200)] | None = None
+    routine_id: int
 
 
 class WorkoutOut(BaseModel):
     id: int
     name: str
     routine_id: int | None
+    created_at: datetime
     # Oldest first, each with its exercise.
     entries: list[LogWithExercise]
     # The routine's exercises in order, when it was started from one (for "next up").

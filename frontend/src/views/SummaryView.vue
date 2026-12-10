@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import BackButton from "../components/BackButton.vue";
 // Weekly training summary: days, sets and volume for a week, and sets per muscle group,
-// each against the week before. Pro in the plan; built ungated until billing (ROADMAP.md).
+// each against the week before, and the days trained, each opening its day summary. Free
+// (Grant, 2026-12-10: the summaries and the body map are the app's namesake).
 import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import MuscleGroupRows from "../components/MuscleGroupRows.vue";
 import MuscleHeatCard from "../components/MuscleHeatCard.vue";
-import ProLocked from "../components/ProLocked.vue";
 import SummaryStats from "../components/SummaryStats.vue";
 import { track } from "../lib/loading";
 import { api } from "../lib/api";
-import { dayKey, dayRange, shiftDay, today } from "../lib/lifting";
-import { hasPro } from "../lib/pro";
+import { dayKey, dayRange, formatDay, shiftDay, today } from "../lib/lifting";
 import { session } from "../lib/session";
 import { useWeighIns, withLoad } from "../lib/body-weight";
 import {
@@ -19,6 +18,7 @@ import {
   formatWeek,
   signed,
   summarizeWeek,
+  trainedDays,
   weekStart,
   type SummaryEntry,
   type WeekSummary,
@@ -26,7 +26,6 @@ import {
 
 const route = useRoute();
 const router = useRouter();
-const pro = computed(() => hasPro(session.user));
 const unit = computed(() => session.user?.unit ?? "lb");
 
 // The week lives in the URL (?week=2026-11-23), so going into an exercise and back keeps it.
@@ -103,6 +102,7 @@ const stats = computed(() => {
     },
   ];
 });
+const days = computed(() => (summary.value ? trainedDays(entries.value, week.value, unit.value) : []));
 const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week before"));
 </script>
 
@@ -113,7 +113,7 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
       <h1>Training summary</h1>
     </header>
 
-    <div v-if="pro" class="week-nav">
+    <div class="week-nav">
       <button type="button" class="btn icon-btn" aria-label="Previous week" @click="openWeek(shiftDay(week, -7))">
         ‹
       </button>
@@ -132,12 +132,7 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
       </button>
     </div>
 
-    <ProLocked
-      v-if="!pro"
-      feature="Weekly training summary"
-      detail="Days trained, sets and volume per muscle group, and the heat map, each against the week before."
-    />
-    <p v-else-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="!summary" class="muted">Loading…</p>
 
     <template v-else>
@@ -150,6 +145,21 @@ const vsLabel = computed(() => (isThisWeek.value ? "vs last week" : "vs week bef
       <p v-if="!summary.total.sets" class="muted">
         Nothing logged {{ isThisWeek ? "yet this week" : `the week of ${formatWeek(week)}` }}.
       </p>
+
+      <template v-if="days.length">
+        <h2>Days</h2>
+        <ul class="list">
+          <li v-for="d in days" :key="d.day">
+            <RouterLink :to="`/day/${d.day}`" class="list-row">
+              <span class="grow">
+                {{ d.day === today() ? "Today" : formatDay(d.day) }}
+                <small><template v-if="d.sets">{{ d.sets }} {{ d.sets === 1 ? "set" : "sets" }} · </template>{{ d.exercises.join(", ") }}</small>
+              </span>
+              <span aria-hidden="true" class="muted">›</span>
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
 
       <MuscleGroupRows
         :groups="summary.groups"

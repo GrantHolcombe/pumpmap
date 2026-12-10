@@ -47,17 +47,10 @@ test("a free account is offered Pro, subscribes, and manages it from Settings", 
   await page.getByRole("button", { name: "Est. 1RM · Pro" }).click();
   await expect(dialog).toContainText("Est. 1RM and volume charts are part of PumpMap Pro");
   await dialog.getByRole("button", { name: "Not now" }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole("button", { name: "Top weight" })).toHaveAttribute("aria-pressed", "true");
 
-  await page.goto("/");
-  const thisWeek = page.getByRole("button", { name: "This week" });
-  await thisWeek.click();
-  await expect(dialog).toContainText("The weekly training summary is part of PumpMap Pro");
-  await dialog.getByRole("button", { name: "Not now" }).click();
-  await expect(dialog).toBeHidden();
-  await expect(page).toHaveURL("/");
-
-  await thisWeek.click();
+  await page.getByRole("button", { name: "Est. 1RM · Pro" }).click();
   await dialog.getByRole("button", { name: "See Pro" }).click();
   await expect(page).toHaveURL("/pro");
   await expect(page.getByRole("heading", { name: "PumpMap Pro" })).toBeVisible();
@@ -101,12 +94,10 @@ test("free accounts see what's Pro instead of using it", async ({ page, signIn }
   await expect(page.getByRole("dialog", { name: "Part of Pro" })).toContainText("Routines are part of");
   await page.getByRole("button", { name: "Not now" }).click();
 
-  // The week summary opened by its address says what it is, with a way to Pro.
+  // Summaries and the body map are free (2026-12-10): the week opens, no Pro in sight.
   await page.goto("/summary");
-  await expect(page.getByText("Weekly training summary")).toBeVisible();
-  await page.getByRole("link", { name: "See Pro" }).click();
-  await expect(page).toHaveURL("/pro");
-  await expect(page.getByRole("button", { name: "Subscribe, $24/year" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Week totals" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Part of Pro" })).toBeHidden();
 
   // Settings shows the plan and Go Pro.
   await page.goto("/settings");
