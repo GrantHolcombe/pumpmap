@@ -78,7 +78,7 @@ export function totals(entries: SummaryEntry[], unit: Unit): Totals {
     // Warm-ups are left out of sets, reps and volume.
     const sets = workingSets(setsOf(entry));
     t.sets += sets.length;
-    t.reps += sets.reduce((sum, s) => sum + s.reps, 0);
+    t.reps += sets.reduce((sum, s) => sum + (s.reps ?? 0), 0); // holds and carries have none
     t.volume += liftMetrics(entry, unit).volume;
     t.cardioSeconds += entry.duration_seconds ?? 0;
     if (!t.exercises.includes(entry.exercise.name)) t.exercises.push(entry.exercise.name);

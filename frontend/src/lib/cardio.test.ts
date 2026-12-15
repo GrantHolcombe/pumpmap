@@ -65,7 +65,7 @@ describe("cardio entries", () => {
 
   it("have no sets, volume or weight; just minutes", () => {
     expect(setsOf(run(30))).toEqual([]);
-    expect(liftMetrics(run(30), "kg")).toEqual({ top: 0, e1rm: 0, volume: 0, minutes: 30 });
+    expect(liftMetrics(run(30), "kg")).toEqual({ top: 0, e1rm: 0, volume: 0, minutes: 30, hold: 0, distance: 0 });
   });
 
   it("chart total minutes per day", () => {

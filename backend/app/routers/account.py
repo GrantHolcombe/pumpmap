@@ -119,7 +119,12 @@ def export(user: CurrentUser, db: DB) -> dict:
             ],
         },
         "custom_exercises": [
-            {"name": e.name, "equipment": e.equipment, "muscle_group": e.muscle_group}
+            {
+                "name": e.name,
+                "equipment": e.equipment,
+                "muscle_group": e.muscle_group,
+                "measure": e.measure,
+            }
             for e in custom
         ],
         "routines": [
@@ -141,12 +146,17 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "unit": e.unit,
                 "weight": _number(e.weight),
                 "reps": e.reps,
+                "seconds": e.seconds,
+                "distance": _number(e.distance),
+                "distance_unit": _distance_unit(e.unit) if e.distance is not None else None,
                 "sets": e.sets,
                 "duration_seconds": e.duration_seconds,
                 "set_details": [
                     {
                         "weight": _number(s.weight),
                         "reps": s.reps,
+                        "seconds": s.seconds,
+                        "distance": _number(s.distance),
                         "kind": s.kind,
                         "rpe": _number(s.rpe),
                         "note": s.note,
@@ -157,6 +167,11 @@ def export(user: CurrentUser, db: DB) -> dict:
             for e in entries
         ],
     }
+
+
+def _distance_unit(unit: str) -> str:
+    """Carries are logged in meters alongside kg and in yards alongside lb."""
+    return "m" if unit == "kg" else "yd"
 
 
 class DeleteAccount(BaseModel):

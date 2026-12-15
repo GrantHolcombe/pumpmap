@@ -179,8 +179,19 @@ class Exercise(Base):
     # the whole load. assisted: the logged weight is help, so load = body share - assist.
     body_weight_pct: Mapped[int | None] = mapped_column(SmallInteger)
     assisted: Mapped[bool] = mapped_column(Boolean, server_default=false())
+    # Migration 0020: what a set counts. reps, time (a hold, Plank) or distance (a carry,
+    # Farmer's Carry). Cardio is always time, logged as one total (duration_seconds), no sets.
+    measure: Mapped[str] = mapped_column(String(8), server_default="reps")
 
     __table_args__ = (
+        CheckConstraint("measure IN ('reps', 'time', 'distance')", name="exercise_measure"),
+        CheckConstraint(
+            "muscle_group <> 'Cardio' OR measure = 'time'", name="exercise_cardio_is_time"
+        ),
+        CheckConstraint(
+            "measure = 'reps' OR (body_weight_pct IS NULL AND NOT assisted)",
+            name="exercise_body_weight_needs_reps",
+        ),
         CheckConstraint(
             "body_weight_pct IS NULL OR body_weight_pct BETWEEN 1 AND 100",
             name="exercise_body_weight_pct",
@@ -213,17 +224,20 @@ class Exercise(Base):
         return self.retired_at is not None
 
 
-# A lift has weight, reps and sets and no duration; cardio has only a duration (1 s to 24 h).
-LIFT_OR_CARDIO = (
-    "(duration_seconds IS NULL AND weight IS NOT NULL AND reps IS NOT NULL AND sets IS NOT NULL)"
-    " OR (duration_seconds BETWEEN 1 AND 86400 AND weight IS NULL AND reps IS NULL"
-    " AND sets IS NULL)"
+# A lift has a weight, sets and one per-set amount (reps, seconds for a hold, or distance for a
+# carry) and no duration; cardio has only a duration (1 s to 24 h).
+ENTRY_KIND = (
+    "(duration_seconds IS NULL AND weight IS NOT NULL AND sets IS NOT NULL"
+    " AND num_nonnulls(reps, seconds, distance) = 1)"
+    " OR (duration_seconds BETWEEN 1 AND 86400"
+    " AND num_nonnulls(weight, reps, sets, seconds, distance) = 0)"
 )
 
 
 class LogEntry(Base):
-    """One logged exercise: a weight lifted for `reps` reps, `sets` times. Or, for a cardio
-    exercise (muscle group Cardio), a duration, with weight, reps and sets left empty."""
+    """One logged exercise: a weight lifted for `reps` reps, `sets` times. A timed hold has
+    `seconds` instead of reps and a carry has `distance` (meters for kg entries, yards for lb).
+    Or, for a cardio exercise (muscle group Cardio), a duration, with everything else empty."""
 
     __tablename__ = "log_entry"
 
@@ -235,6 +249,10 @@ class LogEntry(Base):
     unit: Mapped[str] = mapped_column(String(2))
     reps: Mapped[int | None] = mapped_column(Integer)
     sets: Mapped[int | None] = mapped_column(Integer)
+    # Migration 0020: a hold's time per set, or a carry's distance per set (in the entry's
+    # distance unit: m when unit is kg, yd when lb).
+    seconds: Mapped[int | None] = mapped_column(Integer)
+    distance: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     duration_seconds: Mapped[int | None] = mapped_column(Integer)
     performed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
@@ -247,7 +265,8 @@ class LogEntry(Base):
 
     exercise: Mapped[Exercise] = relationship()
     # Empty for a quick entry (every set the same). Otherwise one row per set, and the columns
-    # above are a summary: the heaviest set's weight and reps, and the number of sets.
+    # above are a summary: the heaviest set's weight and reps (or seconds, or distance; ties go
+    # to the longer hold or carry), and the number of sets.
     set_details: Mapped[list["LogSet"]] = relationship(
         order_by="LogSet.position",
         cascade="all, delete-orphan",
@@ -260,7 +279,9 @@ class LogEntry(Base):
         CheckConstraint("unit IN ('lb', 'kg')", name="log_entry_unit"),
         CheckConstraint("reps BETWEEN 1 AND 1000", name="log_entry_reps"),
         CheckConstraint("sets BETWEEN 1 AND 100", name="log_entry_sets"),
-        CheckConstraint(LIFT_OR_CARDIO, name="log_entry_lift_or_cardio"),
+        CheckConstraint("seconds BETWEEN 1 AND 86400", name="log_entry_seconds"),
+        CheckConstraint("distance > 0 AND distance <= 10000", name="log_entry_distance"),
+        CheckConstraint(ENTRY_KIND, name="log_entry_kind"),
         Index("log_entry_user_exercise_time", "user_id", "exercise_id", "performed_at"),
         Index("log_entry_workout", "workout_id"),
         Index(
@@ -283,7 +304,10 @@ class LogSet(Base):
     log_entry_id: Mapped[int] = mapped_column(ForeignKey("log_entry.id", ondelete="CASCADE"))
     position: Mapped[int] = mapped_column(Integer)
     weight: Mapped[Decimal] = mapped_column(Numeric(7, 2))
-    reps: Mapped[int] = mapped_column(Integer)
+    # Exactly one of these three (migration 0020): reps, a hold's seconds, a carry's distance.
+    reps: Mapped[int | None] = mapped_column(Integer)
+    seconds: Mapped[int | None] = mapped_column(Integer)
+    distance: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     # Migration 0018. Warm-ups don't count toward records, est. 1RM or volume.
     kind: Mapped[str | None] = mapped_column(String(7))
     # Reps-in-reserve RPE: 10 = nothing left, 8 = two reps left. 1-10 in half steps.
@@ -297,6 +321,9 @@ class LogSet(Base):
         CheckConstraint("position BETWEEN 1 AND 100", name="log_set_position"),
         CheckConstraint("weight >= 0 AND weight <= 5000", name="log_set_weight"),
         CheckConstraint("reps BETWEEN 1 AND 1000", name="log_set_reps"),
+        CheckConstraint("seconds BETWEEN 1 AND 86400", name="log_set_seconds"),
+        CheckConstraint("distance > 0 AND distance <= 10000", name="log_set_distance"),
+        CheckConstraint("num_nonnulls(reps, seconds, distance) = 1", name="log_set_amount"),
     )
 
 

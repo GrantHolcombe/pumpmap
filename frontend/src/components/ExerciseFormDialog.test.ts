@@ -33,6 +33,7 @@ describe("ExerciseFormDialog", () => {
       name: "Weighted Dip",
       equipment: "Machine",
       muscle_group: "Chest",
+      measure: "reps",
       body_weight_pct: null,
       assisted: false,
     });

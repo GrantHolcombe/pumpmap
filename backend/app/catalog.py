@@ -6,6 +6,8 @@
 Edit catalog/exercises.csv to add an exercise, change its equipment, muscle group or body
 weight columns, or remove it. body_weight_pct is the share of body weight a rep moves (blank for
 weights only); assisted is "yes" for machines where the logged weight is help, not load.
+measure is what a set counts: blank for reps, "time" for a hold (Plank) or "distance" for a
+carry (Farmer's Carry). Cardio is always time (one total, no sets), so it leaves it blank.
 
 To rename one, change its name in exercises.csv *and* add a line to catalog/renames.csv
 (old_name,new_name), so everyone's history moves with it instead of the old one being retired
@@ -27,7 +29,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Exercise
-from app.schemas import EQUIPMENT, MUSCLE_GROUPS
+from app.schemas import CARDIO, EQUIPMENT, MEASURES, MUSCLE_GROUPS, check_load
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 
@@ -42,12 +44,15 @@ class Row(NamedTuple):
     muscle_group: str
     body_weight_pct: int | None = None
     assisted: bool = False
+    measure: str = "reps"
 
     def describe(self) -> str:
         load = ""
         if self.body_weight_pct is not None:
             load = f", {self.body_weight_pct}% body weight"
             load += ", assisted" if self.assisted else ""
+        if self.measure != "reps" and self.muscle_group != CARDIO:
+            load += f", {self.measure}"
         return f"{self.equipment}, {self.muscle_group}{load}"
 
 
@@ -86,6 +91,7 @@ def read_catalog(
             muscle = (row.get("muscle_group") or "").strip()
             pct_text = (row.get("body_weight_pct") or "").strip()
             assisted_text = (row.get("assisted") or "").strip().lower()
+            measure = (row.get("measure") or "").strip().lower()
             where = f"exercises.csv line {line}"
             if not name or len(name) > 80:
                 raise CatalogError(f"{where}: name must be 1-80 characters")
@@ -104,8 +110,17 @@ def read_catalog(
                 raise CatalogError(f"{where}: assisted must be yes or blank")
             if assisted_text and pct is None:
                 raise CatalogError(f"{where}: an assisted exercise needs body_weight_pct")
+            if measure and (measure not in MEASURES or measure == "reps"):
+                raise CatalogError(f"{where}: measure must be time, distance or blank (reps)")
+            if muscle == CARDIO:
+                if measure:
+                    raise CatalogError(f"{where}: cardio always logs time; leave measure blank")
+                measure = "time"
+            measure = measure or "reps"
+            if problem := check_load(muscle, pct, assisted_text == "yes", measure):
+                raise CatalogError(f"{where}: {problem}")
             seen.add(name.lower())
-            rows.append(Row(name, equipment, muscle, pct, assisted_text == "yes"))
+            rows.append(Row(name, equipment, muscle, pct, assisted_text == "yes", measure))
 
     renames: list[tuple[str, str]] = []
     path = directory / "renames.csv"
@@ -156,6 +171,7 @@ def plan(db: Session, rows: list[Row], renames) -> Plan:
             existing.muscle_group,
             existing.body_weight_pct,
             bool(existing.assisted),
+            existing.measure,
         )
         if current != row:
             result.update.append(row)
@@ -182,6 +198,7 @@ def apply(db: Session, changes: Plan) -> None:
         e = by_name(row.name)
         e.equipment, e.muscle_group = row.equipment, row.muscle_group
         e.body_weight_pct, e.assisted = row.body_weight_pct, row.assisted
+        e.measure = row.measure
     for name in changes.restore:
         by_name(name).retired_at = None
     for name in changes.retire:
@@ -194,6 +211,7 @@ def apply(db: Session, changes: Plan) -> None:
                 muscle_group=row.muscle_group,
                 body_weight_pct=row.body_weight_pct,
                 assisted=row.assisted,
+                measure=row.measure,
             )
         )
     db.commit()

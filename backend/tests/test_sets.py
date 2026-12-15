@@ -16,8 +16,20 @@ PYRAMID = [
 
 
 def full(sets):
-    """Sets as the API returns them: kind, rpe and note are null unless given."""
-    return [{"kind": None, "rpe": None, "note": None, **s} for s in sets]
+    """Sets as the API returns them: seconds, distance, kind, rpe and note are null unless
+    given."""
+    return [
+        {
+            "reps": None,
+            "seconds": None,
+            "distance": None,
+            "kind": None,
+            "rpe": None,
+            "note": None,
+            **s,
+        }
+        for s in sets
+    ]
 
 
 def test_log_per_set_and_summary(client, signed_in):
@@ -129,12 +141,14 @@ def test_set_types_rpe_and_notes(client, signed_in):
     res = client.post(url, json={"set_details": sets}, headers=headers)
     assert res.status_code == 201, res.text
     entry = res.json()
-    assert entry["set_details"] == [
-        {"weight": 225, "reps": 5, "kind": "warmup", "rpe": None, "note": None},
-        {"weight": 185, "reps": 5, "kind": None, "rpe": 8, "note": "felt fast"},
-        {"weight": 185, "reps": 4, "kind": "failure", "rpe": 10, "note": None},
-        {"weight": 135, "reps": 10, "kind": "drop", "rpe": 9.5, "note": None},
-    ]
+    assert entry["set_details"] == full(
+        [
+            {"weight": 225, "reps": 5, "kind": "warmup"},
+            {"weight": 185, "reps": 5, "rpe": 8, "note": "felt fast"},
+            {"weight": 185, "reps": 4, "kind": "failure", "rpe": 10},
+            {"weight": 135, "reps": 10, "kind": "drop", "rpe": 9.5},
+        ]
+    )
     # The summary skips the warm-up: the heaviest working set, but every set is counted.
     assert (entry["weight"], entry["reps"], entry["sets"]) == (185, 5, 4)
 

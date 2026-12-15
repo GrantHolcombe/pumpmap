@@ -1,13 +1,14 @@
 // @vitest-environment happy-dom
 import { mount } from "@vue/test-utils";
 import { describe, expect, it } from "vitest";
-import type { SetValues } from "../lib/lifting";
+import type { Measure, SetValues, Unit } from "../lib/lifting";
 import SetsEditor from "./SetsEditor.vue";
 
-function editor(sets: SetValues[], chosen: number | null = null) {
+function editor(sets: SetValues[], chosen: number | null = null, measure: Measure = "reps", unit: Unit = "lb") {
   const wrapper = mount(SetsEditor, {
     props: {
-      unit: "lb" as const,
+      unit,
+      measure,
       idPrefix: "t",
       chosen,
       onChoose: (i: number | null) => wrapper.setProps({ chosen: i }),
@@ -125,5 +126,25 @@ describe("SetsEditor", () => {
     });
     expect(w.text()).toContain("Assist (lb)");
     expect(w.find('[aria-label="Set 1 Assist (lb)"]').exists()).toBe(true);
+  });
+
+  it("edits a hold's seconds, and adds a set with the same hold", async () => {
+    const w = editor([{ weight: 0, seconds: 60 }], null, "time");
+    expect(w.get(".head").text()).toContain("Seconds");
+    await w.get('input[aria-label="Set 1 seconds"]').setValue("75");
+    await w.get("button.add").trigger("click");
+    expect(rows(w)).toEqual([
+      { weight: 0, seconds: 75 },
+      { weight: 0, seconds: 75 },
+    ]);
+  });
+
+  it("offers no RPE for a hold or carry (it counts reps in reserve)", async () => {
+    const w = editor([{ weight: 70, distance: 40 }], null, "distance", "kg");
+    expect(w.get(".head").text()).toContain("Distance (m)");
+    await w.get('button[aria-label="Set 1 type and note"]').trigger("click");
+    expect(w.find('select[aria-label="Set 1 RPE"]').exists()).toBe(false);
+    await w.get('input[aria-label="Set 1 distance"]').setValue("32.5");
+    expect(rows(w)).toEqual([{ weight: 70, distance: 32.5 }]);
   });
 });

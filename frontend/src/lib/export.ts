@@ -11,11 +11,17 @@ export interface ExportedEntry {
   unit: "lb" | "kg";
   weight: number | null;
   reps: number | null;
+  /** A hold's seconds or a carry's distance (per set), instead of reps. */
+  seconds?: number | null;
+  distance?: number | null;
+  distance_unit?: "m" | "yd" | null;
   sets: number | null;
   duration_seconds: number | null;
   set_details: {
     weight: number;
-    reps: number;
+    reps?: number | null;
+    seconds?: number | null;
+    distance?: number | null;
     kind?: "warmup" | "drop" | "failure" | null;
     rpe?: number | null;
     note?: string | null;
@@ -27,7 +33,7 @@ export interface AccountExport {
   account: { email: string; created_at: string; unit: string; body_shape: string; plan: string };
   /** What's kept about each passkey (not its key). */
   passkeys: { name: string; created_at: string; last_used_at: string | null }[];
-  custom_exercises: { name: string; equipment: string; muscle_group: string }[];
+  custom_exercises: { name: string; equipment: string; muscle_group: string; measure?: string }[];
   routines: {
     name: string;
     exercises: string[];
@@ -66,6 +72,10 @@ export const CSV_HEADER = [
   "Set type",
   "RPE",
   "Note",
+  // Holds and carries (2026-12-15), at the end for the same reason.
+  "Hold (seconds)",
+  "Distance",
+  "Distance unit",
 ];
 
 const KIND_NAMES = { warmup: "Warm-up", drop: "Drop set", failure: "To failure" };
@@ -104,21 +114,31 @@ export function entryRows(entry: ExportedEntry, timeZone?: string): Cell[][] {
   const [date, time] = localParts(entry.performed_at, timeZone);
   const start = [date, time, entry.exercise, entry.muscle_group, entry.equipment, entry.workout];
   if (entry.duration_seconds !== null) {
-    return [[...start, null, null, null, null, entry.duration_seconds, null, null, null]];
+    return [[...start, null, null, null, null, entry.duration_seconds, null, null, null, null, null, null]];
   }
   const sets = entry.set_details.length
     ? entry.set_details
-    : Array.from({ length: entry.sets ?? 1 }, () => ({ weight: entry.weight ?? 0, reps: entry.reps ?? 0 }));
+    : Array.from({ length: entry.sets ?? 1 }, () => ({
+        weight: entry.weight ?? 0,
+        reps: entry.reps,
+        seconds: entry.seconds,
+        distance: entry.distance,
+      }));
+  // Carries: meters with kg, yards with lb (the API says which; older exports don't have it).
+  const distanceUnit = entry.distance_unit ?? (entry.unit === "kg" ? "m" : "yd");
   return sets.map((set: ExportedEntry["set_details"][number], i) => [
     ...start,
     i + 1,
     set.weight,
     entry.unit,
-    set.reps,
+    set.reps ?? null,
     null,
     set.kind ? KIND_NAMES[set.kind] : null,
     set.rpe ?? null,
     set.note ?? null,
+    set.seconds ?? null,
+    set.distance ?? null,
+    set.distance != null ? distanceUnit : null,
   ]);
 }
 

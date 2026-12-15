@@ -100,6 +100,7 @@ erDiagram
         timestamptz retired_at "catalog only; hidden, history kept"
         smallint body_weight_pct "share of body weight a rep moves; NULL = weights only"
         boolean assisted "logged weight is help: load = body share - assist"
+        varchar measure "reps | time | distance; Cardio is time"
     }
     log_entry {
         int id PK
@@ -107,7 +108,9 @@ erDiagram
         int exercise_id FK
         numeric weight "0-5000, 2 decimals; NULL for cardio"
         varchar unit "lb | kg, as entered"
-        int reps "1-1000; NULL for cardio"
+        int reps "1-1000; NULL for cardio, holds, carries"
+        int seconds "holds: per set, 1-86400"
+        numeric distance "carries: per set, m (kg) or yd (lb)"
         int sets "1-100; NULL for cardio"
         int duration_seconds "cardio only, 1-86400"
         timestamptz performed_at
@@ -148,7 +151,9 @@ erDiagram
         int log_entry_id FK "cascade delete"
         int position "1-100, unique per entry"
         numeric weight "0-5000, entry's unit"
-        int reps "1-1000"
+        int reps "1-1000; one of reps / seconds / distance"
+        int seconds "hold, 1-86400"
+        numeric distance "carry, 0-10000"
         varchar kind "warmup / drop / failure, null = working"
         numeric rpe "1-10 in half steps, nullable"
         varchar note "up to 200, nullable"
@@ -211,6 +216,11 @@ erDiagram
     exercises leave them unset. The app works out the load (body share + added weight, or − the
     assist) from the lifter's weigh-in on or before each entry's day (`src/lib/body-weight.ts`);
     nothing about it is stored on `log_entry`.
+  - *Measure* (migration `0020`): what a set counts. `reps` (the default), `time` for holds
+    (Plank, Dead Hang) or `distance` for carries (Farmer's Carry). Cardio is always `time`
+    (`exercise_cardio_is_time`) but logs one total, below. Body weight shares and assists only
+    apply to `reps` exercises (`exercise_body_weight_needs_reps`). Set from the CSV's `measure`
+    column for the catalog, and chosen on custom exercises; one with logs can't change it.
   - Unique names: partial indexes `exercise_catalog_name` on `lower(name)` for the catalog and
     `exercise_user_name` on `(user_id, lower(name))` for custom ones. A custom exercise may share
     a catalog name.
@@ -221,10 +231,13 @@ erDiagram
   unique index on `(user_id, client_id)` means a retried request from the offline queue returns
   the entry already saved instead of logging it twice. Older entries have none.
   **Cardio** (migration `0011`): entries for an exercise in the `Cardio` muscle group log a time,
-  `duration_seconds`, with weight, reps and sets NULL. The check `log_entry_lift_or_cardio` makes
-  every row exactly one kind (a lift: weight, reps, sets and no duration; or cardio: a duration
-  of 1 s to 24 h and nothing else), and the API checks the kind against the exercise. A custom
-  exercise with logs can't switch between Cardio and a lifting group.
+  `duration_seconds`, with weight, reps and sets NULL. **Holds and carries** (migration `0020`)
+  have `seconds` or `distance` per set where a lift has `reps`; a distance is in meters when the
+  entry's unit is kg and yards when it's lb, so it keeps its unit like the weight. The check
+  `log_entry_kind` (which replaced `log_entry_lift_or_cardio`) makes every row exactly one kind:
+  a lift has weight, sets and exactly one of reps / seconds / distance and no duration; cardio
+  has a duration of 1 s to 24 h and nothing else. The API checks the kind against the exercise's
+  measure, and a custom exercise with logs can't change what it logs.
 - **Roles** (migration `0004`, renamed from `overloader_app` in `0009`): the API connects as `pumpmap_app`, which can select, insert,
   update and delete rows in the app's tables and use their sequences, and nothing else (no schema
   changes, no `alembic_version`). Later tables get the same grants through default privileges.
@@ -235,7 +248,9 @@ erDiagram
   reps / sets become a summary the API maintains: the heaviest working set's weight and reps
   (the first one if several tie; warm-ups only if every set is one) and the number of sets,
   warm-ups included. Charts and records use the sets themselves (top weight, best est. 1RM of any
-  set, volume summed over sets), leaving out warm-ups. Migration `0018` added `kind` (warm-up,
+  set, volume summed over sets), leaving out warm-ups. Each set has exactly one of `reps`,
+  `seconds` or `distance` (`log_set_amount`, migration `0020`); for holds and carries the summary
+  is the heaviest working set, and the longest of equally heavy ones. Migration `0018` added `kind` (warm-up,
   drop set or set to failure; null is a working set), `rpe` (reps-in-reserve RPE, 1 to 10 in half
   steps) and `note` (up to 200 characters, blank stored as null); all three are in the export.
 - **workout / routine** (migration `0007`): a *routine* is a saved list of exercises in order

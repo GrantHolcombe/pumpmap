@@ -83,7 +83,7 @@ def test_export_has_everything_in_order(client, lifter):
     assert data["account"]["body_shape"] == "shoulders"
     assert data["account"]["bar"] == "standard"
     assert data["custom_exercises"] == [
-        {"name": "Sled Push", "equipment": "Other", "muscle_group": "Legs"}
+        {"name": "Sled Push", "equipment": "Other", "muscle_group": "Legs", "measure": "reps"}
     ]
     assert data["routines"] == [
         {
@@ -105,8 +105,10 @@ def test_export_has_everything_in_order(client, lifter):
     assert (quick["weight"], quick["reps"], quick["sets"], quick["workout"]) == (135, 8, 3, "Day 1")
     assert quick["set_details"] == []
     assert per_set["set_details"] == [
-        {"weight": 135, "reps": 5, "kind": "warmup", "rpe": None, "note": None},
-        {"weight": 205, "reps": 3, "kind": None, "rpe": 8.5, "note": "belt"},
+        {"weight": 135, "reps": 5, "seconds": None, "distance": None, "kind": "warmup"}
+        | {"rpe": None, "note": None},
+        {"weight": 205, "reps": 3, "seconds": None, "distance": None, "kind": None}
+        | {"rpe": 8.5, "note": "belt"},
     ]
     assert per_set["workout"] == "Day 1"
     assert (cardio["duration_seconds"], cardio["weight"], cardio["workout"]) == (1200, None, None)

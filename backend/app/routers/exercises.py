@@ -11,6 +11,7 @@ from app import plans
 from app.auth import DB, CurrentUser
 from app.models import Exercise, LogEntry, LogSet, User, Workout
 from app.schemas import (
+    AMOUNT_FIELD,
     CARDIO,
     ExerciseIn,
     ExerciseOut,
@@ -104,10 +105,16 @@ def update_exercise(
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Fields can't be empty")
     if "body_weight_pct" in changes and changes["body_weight_pct"] is None:
         changes.setdefault("assisted", False)
+    muscle = changes.get("muscle_group", exercise.muscle_group)
+    if muscle == CARDIO:
+        changes.setdefault("measure", "time")
+    elif exercise.muscle_group == CARDIO:
+        changes.setdefault("measure", "reps")  # leaving cardio: back to reps unless sent
     problem = check_load(
-        changes.get("muscle_group", exercise.muscle_group),
+        muscle,
         changes.get("body_weight_pct", exercise.body_weight_pct),
         changes.get("assisted", exercise.assisted),
+        changes.get("measure", exercise.measure),
     )
     if problem:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, problem)
@@ -115,14 +122,15 @@ def update_exercise(
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"You already have an exercise called {changes['name']}."
         )
-    if "muscle_group" in changes and (changes["muscle_group"] == CARDIO) != (
-        exercise.muscle_group == CARDIO
+    if _kind(muscle, changes.get("measure", exercise.measure)) != _kind(
+        exercise.muscle_group, exercise.measure
     ):
-        # Its entries are all one kind (time or weight x reps); switching would strand them.
+        # Its entries are all one kind (time, reps, a hold or a carry); switching would strand them.
         if db.scalar(select(LogEntry.id).where(LogEntry.exercise_id == exercise.id).limit(1)):
             raise HTTPException(
                 status.HTTP_409_CONFLICT,
-                "This exercise has logs, so it can't switch between cardio and lifting.",
+                "This exercise has logs, so it can't change what it logs"
+                " (cardio time, reps, a hold or a distance).",
             )
     for key, value in changes.items():
         setattr(exercise, key, value)
@@ -191,18 +199,42 @@ def list_logs(exercise_id: int, user: CurrentUser, db: DB) -> list[LogOut]:
 
 def _set_details(db: DB, entry: LogEntry, sets: list[SetIn]) -> None:
     """Makes `entry` a per-set entry: replaces its sets and refreshes the summary columns
-    (the heaviest working set's weight and reps, the first one if several tie, and the number
-    of sets, warm-ups included). Warm-ups only count for the summary if every set is one."""
+    (the heaviest working set's weight and amount, and the number of sets, warm-ups included).
+    For reps, the first of equally heavy sets; for a hold or carry, the longest of them. Warm-ups
+    only count for the summary if every set is one."""
     if entry.set_details:
         entry.set_details.clear()
         db.flush()  # delete the old sets first, so positions can be reused
     entry.set_details = [
-        LogSet(position=i, weight=s.weight, reps=s.reps, kind=s.kind, rpe=s.rpe, note=s.note)
+        LogSet(
+            position=i,
+            weight=s.weight,
+            reps=s.reps,
+            seconds=s.seconds,
+            distance=s.distance,
+            kind=s.kind,
+            rpe=s.rpe,
+            note=s.note,
+        )
         for i, s in enumerate(sets, start=1)
     ]
     working = [s for s in sets if s.kind != "warmup"] or sets
-    top = max(working, key=lambda s: s.weight)  # max() keeps the first of equal weights
-    entry.weight, entry.reps, entry.sets = top.weight, top.reps, len(sets)
+    if sets[0].measure == "reps":
+        top = max(working, key=lambda s: s.weight)  # max() keeps the first of equal weights
+    else:
+        top = max(working, key=lambda s: (s.weight, s.seconds or 0, s.distance or 0))
+    entry.weight, entry.sets = top.weight, len(sets)
+    entry.reps, entry.seconds, entry.distance = top.reps, top.seconds, top.distance
+
+
+def _quick(entry: LogEntry, fields: dict) -> None:
+    """Sets a quick entry's columns. The amount sent (reps, seconds or distance) replaces
+    whichever one the entry had."""
+    if any(f in fields for f in AMOUNT_FIELD.values()):
+        entry.reps = entry.seconds = entry.distance = None
+    for field in ("weight", "sets", *AMOUNT_FIELD.values()):
+        if field in fields:
+            setattr(entry, field, fields[field])
 
 
 @router.post("/exercises/{exercise_id}/logs", status_code=status.HTTP_201_CREATED)
@@ -216,7 +248,7 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
         response.status_code = status.HTTP_200_OK
         return LogOut.model_validate(saved)
     exercise = _exercise_or_404(db, user, exercise_id)
-    _check_kind(exercise, cardio=body.duration_seconds is not None)
+    _check_kind(exercise, body.measure)
     workout_id = body.workout_id
     if workout_id is not None:
         # A run deleted while its exercise was open (or with a log waiting offline): log it as an
@@ -238,7 +270,7 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
     elif body.set_details is not None:
         _set_details(db, entry, body.set_details)
     else:
-        entry.weight, entry.reps, entry.sets = body.weight, body.reps, body.sets
+        _quick(entry, body.model_dump(include={"weight", "sets", *AMOUNT_FIELD.values()}))
     if body.performed_at is not None:
         entry.performed_at = body.performed_at
     db.add(entry)
@@ -256,14 +288,24 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
     return LogOut.model_validate(entry)
 
 
-def _check_kind(exercise: Exercise, cardio: bool) -> None:
-    """Cardio exercises log time; everything else logs weight x reps x sets."""
-    if exercise.muscle_group == CARDIO and not cardio:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, "Cardio logs time: send duration_seconds"
-        )
-    if exercise.muscle_group != CARDIO and cardio:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Only cardio exercises log time")
+def _kind(muscle_group: str, measure: str) -> str:
+    """What an exercise's entries hold: cardio (one total time), reps, time (holds) or distance."""
+    return "cardio" if muscle_group == CARDIO else measure
+
+
+def _check_kind(exercise: Exercise, sent: str) -> None:
+    """Cardio exercises log a total time; everything else logs weight x sets and the amount its
+    measure counts: reps, seconds (a hold) or distance (a carry)."""
+    wanted = _kind(exercise.muscle_group, exercise.measure)
+    if wanted == sent:
+        return
+    if wanted == "cardio":
+        detail = "Cardio logs time: send duration_seconds"
+    elif sent == "cardio":
+        detail = "Only cardio exercises log a total time"
+    else:
+        detail = f"{exercise.name} logs {AMOUNT_FIELD[wanted]}, not {AMOUNT_FIELD[sent]}"
+    raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail)
 
 
 def _by_client_id(db: DB, user: User, client_id: UUID) -> LogEntry | None:
@@ -333,16 +375,26 @@ def update_log(log_id: int, body: LogUpdate, user: CurrentUser, db: DB) -> LogOu
     for field, value in changes.items():
         if value is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field} can't be empty")
-    lift_fields = {"weight", "reps", "sets", "set_details"} & changes.keys()
-    if lift_fields or "duration_seconds" in changes:
-        _check_kind(entry.exercise, cardio="duration_seconds" in changes)
+    amounts = set(AMOUNT_FIELD.values()) & changes.keys()
+    quick_fields = {"weight", "sets", *amounts} & changes.keys()
+    if "duration_seconds" in changes:
+        _check_kind(entry.exercise, "cardio")
+    elif "set_details" in changes:
+        _check_kind(entry.exercise, body.set_details[0].measure)
+    elif amounts:
+        sent = next(m for m, f in AMOUNT_FIELD.items() if f in amounts)
+        _check_kind(entry.exercise, sent)
+    elif quick_fields and entry.duration_seconds is not None:
+        _check_kind(entry.exercise, "reps")  # weight or sets on a cardio entry
     if "duration_seconds" in changes:
         entry.duration_seconds = changes["duration_seconds"]
     if "set_details" in changes:
         _set_details(db, entry, body.set_details)
-    elif {"weight", "reps", "sets"} & changes.keys() and entry.set_details:
-        entry.set_details.clear()
-    for field in ("weight", "reps", "sets", "unit", "performed_at"):
+    elif quick_fields:
+        if entry.set_details:
+            entry.set_details.clear()
+        _quick(entry, {k: changes[k] for k in quick_fields})
+    for field in ("unit", "performed_at"):
         if field in changes:
             setattr(entry, field, changes[field])
     db.commit()

@@ -93,9 +93,20 @@ export function toEntry(item: QueuedLog, id = -1): PendingEntry {
   const summary =
     "duration_seconds" in body
       ? { weight: null, reps: null, sets: null, duration_seconds: body.duration_seconds }
-      : "set_details" in body
-        ? summarizeSets(body.set_details)
-        : { weight: body.weight, reps: body.reps, sets: body.sets };
+      : {
+          reps: null,
+          seconds: null,
+          distance: null,
+          ...("set_details" in body
+            ? summarizeSets(body.set_details)
+            : {
+                weight: body.weight,
+                sets: body.sets,
+                reps: body.reps ?? null,
+                seconds: body.seconds ?? null,
+                distance: body.distance ?? null,
+              }),
+        };
   return {
     id,
     exercise_id: item.exercise_id,

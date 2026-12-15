@@ -1,19 +1,28 @@
 <script setup lang="ts">
 // Edit a logged entry: fix a typo, switch between quick and per set, or move it to another day.
-// The weight stays in the unit the entry was logged in. A cardio entry edits its minutes.
+// The weight stays in the unit the entry was logged in. A cardio entry edits its minutes; a
+// hold its seconds and a carry its distance, where a lift has reps.
 import { computed, ref, watch } from "vue";
 import type { LogBody } from "../lib/api";
 import {
+  AMOUNT_FIELD,
+  AMOUNT_LIMITS,
+  amountLabel,
+  amountOf,
   atDay,
   dayKey,
   isCardio,
+  makeSet,
+  setMeasure,
   setsOf,
   summarizeSets,
   validSets,
   weightLabel,
   weightStep,
   type LoadFields,
+  type Measure,
   type LogEntry,
+  type QuickValues,
   type SetValues,
 } from "../lib/lifting";
 import AppModal from "./AppModal.vue";
@@ -23,15 +32,27 @@ import Stepper from "./Stepper.vue";
 
 export type EntryPatch = LogBody & { performed_at: string };
 
-const props = withDefaults(defineProps<{ entry: LogEntry | null; busy?: boolean; exercise?: LoadFields | null }>(), {
+const props = withDefaults(defineProps<{
+  entry: LogEntry | null;
+  busy?: boolean;
+  exercise?: (LoadFields & { measure?: Measure; equipment?: string }) | null;
+}>(), {
   busy: false,
 });
 const emit = defineEmits<{ save: [patch: EntryPatch]; cancel: [] }>();
 
 const mode = ref<"quick" | "sets">("quick");
 const weight = ref(0);
-const reps = ref(1);
+const amount = ref(1); // reps, a hold's seconds or a carry's distance
 const sets = ref(1);
+// What the entry's sets count, from the entry itself.
+const measure = computed(() => (props.entry ? setMeasure(props.entry.set_details[0] ?? props.entry) : "reps"));
+const limits = computed(() => AMOUNT_LIMITS[measure.value]);
+const quick = (): QuickValues => ({
+  weight: weight.value,
+  sets: sets.value,
+  [AMOUNT_FIELD[measure.value]]: amount.value,
+});
 const setRows = ref<SetValues[]>([]);
 const day = ref("");
 const cardio = computed(() => (props.entry ? isCardio(props.entry) : false));
@@ -44,7 +65,7 @@ watch(
   (entry) => {
     if (!entry) return;
     weight.value = entry.weight ?? 0;
-    reps.value = entry.reps ?? 1;
+    amount.value = amountOf(entry) || 1;
     sets.value = entry.sets ?? 1;
     minutes.value = roundedMinutes(entry.duration_seconds ?? 60);
     setRows.value = entry.set_details.map((s) => ({ ...s }));
@@ -57,14 +78,12 @@ watch(
 function switchMode(next: "quick" | "sets") {
   if (next === mode.value || !props.entry) return;
   if (next === "sets") {
-    setRows.value = setsOf({
-      weight: weight.value,
-      unit: props.entry.unit,
-      reps: reps.value,
-      sets: sets.value,
-    });
+    setRows.value = setsOf({ unit: props.entry.unit, reps: null, ...quick() });
   } else if (setRows.value.length) {
-    ({ weight: weight.value, reps: reps.value, sets: sets.value } = summarizeSets(setRows.value));
+    const top = summarizeSets(setRows.value);
+    weight.value = top.weight;
+    sets.value = top.sets;
+    amount.value = amountOf(top);
   }
   mode.value = next;
 }
@@ -76,8 +95,8 @@ const valid = computed(
     (cardio.value
       ? validMinutes(minutes.value)
       : mode.value === "sets"
-        ? validSets(setRows.value)
-        : validSets([{ weight: weight.value, reps: reps.value }])),
+        ? validSets(setRows.value, measure.value)
+        : validSets([makeSet(weight.value, measure.value, amount.value)], measure.value)),
 );
 
 function save() {
@@ -94,7 +113,7 @@ function save() {
     "save",
     mode.value === "sets"
       ? { set_details: setRows.value, performed_at }
-      : { weight: weight.value, reps: reps.value, sets: sets.value, performed_at },
+      : { ...quick(), performed_at },
   );
 }
 </script>
@@ -127,7 +146,14 @@ function save() {
             decimals
           />
           <!-- Stacked, not side by side: the dialog is too narrow for two steppers in a row. -->
-          <Stepper v-model="reps" label="Reps" :min="1" :max="1000" />
+          <Stepper
+            v-model="amount"
+            :label="amountLabel(measure, entry.unit)"
+            :step="limits.step"
+            :min="limits.min"
+            :max="limits.max"
+            :decimals="!limits.whole"
+          />
           <Stepper v-model="sets" label="Sets" :min="1" :max="100" />
         </template>
         <SetsEditor
@@ -135,6 +161,7 @@ function save() {
           v-model="setRows"
           :unit="entry.unit"
           id-prefix="edit"
+          :measure="measure"
           :weight-label="weightLabel(entry.unit, exercise)"
         />
       </template>
