@@ -19,11 +19,11 @@ export const routes: RouteRecordRaw[] = [
     props: (route) => ({ id: Number(route.params.id) }),
     meta: {
       screen: "Exercise",
-      // Opened from Home (search, a day) or a day summary (?day=2026-12-10, also set while
-      // following a routine). Opened directly, back to that day if it has one.
+      // Opened from Home (search, a day, a routine's progress) or a day summary (?day=2026-12-10,
+      // also set while following a routine). Opened directly, back to Home's view of that day.
       back: {
         parents: ["/", "/day/:date"],
-        fallback: (route) => (isDay(route.query.day) ? `/day/${route.query.day}` : "/"),
+        fallback: (route) => (isDay(route.query.day) ? `/?day=${route.query.day}` : "/"),
       },
     },
   },
@@ -37,8 +37,8 @@ export const routes: RouteRecordRaw[] = [
     path: "/day/:date",
     component: () => import("./views/DayView.vue"),
     props: (route) => ({ date: String(route.params.date) }),
-    // From Home (a day), a day in the week summary, or a routine just started.
-    meta: { screen: "Day summary", back: { parents: ["/", "/summary", "/routines"] } },
+    // From Home (a day), a day in the week summary, or a finished routine's exercise.
+    meta: { screen: "Day summary", back: { parents: ["/", "/summary"] } },
   },
   {
     // Workout pages became day summaries (2026-12-10): old links open the run's day.

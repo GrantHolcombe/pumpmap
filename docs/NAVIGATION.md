@@ -41,7 +41,7 @@ exercise's Back returned to the chart and the two looped (see `HUMAN_IN_THE_LOOP
 | Home | `/` | `HomeView.vue` | none |
 | Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Day summary (default depends on the page; see routes.ts) |
 | Progress chart | `/exercise/:id/progress` | `ProgressView.vue` | Exercise (default Exercise) |
-| Day summary | `/day/:date` | `DayView.vue` | Home, Week summary, Routines (default Home) |
+| Day summary | `/day/:date` | `DayView.vue` | Home, Week summary (default Home) |
 | Routines | `/routines` | `RoutinesView.vue` | Home (default Home) |
 | Routine editor | `/routines/:id` | `RoutineEditView.vue` | Routines (default Routines) |
 | Shared routine | `/r/:token` | `SharedRoutineView.vue` | Home (default Home) |
@@ -72,6 +72,7 @@ flowchart TD
   home --> settings
   home --> week_summary
   home --> day_summary
+  home --> home
   exercise --> home
   exercise --> day_summary
   exercise --> progress_chart
@@ -93,7 +94,6 @@ flowchart TD
   progress_chart -. Back .-> exercise
   day_summary -. Back .-> home
   day_summary -. Back .-> week_summary
-  day_summary -. Back .-> routines
   routines -. Back .-> home
   routine_editor -. Back .-> routines
   shared_routine -. Back .-> home

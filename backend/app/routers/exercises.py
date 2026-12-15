@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import plans
 from app.auth import DB, CurrentUser
-from app.models import Exercise, LogEntry, LogSet, User
+from app.models import Exercise, LogEntry, LogSet, User, Workout
 from app.schemas import (
     CARDIO,
     ExerciseIn,
@@ -214,16 +214,21 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
         return LogOut.model_validate(saved)
     exercise = _exercise_or_404(db, user, exercise_id)
     _check_kind(exercise, cardio=body.duration_seconds is not None)
-    if body.workout_id is not None:
-        from app.routers.workouts import own_workout_or_404
-
-        own_workout_or_404(db, user, body.workout_id)
+    workout_id = body.workout_id
+    if workout_id is not None:
+        # A run deleted while its exercise was open (or with a log waiting offline): log it as an
+        # ordinary entry rather than lose it. Someone else's run is still a 404.
+        workout = db.get(Workout, workout_id)
+        if workout is None:
+            workout_id = None
+        elif workout.user_id != user.id:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "No such workout")
     entry = LogEntry(
         user_id=user.id,
         exercise_id=exercise_id,
         unit=body.unit or user.unit,
         client_id=body.client_id,
-        workout_id=body.workout_id,
+        workout_id=workout_id,
     )
     if body.duration_seconds is not None:
         entry.duration_seconds = body.duration_seconds

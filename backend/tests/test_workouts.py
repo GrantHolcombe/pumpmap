@@ -1,5 +1,6 @@
 """Routine runs (workouts) and routines (saved exercise lists)."""
 
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 
@@ -24,7 +25,7 @@ def routine(client, headers, name, exercise_ids):
 
 def test_no_manual_grouping(client, signed_in):
     """Daily summaries replaced grouping (2026-12-10): a workout needs a routine, and can't be
-    renamed, regrouped or ungrouped."""
+    renamed or regrouped (deleting a run is below)."""
     h = signed_in()
     bench = ex_id(client, h, "Bench Press")
     a = log(client, h, bench)
@@ -34,7 +35,6 @@ def test_no_manual_grouping(client, signed_in):
     assert (
         client.patch(f"/api/workouts/{w['id']}", json={"name": "x"}, headers=h).status_code == 405
     )
-    assert client.delete(f"/api/workouts/{w['id']}", headers=h).status_code == 405
 
 
 def test_workouts_are_private(client, signed_in):
@@ -55,6 +55,68 @@ def test_workouts_are_private(client, signed_in):
     assert r.status_code == 404
     assert theirs["workout_id"] is None
     assert runs(client, bob, "2000-01-01T00:00:00Z", "2000-02-01T00:00:00Z").json() == []
+
+
+def day_logs(client, headers):
+    """Everything logged in the last few days (the tests log now)."""
+    now = datetime.now(UTC)
+    window = {
+        "start": (now - timedelta(days=3)).isoformat(),
+        "end": (now + timedelta(days=1)).isoformat(),
+    }
+    return client.get("/api/logs?" + urlencode(window), headers=headers).json()
+
+
+def test_delete_a_run_keeping_its_entries(client, signed_in):
+    """An accidental duplicate run (Grant, 2026-12-15): deleting it keeps what was logged."""
+    h = signed_in()
+    bench = ex_id(client, h, "Bench Press")
+    r = routine(client, h, "Push", [bench])
+    empty = start(client, h, r["id"]).json()
+    used = start(client, h, r["id"]).json()
+    entry = log(client, h, bench, workout_id=used["id"])
+
+    assert client.delete(f"/api/workouts/{empty['id']}", headers=h).status_code == 204
+    assert client.get(f"/api/workouts/{empty['id']}", headers=h).status_code == 404
+
+    assert client.delete(f"/api/workouts/{used['id']}", headers=h).status_code == 204
+    assert [(e["id"], e["workout_id"]) for e in day_logs(client, h)] == [(entry["id"], None)]
+    # The routine itself is untouched.
+    assert client.get(f"/api/routines/{r['id']}", headers=h).status_code == 200
+
+
+def test_delete_a_run_and_its_entries(client, signed_in):
+    h = signed_in()
+    bench, squat = ex_id(client, h, "Bench Press"), ex_id(client, h, "Back Squat")
+    w = start(client, h, routine(client, h, "Push", [bench, squat])["id"]).json()
+    log(client, h, bench, workout_id=w["id"])
+    per_set = {"set_details": [{"weight": 200, "reps": 5}], "workout_id": w["id"]}
+    assert client.post(f"/api/exercises/{squat}/logs", json=per_set, headers=h).status_code == 201
+    other = log(client, h, bench)  # logged the same day, outside the run
+
+    res = client.delete(f"/api/workouts/{w['id']}?delete_entries=true", headers=h)
+    assert res.status_code == 204
+    assert [e["id"] for e in day_logs(client, h)] == [other["id"]]
+
+
+def test_only_the_owner_can_delete_a_run(client, signed_in):
+    alice, bob = signed_in("alice@example.com"), signed_in("bob@example.com")
+    bench = ex_id(client, alice, "Bench Press")
+    w = start(client, alice, routine(client, alice, "A", [bench])["id"]).json()
+    log(client, alice, bench, workout_id=w["id"])
+    res = client.delete(f"/api/workouts/{w['id']}?delete_entries=true", headers=bob)
+    assert res.status_code == 404
+    assert len(client.get(f"/api/workouts/{w['id']}", headers=alice).json()["entries"]) == 1
+
+
+def test_logging_into_a_deleted_run_keeps_the_entry(client, signed_in):
+    """An exercise screen left open, or a log waiting offline, after its run was deleted."""
+    h = signed_in()
+    bench = ex_id(client, h, "Bench Press")
+    w = start(client, h, routine(client, h, "Push", [bench])["id"]).json()
+    client.delete(f"/api/workouts/{w['id']}", headers=h)
+    entry = log(client, h, bench, workout_id=w["id"])
+    assert (entry["workout_id"], entry["weight"]) == (None, 100)
 
 
 def runs(client, headers, start, end):

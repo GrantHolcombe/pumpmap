@@ -4,10 +4,11 @@ import { useRoute, useRouter } from "vue-router";
 import DateField from "../components/DateField.vue";
 import ExerciseFormDialog from "../components/ExerciseFormDialog.vue";
 import PasskeyOffer from "../components/PasskeyOffer.vue";
+import RoutineProgress from "../components/RoutineProgress.vue";
 import { track } from "../lib/loading";
-import { api, type Exercise, type ExerciseFields, type RecentExercise } from "../lib/api";
+import { api, type Exercise, type ExerciseFields, type RecentExercise, type Workout } from "../lib/api";
 import { askPro, needsPro } from "../lib/pro";
-import { byExercise } from "../lib/workout";
+import { byExercise, nextStep, routineSteps } from "../lib/workout";
 import {
   dayRange,
   formatDay,
@@ -42,6 +43,28 @@ onMounted(async () => {
   }
 });
 
+// Routine runs started today and not finished: Recent leads with a way back to them, so a second
+// run isn't started by mistake (Grant, 2026-12-15).
+const todayRuns = ref<Workout[]>([]);
+async function loadTodayRuns() {
+  try {
+    const [start, end] = dayRange(today());
+    todayRuns.value = await api.workoutsBetween(start, end);
+  } catch {
+    // Offline or a hiccup: Home works without it.
+  }
+}
+onMounted(loadTodayRuns);
+const unfinished = computed(() =>
+  todayRuns.value
+    .filter((w) => w.routine_exercises.length)
+    .map((w) => {
+      const steps = routineSteps(w.routine_exercises, w.entries);
+      return { run: w, done: steps.filter((s) => s.done).length, total: steps.length, next: nextStep(steps) };
+    })
+    .filter((r) => r.next),
+);
+
 const equipmentTypes = computed(() => {
   const types = [...new Set(exercises.value.map((e) => e.equipment))].sort();
   return exercises.value.some((e) => e.custom) ? [CUSTOM, ...types] : types;
@@ -62,6 +85,8 @@ const viewDay = computed(() => {
   return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today() ? day : null;
 });
 const dayEntries = ref<(LogEntry & { exercise: Exercise })[]>([]);
+// Routines run that day, with their progress (components/RoutineProgress.vue).
+const dayRuns = ref<Workout[]>([]);
 const dayLoading = ref(false);
 const dayError = ref("");
 
@@ -69,24 +94,29 @@ function openDay(day: string | null) {
   router.replace({ query: day ? { day: day > today() ? today() : day } : {} });
 }
 
-watch(
-  viewDay,
-  async (day) => {
-    if (!day) return;
-    dayLoading.value = true;
-    dayError.value = "";
-    try {
-      const [start, end] = dayRange(day);
-      const entries = await track(api.logsBetween(start, end));
-      if (viewDay.value === day) dayEntries.value = entries; // ignore a slower, older answer
-    } catch (e) {
-      dayError.value = (e as Error).message;
-    } finally {
-      dayLoading.value = false;
-    }
-  },
-  { immediate: true },
-);
+async function loadDay(day: string | null) {
+  if (!day) return;
+  dayLoading.value = true;
+  dayError.value = "";
+  try {
+    const [start, end] = dayRange(day);
+    const [entries, runs] = await track(Promise.all([api.logsBetween(start, end), api.workoutsBetween(start, end)]));
+    if (viewDay.value !== day) return; // ignore a slower, older answer
+    dayEntries.value = entries;
+    dayRuns.value = runs.filter((w) => w.routine_exercises.length);
+  } catch (e) {
+    dayError.value = (e as Error).message;
+  } finally {
+    dayLoading.value = false;
+  }
+}
+watch(viewDay, loadDay, { immediate: true });
+
+// A run deleted from the day: reload it (its entries may have gone too), and Recent's shortcut.
+function runDeleted() {
+  loadDay(viewDay.value);
+  loadTodayRuns();
+}
 
 // The arrows here step one day at a time, empty days included (Grant, 2026-12-10); only the
 // day summary's arrows skip to days with logs. Daily summary is greyed out until the day has something in it.
@@ -185,7 +215,7 @@ function toggleEquipment(type: string) {
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="loading" class="muted">Loading…</p>
 
-    <template v-else-if="!searching && (recent.length || viewDay)">
+    <template v-else-if="!searching && (recent.length || viewDay || unfinished.length)">
       <div class="section-head">
         <h2>{{ viewDay ? formatDay(viewDay) : "Recent" }}</h2>
         <span v-if="!viewDay" class="links">
@@ -226,7 +256,11 @@ function toggleEquipment(type: string) {
           </button>
         </DateField>
         <p v-if="dayError" class="error" role="alert">{{ dayError }}</p>
-        <p v-else-if="dayLoading && !dayEntries.length" class="muted">Loading…</p>
+        <p v-else-if="dayLoading && !dayEntries.length && !dayRuns.length" class="muted">Loading…</p>
+        <!-- Following a routine: its exercises in order, with what's next. -->
+        <div v-if="dayRuns.length" class="day-runs">
+          <RoutineProgress v-for="w in dayRuns" :key="w.id" :run="w" :day="viewDay" @deleted="runDeleted" />
+        </div>
         <template v-if="dayRows.length">
           <ul class="list day-list" :aria-label="`Logged on ${formatDay(viewDay)}`">
             <li v-for="g in dayRows" :key="g.exercise.id">
@@ -240,12 +274,31 @@ function toggleEquipment(type: string) {
             </li>
           </ul>
         </template>
-        <p v-if="!dayLoading && !dayError && !dayEntries.length" class="muted">
+        <p v-if="!dayLoading && !dayError && !dayEntries.length && dayRuns.length" class="muted">
+          Nothing logged yet. Start with the first exercise above.
+        </p>
+        <p v-else-if="!dayLoading && !dayError && !dayEntries.length" class="muted">
           Nothing logged on {{ formatDay(viewDay) }}.
         </p>
       </template>
 
-      <ul v-else class="list">
+      <template v-else>
+        <RouterLink
+          v-for="u in unfinished"
+          :key="u.run.id"
+          :to="`/?day=${today()}`"
+          class="card continue"
+          :aria-label="`Continue ${u.run.name}: ${u.done} of ${u.total} done, next ${u.next!.exercise.name}`"
+        >
+          <span class="grow">
+            <small class="muted">Continue today's routine</small>
+            <strong>{{ u.run.name }}</strong>
+            <small class="muted">{{ u.done }} of {{ u.total }} · next {{ u.next!.exercise.name }}</small>
+          </span>
+          <span aria-hidden="true" class="muted">›</span>
+        </RouterLink>
+      </template>
+      <ul v-if="!viewDay" class="list">
         <li v-for="r in recent" :key="r.exercise.id">
           <RouterLink :to="`/exercise/${r.exercise.id}`" class="list-row">
             <span class="grow">
@@ -312,6 +365,23 @@ function toggleEquipment(type: string) {
 }
 .day-list {
   margin-top: 12px;
+}
+.day-runs {
+  margin-top: 12px;
+}
+.continue {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  border-color: var(--accent);
+  color: inherit;
+  text-decoration: none;
+}
+.continue .grow {
+  flex: 1;
+  display: grid;
+  gap: 2px;
 }
 .add {
   margin-top: 4px;

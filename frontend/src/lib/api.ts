@@ -234,6 +234,10 @@ export const api = {
   /** Routine runs started in the range or with an entry logged in it (one local day). */
   workoutsBetween: (start: string, end: string) =>
     request<Workout[]>(`/api/workouts?${new URLSearchParams({ start, end })}`),
+  /** Deletes a routine run from its day. Its entries stay as ordinary logs unless
+   *  `deleteEntries`. */
+  deleteWorkout: (id: number, deleteEntries: boolean) =>
+    request<void>(`/api/workouts/${id}${deleteEntries ? "?delete_entries=true" : ""}`, { method: "DELETE" }),
   /** Starts a run of a routine: an empty workout that fills up as you log. */
   startRoutine: (routineId: number) =>
     request<Workout>("/api/workouts", { method: "POST", body: { routine_id: routineId } }),
