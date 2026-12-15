@@ -81,6 +81,7 @@ def test_export_has_everything_in_order(client, lifter):
 
     assert data["account"]["email"] == "lifter@example.com"
     assert data["account"]["body_shape"] == "shoulders"
+    assert data["account"]["bar"] == "standard"
     assert data["custom_exercises"] == [
         {"name": "Sled Push", "equipment": "Other", "muscle_group": "Legs"}
     ]

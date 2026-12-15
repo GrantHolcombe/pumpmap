@@ -4,9 +4,10 @@
 // variants' code, and remove it here. Choices for experiments no longer listed are ignored, and
 // dropped the next time the tester saves a choice.
 //
-// None are running now (the first three were decided 2026-12-15: confirmation card after logging,
-// quick-pick weights scaled to the exercise, PR celebration clears itself). With none, Settings
-// hides Beta. To start one, add it here and read it with `useExperiment("its-id")`.
+// The first three were decided 2026-12-15 (confirmation card after logging, quick-pick weights
+// scaled to the exercise, PR celebration clears itself). Running: how the plate calculator shows
+// and what warm-up suggestions do (Grant, 2026-12-15). With none, Settings hides Beta. To start
+// one, add it here and read it with `useExperiment("its-id")`.
 import { computed } from "vue";
 import { session } from "./session";
 
@@ -20,7 +21,28 @@ export interface Experiment {
 
 type Choices = { beta?: boolean; experiments?: Record<string, string> } | null | undefined;
 
-export const EXPERIMENTS: readonly Experiment[] = [];
+export const EXPERIMENTS: readonly Experiment[] = [
+  {
+    id: "plates-display",
+    label: "Plate calculator",
+    description: "On barbell exercises: the plates per side always showing under the weight, or behind a Plates button.",
+    variants: [
+      { id: "line", label: "Under the weight" },
+      { id: "button", label: "Plates button" },
+    ],
+    default: "line",
+  },
+  {
+    id: "warmup-sets",
+    label: "Warm-up suggestions",
+    description: "In the plate calculator: one tap adds the suggested warm-ups as sets, or they're listed as a guide only.",
+    variants: [
+      { id: "add", label: "One tap adds them" },
+      { id: "show", label: "Guide only" },
+    ],
+    default: "add",
+  },
+];
 
 /** The variant to show: a beta tester's valid choice, otherwise the default. Pure, for tests. */
 export function resolveVariant(experiment: Experiment, user: Choices): string {

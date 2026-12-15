@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { currentChoices, EXPERIMENTS, resolveVariant, type Experiment } from "./experiments";
 
-// A made-up experiment: none are running now, but the mechanism stays for the next trial.
+// A made-up experiment, so these tests don't depend on which trials are running.
 const layout: Experiment = {
   id: "home-layout",
   label: "Home layout",

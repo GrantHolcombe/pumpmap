@@ -28,6 +28,7 @@ export const PRO_FEATURES = [
   "Est. 1RM and volume charts",
   "Muscle group trends: your last 7 days against your usual",
   "Routines: saved workouts you log in order and share by link",
+  "Plate calculator and warm-up sets for barbell lifts",
   `Unlimited custom exercises (Free has ${FREE_CUSTOM_EXERCISES})`,
 ];
 

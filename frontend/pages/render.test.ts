@@ -5,6 +5,7 @@ import { estimatedOneRepMax, liftMetrics, type LogEntry } from "../src/lib/lifti
 import * as rest from "../src/lib/rest";
 import * as summary from "../src/lib/summary";
 import { quickWeights } from "../src/lib/weights";
+import { BARS, formatPlates, loadBar, PLATES, warmupSets } from "../src/lib/plates";
 import {
   anchorsOf,
   buildFromDisk,
@@ -239,6 +240,24 @@ describe("the knowledge base as written", () => {
     expect(quickWeights({ equipment: "Barbell", muscle_group: "Chest" }, "lb", history)).toEqual([125, 130, 135, 150]);
     expect(quickWeights({ equipment: "Barbell", muscle_group: "Chest" }, "lb", [])).toEqual([45, 65, 95, 135]);
     expect(quickWeights({ equipment: "Dumbbell", muscle_group: "Arms" }, "lb", [])).toEqual([10, 15, 20, 25]);
+  });
+
+  it("plates-and-warm-ups: the examples are what the app works out", () => {
+    expect(formatPlates(loadBar(225, "lb", "standard").perSide)).toBe("45 × 2");
+    expect(loadBar(187, "lb", "standard")).toMatchObject({ exact: false, total: 185 });
+    expect(warmupSets(225, "lb", "standard").map((s) => `${s.weight} × ${s.reps}`)).toEqual([
+      "45 × 5",
+      "45 × 5",
+      "90 × 5",
+      "135 × 3",
+      "180 × 2",
+    ]);
+    expect(PLATES).toEqual({ lb: [45, 35, 25, 10, 5, 2.5], kg: [25, 20, 15, 10, 5, 2.5, 1.25] });
+    expect(BARS.map((b) => [b.label, b.lb, b.kg])).toEqual([
+      ["Standard", 45, 20],
+      ["Light", 35, 15],
+      ["Training", 25, 10],
+    ]);
   });
 });
 

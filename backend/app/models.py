@@ -40,6 +40,9 @@ class User(Base):
     # The Acute load body map's figure (Settings > Body map figure, migration 0016): broader
     # shoulders or wider hips. A display preference only; nothing else reads it.
     body_shape: Mapped[str] = mapped_column(String(9), server_default="shoulders")
+    # The plate calculator's barbell (Settings > Barbell, migration 0019): standard 45 lb / 20 kg,
+    # light 35 lb / 15 kg or training 25 lb / 10 kg. A name, so it reads right in either unit.
+    bar: Mapped[str] = mapped_column(String(8), server_default="standard")
     # Beta testers see Settings > Beta and pick UI variants (experiments: {id: variant}).
     beta: Mapped[bool] = mapped_column(Boolean, server_default=false())
     experiments: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
@@ -71,6 +74,7 @@ class User(Base):
         CheckConstraint("log_mode IN ('quick', 'sets')", name="app_user_log_mode"),
         CheckConstraint("rest_seconds BETWEEN 15 AND 900", name="app_user_rest_seconds"),
         CheckConstraint("body_shape IN ('shoulders', 'hips')", name="app_user_body_shape"),
+        CheckConstraint("bar IN ('standard', 'light', 'training')", name="app_user_bar"),
         CheckConstraint("plan IN ('free', 'pro')", name="app_user_plan"),
         CheckConstraint(
             "plan_source IS NULL OR plan_source IN ('stripe', 'comp')", name="app_user_plan_source"

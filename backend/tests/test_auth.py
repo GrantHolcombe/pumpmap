@@ -132,6 +132,21 @@ def test_body_shape(client, signed_in):
         assert res.status_code == 422, bad
 
 
+def test_bar(client, signed_in):
+    """The plate calculator's barbell: standard by default, kept when the unit changes."""
+    headers = signed_in()
+    assert client.get("/api/me", headers=headers).json()["bar"] == "standard"
+
+    me = client.patch("/api/me", json={"bar": "light"}, headers=headers).json()
+    assert (me["bar"], me["unit"]) == ("light", "lb")
+    me = client.patch("/api/me", json={"unit": "kg"}, headers=headers).json()
+    assert me["bar"] == "light"  # a name, not a weight, so it survives the unit switch
+    assert client.get("/api/me", headers=headers).json()["bar"] == "light"
+    for bad in ("olympic", "", "Light", "45", 45):
+        res = client.patch("/api/me", json={"bar": bad}, headers=headers)
+        assert res.status_code == 422, bad
+
+
 def test_rest_interval(client, signed_in):
     """The rest timer's interval: 2:00 by default, saved on the account, 15 s to 15 min."""
     headers = signed_in()

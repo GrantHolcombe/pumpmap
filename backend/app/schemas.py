@@ -22,6 +22,8 @@ Unit = Literal["lb", "kg"]
 LogMode = Literal["quick", "sets"]
 # The body map's figure (broader shoulders or wider hips): a display preference only.
 BodyShape = Literal["shoulders", "hips"]
+# The plate calculator's barbell; the app knows each one's weight in lb and kg.
+Bar = Literal["standard", "light", "training"]
 
 
 class CodeRequest(BaseModel):
@@ -41,6 +43,7 @@ class UserOut(BaseModel):
     log_mode: LogMode
     rest_seconds: int = 120
     body_shape: BodyShape = "shoulders"
+    bar: Bar = "standard"
     beta: bool = False
     experiments: dict[str, str] = {}
     # Free or Pro, and where Pro comes from (stripe or comp). The rest mirrors the Stripe
@@ -118,6 +121,7 @@ class UserUpdate(BaseModel):
     unit: Unit | None = None
     log_mode: LogMode | None = None
     body_shape: BodyShape | None = None
+    bar: Bar | None = None
     rest_seconds: Annotated[int, Field(ge=15, le=900)] | None = None
     # Beta users only. Replaces all choices. Ids and variants are short slugs; the app's
     # registry decides what they mean and ignores anything it doesn't know.

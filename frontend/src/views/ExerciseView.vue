@@ -43,8 +43,11 @@ import {
   type LogEntry,
   type PRKind,
 } from "../lib/lifting";
-import { askPro, needsPro } from "../lib/pro";
+import { askPro, hasPro, needsPro } from "../lib/pro";
 import { session } from "../lib/session";
+import PlatesDialog from "../components/PlatesDialog.vue";
+import { useExperiment } from "../lib/experiments";
+import { formatPlates, loadBar, usesPlates, withWarmups, workingWeight } from "../lib/plates";
 import { liftWithLoad, useWeighIns, withLoad } from "../lib/body-weight";
 
 const props = defineProps<{ id: number }>();
@@ -139,19 +142,58 @@ const pillSet = ref<number | null>(null);
 const pillTarget = computed(() =>
   pillSet.value !== null && pillSet.value < setRows.value.length ? pillSet.value : null,
 );
+// "Every set" skips warm-ups (their weights ramp up on purpose), unless every set is one.
+const hasWarmups = computed(() => setRows.value.some((s) => s.kind === "warmup"));
+const fillsRow = (s: SetValues) =>
+  s.kind !== "warmup" || setRows.value.every((x) => x.kind === "warmup");
 // Pressed: the chosen set's weight, or with every set, the weight they all share.
 const pillCurrent = computed(() => {
   if (pillTarget.value !== null) return setRows.value[pillTarget.value]?.weight ?? NaN;
-  const first = setRows.value[0]?.weight ?? NaN;
-  return setRows.value.every((s) => s.weight === first) ? first : NaN;
+  const rows = setRows.value.filter(fillsRow);
+  const first = rows[0]?.weight ?? NaN;
+  return rows.every((s) => s.weight === first) ? first : NaN;
 });
 function pickWeight(w: number) {
   if (mode.value === "sets") {
     const i = pillTarget.value;
-    setRows.value = setRows.value.map((s, n) => (i === null || n === i ? { ...s, weight: w } : s));
+    setRows.value = setRows.value.map((s, n) =>
+      (i === null ? fillsRow(s) : n === i) ? { ...s, weight: w } : s,
+    );
   } else {
     weight.value = w;
   }
+}
+
+// Plate calculator (Pro; lib/plates.ts, PlatesDialog.vue) on straight-bar barbell exercises.
+// Experiment plates-display: the plates per side live under the weight, or a Plates button.
+// Free accounts see it too, and tapping it opens the upgrade dialog.
+const platesShown = computed(() => !cardio.value && usesPlates(exercise.value));
+const platesDisplay = useExperiment("plates-display");
+const warmupMode = useExperiment("warmup-sets");
+const pro = computed(() => hasPro(session.user));
+// The weight to load: the quick weight, or the chosen set, else the heaviest working set.
+const platesWeight = computed(() => {
+  if (mode.value === "quick") return weight.value;
+  if (pillTarget.value !== null) return setRows.value[pillTarget.value]?.weight ?? 0;
+  return workingWeight(setRows.value);
+});
+const workingFor = computed(() => (mode.value === "quick" ? weight.value : workingWeight(setRows.value)));
+const platesText = computed(() => {
+  const l = loadBar(platesWeight.value, unit.value, session.user?.bar);
+  if (l.belowBar) return "Lighter than the bar";
+  if (!l.perSide.length) return "Empty bar";
+  return `${formatPlates(l.perSide)} per side${l.exact ? "" : " (closest)"}`;
+});
+const platesOpen = ref(false);
+function openPlates() {
+  if (!pro.value) return askPro("Plate calculator and warm-up sets");
+  platesOpen.value = true;
+}
+/** Warm-ups go first as Warm-up sets, replacing any already there; quick switches to per set. */
+function addWarmups(warmups: SetValues[]) {
+  if (mode.value === "quick") switchMode("sets");
+  setRows.value = withWarmups(setRows.value, warmups);
+  pillSet.value = null;
 }
 
 const formValid = computed(() =>
@@ -562,16 +604,37 @@ const time = (iso: string) =>
           :values="pillWeights"
           :current="pillCurrent"
           :unit="unit"
-          :label="pillTarget === null ? 'Quick-pick weight for every set' : `Quick-pick weight for set ${pillTarget + 1}`"
+          :label="
+            pillTarget === null
+              ? `Quick-pick weight for every ${hasWarmups ? 'working ' : ''}set`
+              : `Quick-pick weight for set ${pillTarget + 1}`
+          "
           @pick="pickWeight"
         />
         <p v-if="pillWeights.length && setRows.length > 1" class="muted pill-hint">
           {{
             pillTarget === null
-              ? "Fills every set. Tap a set number to fill just that set."
+              ? `Fills every ${hasWarmups ? "working " : ""}set. Tap a set number to fill just that set.`
               : `Fills set ${pillTarget + 1}. Tap ${pillTarget + 1} again for every set.`
           }}
         </p>
+      </template>
+      <template v-if="platesShown">
+        <button
+          v-if="platesDisplay === 'line'"
+          type="button"
+          class="plates-line"
+          :aria-label="pro ? `Plates: ${platesText}. Open the plate calculator` : 'Plate calculator (Pro)'"
+          @click="openPlates"
+        >
+          <span class="muted">Plates</span>
+          <strong v-if="pro">{{ platesText }}</strong>
+          <span v-else class="muted">Per side and warm-ups · Pro</span>
+          <span class="muted" aria-hidden="true">›</span>
+        </button>
+        <button v-else type="button" class="btn btn-block" @click="openPlates">
+          Plates and warm-ups<span v-if="!pro" class="muted"> · Pro</span>
+        </button>
       </template>
       <div
         v-if="comparison && formValid"
@@ -712,6 +775,16 @@ const time = (iso: string) =>
       {{ toast }}
     </div>
     <PrCelebration :celebration="celebration" @close="celebration = null" />
+    <PlatesDialog
+      v-if="platesShown"
+      :open="platesOpen"
+      :weight="platesWeight"
+      :working="workingFor"
+      :unit="unit"
+      :can-add="warmupMode === 'add'"
+      @add="addWarmups"
+      @close="platesOpen = false"
+    />
   </main>
 </template>
 
@@ -719,6 +792,30 @@ const time = (iso: string) =>
 .pill-hint {
   margin: 6px 0 0;
   font-size: 0.85rem;
+}
+/* The plate calculator's live line (experiment plates-display "line"): a quiet row under the
+   weight, the whole row a button into the calculator. */
+.plates-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.plates-line strong {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.plates-line > span:nth-child(2) {
+  flex: 1;
 }
 .sub {
   margin: -8px 0 16px;
