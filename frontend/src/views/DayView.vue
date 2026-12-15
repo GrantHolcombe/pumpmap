@@ -2,8 +2,9 @@
 import BackButton from "../components/BackButton.vue";
 // One day's summary, made automatically from everything logged that local day (Grant,
 // 2026-12-10: it replaced grouping entries into workouts by hand, and summaries are Free). A
-// routine run that day names the day and shows its steps with what's next; otherwise the
-// title is the date. A session past midnight counts as two days.
+// routine run that day names the day; otherwise the title is the date. Its progress is on Home's
+// view of the day, where you are while following it (Grant, 2026-12-15): this page is for after.
+// A session past midnight counts as two days.
 import { computed, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import MuscleGroupRows from "../components/MuscleGroupRows.vue";
@@ -16,14 +17,7 @@ import { dayRange, formatDay, formatShort, today } from "../lib/lifting";
 import { session } from "../lib/session";
 import { useWeighIns, withLoad } from "../lib/body-weight";
 import { compact, groupRows } from "../lib/summary";
-import {
-  byExercise,
-  dayTitle,
-  formatMinutes,
-  nextStep,
-  routineSteps,
-  workoutStats,
-} from "../lib/workout";
+import { byExercise, dayTitle, formatMinutes, workoutStats } from "../lib/workout";
 
 const props = defineProps<{ date: string }>();
 const router = useRouter();
@@ -85,17 +79,6 @@ const groups = computed(() => groupRows(loadedEntries.value, [], unit.value));
 // One row per exercise, in the order first done.
 const rows = computed(() => byExercise(entries.value));
 
-// Routines run this day, each with its steps and what's next.
-const routineCards = computed(() =>
-  runs.value
-    .filter((w) => w.routine_exercises.length)
-    .map((w) => {
-      const steps = routineSteps(w.routine_exercises, w.entries);
-      return { run: w, steps, next: nextStep(steps) };
-    }),
-);
-const stepLink = (run: Workout, exerciseId: number) =>
-  `/exercise/${exerciseId}?workout=${run.id}&day=${props.date}`;
 const exerciseLink = (exerciseId: number) => `/exercise/${exerciseId}?day=${props.date}`;
 </script>
 
@@ -137,29 +120,6 @@ const exerciseLink = (exerciseId: number) => `/exercise/${exerciseId}?day=${prop
     <p v-else-if="!loaded" class="muted">Loading…</p>
 
     <template v-else>
-      <!-- Following a routine: its exercises in order, with what's next. -->
-      <section
-        v-for="c in routineCards"
-        :key="c.run.id"
-        class="steps-card card"
-        :aria-label="`Routine: ${c.run.name}`"
-      >
-        <h2 v-if="routineCards.length > 1" class="steps-title">{{ c.run.name }}</h2>
-        <RouterLink v-if="c.next" :to="stepLink(c.run, c.next.exercise.id)" class="btn btn-primary btn-block">
-          Next: {{ c.next.exercise.name }}
-        </RouterLink>
-        <p v-else class="done-note">Routine done. Nice work.</p>
-        <ol class="steps">
-          <li v-for="(s, i) in c.steps" :key="i" :class="{ done: s.done }">
-            <span class="check" aria-hidden="true">{{ s.done ? "✓" : i + 1 }}</span>
-            <RouterLink :to="stepLink(c.run, s.exercise.id)" class="step-link">
-              {{ s.exercise.name }}
-              <span class="sr-only">{{ s.done ? "(done)" : "(not done yet)" }}</span>
-            </RouterLink>
-          </li>
-        </ol>
-      </section>
-
       <template v-if="entries.length">
         <SummaryStats label="Day summary" :stats="statCards" />
         <!-- Same scope as this page: this day's entries only, unweighted. -->
@@ -179,7 +139,6 @@ const exerciseLink = (exerciseId: number) => `/exercise/${exerciseId}?day=${prop
           </li>
         </ul>
       </template>
-      <p v-else-if="routineCards.length" class="muted">Nothing logged yet. Start with the first exercise above.</p>
       <p v-else class="muted">Nothing logged on {{ formatDay(date) }}.</p>
     </template>
   </main>
@@ -204,57 +163,5 @@ const exerciseLink = (exerciseId: number) => `/exercise/${exerciseId}?day=${prop
 }
 .day-label small {
   font-size: 0.85rem;
-}
-.steps-card {
-  display: grid;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-.steps-title {
-  margin: 0;
-  font-size: 1rem;
-}
-.done-note {
-  margin: 0;
-  color: var(--success);
-  font-weight: 600;
-}
-.steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-.steps li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.check {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-size: 0.85rem;
-  font-weight: 700;
-  background: var(--surface-2);
-  color: var(--text-muted);
-}
-.done .check {
-  background: var(--success);
-  color: #fff;
-}
-.step-link {
-  flex: 1;
-  min-height: 40px;
-  display: flex;
-  align-items: center;
-  text-decoration: none;
-}
-.done .step-link {
-  color: var(--text-muted);
 }
 </style>

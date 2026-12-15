@@ -107,7 +107,7 @@ test("a free account can start a received routine, but not edit or share it", as
   await page.getByRole("button", { name: "Not now" }).click();
 
   await page.getByRole("button", { name: "Start routine" }).click();
-  await expect(page).toHaveURL(/\/day\//);
+  await expect(page).toHaveURL(/\/\?day=/);
   await expect(page.getByRole("link", { name: "Next: Back Squat" })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });

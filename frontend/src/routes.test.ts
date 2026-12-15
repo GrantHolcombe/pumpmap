@@ -49,12 +49,14 @@ describe("backTarget", () => {
     expect(backTarget(at("/exercise/1/progress"), at("/exercise/1"))).toBe("history");
     expect(backTarget(at("/exercise/1"), at("/?day=2026-12-01"))).toBe("history");
     expect(backTarget(at("/exercise/1?workout=4&day=2026-12-01"), at("/day/2026-12-01"))).toBe("history");
-    expect(backTarget(at("/day/2026-12-01"), at("/routines"))).toBe("history");
+    expect(backTarget(at("/day/2026-12-01"), at("/summary"))).toBe("history");
+    // A routine started from Routines opens Home's day view, not the summary (2026-12-15).
+    expect(backTarget(at("/day/2026-12-01"), at("/routines"))).toBe("/");
   });
 
   it("never steps back down or sideways (the chart ↔ exercise loop)", () => {
     expect(backTarget(at("/exercise/1"), at("/exercise/1/progress"))).toBe("/");
-    expect(backTarget(at("/exercise/1?workout=4&day=2026-12-01"), at("/exercise/2?workout=4&day=2026-12-01"))).toBe("/day/2026-12-01");
+    expect(backTarget(at("/exercise/1?workout=4&day=2026-12-01"), at("/exercise/2?workout=4&day=2026-12-01"))).toBe("/?day=2026-12-01");
     expect(backTarget(at("/day/2026-12-01"), at("/exercise/1?workout=4&day=2026-12-01"))).toBe("/");
   });
 
@@ -64,7 +66,8 @@ describe("backTarget", () => {
 
   it("opened directly, goes to the default parent", () => {
     expect(backTarget(at("/exercise/1/progress"))).toBe("/exercise/1");
-    expect(backTarget(at("/exercise/1?day=2026-12-01"))).toBe("/day/2026-12-01");
+    // Back to Home's view of that day, where a routine's progress is (2026-12-15).
+    expect(backTarget(at("/exercise/1?day=2026-12-01"))).toBe("/?day=2026-12-01");
     expect(backTarget(at("/exercise/1?workout=4"))).toBe("/");
     expect(backTarget(at("/routines/new"))).toBe("/routines");
   });

@@ -51,7 +51,8 @@ const router = useRouter();
 const route = useRoute();
 
 // Following a routine (?workout=12, a run of it): logs join the run, and a banner shows the
-// routine, what's next, and links to that day's summary.
+// routine (a link back to its progress on Home's view of that day), what's next, and once it's
+// done, the day's summary.
 const workoutId = computed(() => Number(route.query.workout) || null);
 const workout = ref<Workout>();
 async function loadWorkout() {
@@ -474,7 +475,7 @@ const time = (iso: string) =>
     </p>
 
     <div v-if="workoutId && workout" class="in-workout" aria-live="polite">
-      <RouterLink :to="`/day/${runDay}`" class="workout-link">
+      <RouterLink :to="`/?day=${runDay}`" class="workout-link">
         <small class="muted">Routine</small>
         <strong>{{ workout.name }}</strong>
       </RouterLink>

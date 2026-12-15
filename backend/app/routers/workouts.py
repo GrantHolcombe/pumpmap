@@ -4,13 +4,16 @@ A workout is an internal record of one run of a routine, with no UI or name of i
 2026-12-10: daily summaries replaced grouping entries by hand). Starting a routine creates an
 empty one; entries logged with its workout_id fill it up, and the app shows what's next from the
 routine's order. Rows made by the old manual grouping are left as they are.
+
+A run can be deleted from its day (Grant, 2026-12-15: an accidental duplicate start). Its entries
+stay as ordinary logs (workout_id is ON DELETE SET NULL) unless the person asks to delete them too.
 """
 
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import AwareDatetime
-from sqlalchemy import or_, select
+from sqlalchemy import delete, or_, select
 
 from app import plans
 from app.auth import DB, CurrentUser
@@ -107,6 +110,20 @@ def workouts_in_range(
 @router.get("/workouts/{workout_id}")
 def get_workout(workout_id: int, user: CurrentUser, db: DB) -> WorkoutOut:
     return _workout_out(db, own_workout_or_404(db, user, workout_id))
+
+
+@router.delete("/workouts/{workout_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_workout(
+    workout_id: int, user: CurrentUser, db: DB, delete_entries: bool = False
+) -> None:
+    """Deletes a routine run. Its entries stay on the day, unlinked, unless delete_entries."""
+    workout = own_workout_or_404(db, user, workout_id)
+    if delete_entries:
+        db.execute(
+            delete(LogEntry).where(LogEntry.workout_id == workout.id, LogEntry.user_id == user.id)
+        )
+    db.delete(workout)
+    db.commit()
 
 
 # Routines -------------------------------------------------------------------------------------
