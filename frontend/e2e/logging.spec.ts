@@ -18,10 +18,11 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   // The first entry is the baseline; beating it is a personal record.
   await expect(page.getByRole("status")).toHaveText("Logged");
   await expect(page.getByRole("button", { name: /Edit 135 lb × 8 reps × 3 sets/ })).toBeVisible();
-  // By default the form clears after a log (so it's obvious it saved), with a one-tap refill.
-  await expect(page.getByLabel("Weight (lb)", { exact: true })).toHaveValue("");
-  await expect(page.getByRole("button", { name: "Log it" })).toBeDisabled();
-  await page.getByRole("button", { name: "Fill from last: 135 lb × 8 reps × 3 sets" }).click();
+  // The form folds into a confirmation card (so it's obvious it saved); Log another refills it.
+  await expect(page.getByRole("region", { name: "Just logged" })).toContainText("135 lb × 8 reps × 3 sets");
+  await expect(page.getByRole("button", { name: "Log it" })).toBeHidden();
+  await page.getByRole("button", { name: "Log another" }).click();
+  await expect(page.getByLabel("Weight (lb)", { exact: true })).toHaveValue("135");
   await expect(page.getByLabel("Reps", { exact: true })).toHaveValue("8");
   await page.getByLabel("Weight (lb)", { exact: true }).fill("145");
   await expect(page.getByText("New PR if you log this")).toBeVisible();
@@ -42,6 +43,49 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   await expect(heat.getByRole("listitem").first()).toContainText("6 sets · today");
   await expect(heat).toContainText("Shaded by sets over the last 7 days, weighted toward the most recent.");
   await expect(page.getByRole("list", { name: "Sets by muscle group" }).getByRole("listitem").filter({ hasText: "Chest" })).toContainText("6 sets");
+});
+
+test("after logging: Change edits the entry, Back to Home goes home", async ({ page, signIn }) => {
+  await signIn();
+  await openExercise(page, "Bench Press");
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("135");
+  await page.getByRole("button", { name: "Log it" }).click();
+  const card = page.getByRole("region", { name: "Just logged" });
+  await card.getByRole("button", { name: "Change" }).click();
+  await expect(page.getByRole("group", { name: "How this entry was logged" })).toBeVisible();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  // The card is gone once Change is used: the form is back.
+  await expect(card).toHaveCount(0);
+  await page.getByRole("button", { name: "Log it" }).click();
+  await page.getByRole("link", { name: "Back to Home" }).click();
+  await expect(page).toHaveURL("/");
+  await expect(page.getByLabel("Find an exercise")).toBeVisible();
+});
+
+test("quick-pick weights are scaled to the exercise and your history", async ({ page, signIn }) => {
+  await signIn();
+  // No history yet: a starting range for a barbell leg lift.
+  await openExercise(page, "Back Squat");
+  const pills = page.getByRole("group", { name: "Quick-pick weight" });
+  await expect(pills.getByRole("button")).toHaveText(["95", "135", "185", "225"]);
+  await pills.getByRole("button", { name: "Set weight to 135 lb" }).click();
+  await expect(page.getByLabel("Weight (lb)", { exact: true })).toHaveValue("135");
+  await page.getByRole("button", { name: "Log it" }).click();
+  // With history, they center on what you lift.
+  await page.getByRole("button", { name: "Log another" }).click();
+  await expect(pills.getByRole("button")).toHaveText(["125", "130", "135", "140"]);
+
+  // Per set: every set until you choose one by its number (no keyboard), then just that set.
+  await page.getByRole("group", { name: "How to log" }).getByRole("button", { name: "Per set" }).click();
+  const weights = page.getByLabel(/^Set \d Weight \(lb\)$/);
+  await expect(weights).toHaveCount(3);
+  const perSet = page.getByRole("group", { name: "Quick-pick weight for every set" });
+  await perSet.getByRole("button", { name: "Set weight to 140 lb" }).click();
+  for (const box of await weights.all()) await expect(box).toHaveValue("140");
+  await page.getByRole("button", { name: "Quick-pick weights fill set 1" }).click();
+  await page.getByRole("group", { name: "Quick-pick weight for set 1" }).getByRole("button", { name: "Set weight to 125 lb" }).click();
+  for (const [i, value] of ["125", "140", "140"].entries()) await expect(weights.nth(i)).toHaveValue(value);
+  await expect(page.getByText("Fills set 1. Tap 1 again for every set.")).toBeVisible();
 });
 
 test("Settings > Body map figure draws the heat map with wider hips", async ({ page, signIn }) => {

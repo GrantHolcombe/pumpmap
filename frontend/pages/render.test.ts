@@ -236,9 +236,9 @@ describe("the knowledge base as written", () => {
       performed_at: `${day}T12:00:00`,
     });
     const history = [entry(145, "2026-11-20"), entry(135, "2026-11-27")];
-    expect(quickWeights({ equipment: "Barbell", muscle_group: "Chest" }, "lb", history, "scaled")).toEqual([125, 130, 135, 150]);
-    expect(quickWeights({ equipment: "Barbell", muscle_group: "Chest" }, "lb", [], "scaled")).toEqual([45, 65, 95, 135]);
-    expect(quickWeights({ equipment: "Dumbbell", muscle_group: "Arms" }, "lb", [], "scaled")).toEqual([10, 15, 20, 25]);
+    expect(quickWeights({ equipment: "Barbell", muscle_group: "Chest" }, "lb", history)).toEqual([125, 130, 135, 150]);
+    expect(quickWeights({ equipment: "Barbell", muscle_group: "Chest" }, "lb", [])).toEqual([45, 65, 95, 135]);
+    expect(quickWeights({ equipment: "Dumbbell", muscle_group: "Arms" }, "lb", [])).toEqual([10, 15, 20, 25]);
   });
 });
 

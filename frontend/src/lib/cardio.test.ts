@@ -111,7 +111,7 @@ describe("cardio entries", () => {
   });
 
   it("get no quick-pick weights", () => {
-    expect(quickWeights({ equipment: "Machine", muscle_group: "Cardio" }, "lb", [run(30)], "scaled")).toEqual([]);
+    expect(quickWeights({ equipment: "Machine", muscle_group: "Cardio" }, "lb", [run(30)])).toEqual([]);
   });
 });
 

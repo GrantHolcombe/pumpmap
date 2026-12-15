@@ -53,7 +53,7 @@ billing in Phase 2:
      "routine run" record, shown on the day's summary).
 6. [x] From Grant's gym notes (2026-12-01):
    - **Beta section** in Settings for testers (`app_user.beta`), to compare UI variants at the gym.
-   - **After logging**, the form clears with "Fill from last" (default); other variants in Beta.
+   - **After logging**, a confirmation card with "Log another" (won the beta trial 2026-12-15).
    - **Quick-pick weights**: one-tap chips, scaled to the exercise and your history.
    - **Full-screen loader** with the logo animated, for slow page loads only.
 7. Plate calculator and warm-up set suggestions (Pro)

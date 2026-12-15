@@ -1,41 +1,34 @@
 <script setup lang="ts">
 // The new-PR celebration (Grant, 2026-12-08): a dark overlay like the loader's, "New PR!" big in
-// the middle, and confetti bursting from behind it to fill the screen. How it goes away is a beta
-// experiment (Settings > Beta, "New PR celebration"):
-//   auto: clears itself once the confetti is done (3 s); a tap anywhere clears it sooner.
-//   tap:  stays until "Nice!" is tapped (or Escape), so it can't be missed.
+// the middle, and confetti bursting from behind it to fill the screen. It clears itself once the
+// confetti is done (3 s); a tap anywhere or Escape clears it sooner. (The beta trial of a "Nice!"
+// button it waited for lost to this, Grant 2026-12-15.)
 // With reduced motion there's no confetti and the text fades in instead of popping.
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { CELEBRATION_MS, confettiPieces } from "../lib/confetti";
 
 const props = defineProps<{
   /** Shown while set; null hides it. `records` names them ("Heaviest weight, Best est. 1RM"). */
   celebration: { records: string; lift: string; note?: string } | null;
-  dismiss: "auto" | "tap";
 }>();
 const emit = defineEmits<{ close: [] }>();
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 // New pieces for every PR, so two in a row don't look identical.
 const pieces = ref(confettiPieces(0));
-const ok = ref<HTMLButtonElement>();
 let timer: number | undefined;
 
 watch(
   () => props.celebration,
-  async (now) => {
+  (now) => {
     clearTimeout(timer);
     if (!now) return;
     pieces.value = reducedMotion() ? [] : confettiPieces();
-    if (props.dismiss === "auto") timer = window.setTimeout(() => emit("close"), CELEBRATION_MS);
-    else {
-      await nextTick();
-      ok.value?.focus();
-    }
+    timer = window.setTimeout(() => emit("close"), CELEBRATION_MS);
   },
   { immediate: true },
 );
-// Escape clears it in either variant (focus may still be on the Log button behind it).
+// Escape clears it too (focus may still be on the Log button behind it).
 function onKey(event: KeyboardEvent) {
   if (event.key === "Escape" && props.celebration) emit("close");
 }
@@ -60,11 +53,6 @@ const style = computed(() =>
     borderRadius: p.round ? "50%" : "2px",
   })),
 );
-
-// Auto: a tap anywhere clears it early. Tap: only the button does, so a stray touch can't.
-function onOverlayClick() {
-  if (props.dismiss === "auto") emit("close");
-}
 </script>
 
 <template>
@@ -72,11 +60,7 @@ function onOverlayClick() {
     <div
       v-if="celebration"
       class="celebration"
-      :class="dismiss"
-      :role="dismiss === 'tap' ? 'dialog' : undefined"
-      :aria-modal="dismiss === 'tap' ? 'true' : undefined"
-      :aria-label="dismiss === 'tap' ? 'New PR' : undefined"
-      @click="onOverlayClick"
+      @click="emit('close')"
     >
       <div class="confetti" aria-hidden="true">
         <span v-for="(s, i) in style" :key="i" :style="s" />
@@ -87,9 +71,6 @@ function onOverlayClick() {
         <p class="lift">{{ celebration.lift }}</p>
         <p v-if="celebration.note" class="note">{{ celebration.note }}</p>
       </div>
-      <button v-if="dismiss === 'tap'" ref="ok" type="button" class="btn btn-primary ok" @click="emit('close')">
-        Nice!
-      </button>
     </div>
   </Transition>
 </template>
@@ -109,8 +90,6 @@ function onOverlayClick() {
   overflow: hidden;
   text-align: center;
   color: #fff;
-}
-.celebration.auto {
   cursor: pointer;
 }
 /* Every piece sits at the center, behind the text, until its burst starts. */
@@ -185,11 +164,6 @@ function onOverlayClick() {
   margin-top: 12px !important;
   font-size: 0.95rem;
   color: rgb(255 255 255 / 0.7);
-}
-.ok {
-  position: relative;
-  min-width: 180px;
-  font-size: 1.1rem;
 }
 @media (prefers-reduced-motion: reduce) {
   .message {

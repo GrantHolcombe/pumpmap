@@ -1,9 +1,10 @@
 <script setup lang="ts">
 // Settings > Beta: pick a variant of each UI experiment (lib/experiments.ts) and try it at the
-// gym. Only shown to beta testers; choices are saved on the account.
+// gym. Only shown to beta testers, and only while an experiment is running; choices are saved on
+// the account.
 import { ref } from "vue";
 import { api } from "../lib/api";
-import { EXPERIMENTS, resolveVariant } from "../lib/experiments";
+import { currentChoices, EXPERIMENTS, resolveVariant, type Experiment } from "../lib/experiments";
 import { session, setUser } from "../lib/session";
 
 const busy = ref(false);
@@ -22,12 +23,12 @@ async function save(choices: Record<string, string>) {
 }
 
 const choose = (id: string, variant: string) =>
-  save({ ...(session.user?.experiments ?? {}), [id]: variant });
-const current = (id: (typeof EXPERIMENTS)[number]["id"]) => resolveVariant(id, session.user);
+  save({ ...currentChoices(session.user?.experiments), [id]: variant });
+const current = (e: Experiment) => resolveVariant(e, session.user);
 </script>
 
 <template>
-  <section v-if="session.user?.beta" class="beta" aria-labelledby="beta-title">
+  <section v-if="session.user?.beta && EXPERIMENTS.length" class="beta" aria-labelledby="beta-title">
     <h2 id="beta-title">Beta <span class="tag">Testing</span></h2>
     <p class="muted small">
       Try different versions of parts of the app and keep what works best at the gym.
@@ -40,7 +41,7 @@ const current = (id: (typeof EXPERIMENTS)[number]["id"]) => resolveVariant(id, s
           type="radio"
           :name="`exp-${e.id}`"
           :value="v.id"
-          :checked="current(e.id) === v.id"
+          :checked="current(e) === v.id"
           @change="choose(e.id, v.id)"
         />
         <span>{{ v.label }}<small v-if="v.id === e.default" class="muted"> (default)</small></span>

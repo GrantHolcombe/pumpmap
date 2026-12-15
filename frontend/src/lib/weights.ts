@@ -1,9 +1,7 @@
-// Quick-pick weights: one-tap buttons under the weight field (Settings > Beta, "Quick-pick
-// weights"). Pure, for tests.
-//
-// "scaled": with history, four steps around what you actually lift (two lighter, your last, and
-// one past your best); without history, a starting range for the exercise's equipment and muscle
-// group. "fixed": 25 · 50 · 75 · 100 lb (10 · 20 · 30 · 40 kg) for everything.
+// Quick-pick weights: one-tap buttons under the weight field, scaled to the exercise. Pure, for
+// tests. With history, four steps around what you actually lift (two lighter, your last, and one
+// past your best); without history, a starting range for the exercise's equipment and muscle
+// group. (Scaled won a beta trial against fixed 25 · 50 · 75 · 100 and none, Grant 2026-12-15.)
 import { CARDIO, convert, liftMetrics, type LogEntry, type Unit } from "./lifting";
 
 type Kind = { equipment: string; muscle_group: string };
@@ -22,7 +20,8 @@ const START_LB: { match: (k: Kind) => boolean; values: number[] }[] = [
   { match: (k) => k.equipment === "Kettlebell", values: [15, 25, 35, 45] },
   { match: (k) => k.equipment === "Bodyweight", values: [0, 10, 25, 45] },
 ];
-const FIXED: Record<Unit, number[]> = { lb: [25, 50, 75, 100], kg: [10, 20, 30, 40] };
+// For equipment none of those match.
+const FALLBACK_LB = [25, 50, 75, 100];
 
 /** The plate-friendly step: 5 lb or 2.5 kg (2.5 lb / 1 kg under 30 lb / 15 kg, e.g. dumbbells). */
 export function weightIncrement(weight: number, unit: Unit): number {
@@ -38,15 +37,9 @@ function tidy(values: number[], unit: Unit): number[] {
   return out.slice(0, 4);
 }
 
-export function quickWeights(
-  exercise: Kind,
-  unit: Unit,
-  history: LogEntry[],
-  variant: "scaled" | "fixed" | "off",
-): number[] {
+export function quickWeights(exercise: Kind, unit: Unit, history: LogEntry[]): number[] {
   // Bands have no number to pick; cardio logs a time.
-  if (variant === "off" || exercise.equipment === "Band" || exercise.muscle_group === CARDIO) return [];
-  if (variant === "fixed") return FIXED[unit];
+  if (exercise.equipment === "Band" || exercise.muscle_group === CARDIO) return [];
 
   // Your history: the last entry's top set and your best top set, in this unit.
   const tops = history.map((e) => liftMetrics(e, unit).top);
@@ -61,6 +54,6 @@ export function quickWeights(
     return around;
   }
 
-  const start = START_LB.find((s) => s.match(exercise))?.values ?? FIXED.lb;
+  const start = START_LB.find((s) => s.match(exercise))?.values ?? FALLBACK_LB;
   return unit === "lb" ? start : tidy(start.map((w) => convert(w, "lb", "kg")), "kg");
 }

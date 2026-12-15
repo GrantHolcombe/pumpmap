@@ -18,7 +18,7 @@ test("assisted machines log the assist, and less assist beats last time", async 
   await expect(page.getByRole("status")).toHaveText("Logged");
 
   // Less help is progress, and a record; more help is below last time.
-  await page.getByRole("button", { name: /^Fill from last/ }).click();
+  await page.getByRole("button", { name: "Log another" }).click();
   await assist.fill("40");
   await expect(page.getByText("New PR if you log this")).toBeVisible();
   await expect(page.getByText("−10 lb assist · same reps · same sets")).toBeVisible();
