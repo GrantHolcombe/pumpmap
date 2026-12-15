@@ -37,6 +37,23 @@ describe("formatWeek", () => {
 });
 
 describe("totals", () => {
+  it("leaves warm-up sets out of sets, reps and volume", () => {
+    const t = totals(
+      [
+        entry("2026-11-23", "Bench Press", "Chest", {
+          set_details: [
+            { weight: 95, reps: 10, kind: "warmup" },
+            { weight: 155, reps: 5 },
+            { weight: 115, reps: 10, kind: "drop" },
+          ],
+          sets: 3,
+        }),
+      ],
+      "lb",
+    );
+    expect([t.sets, t.reps, t.volume]).toEqual([2, 15, 155 * 5 + 115 * 10]);
+  });
+
   it("counts days, sets, reps and volume, per set for per-set entries", () => {
     const t = totals(
       [

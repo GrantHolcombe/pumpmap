@@ -62,7 +62,10 @@ def lifter(client, signed_in):
         h,
         squat,
         {
-            "set_details": [{"weight": 185, "reps": 5}, {"weight": 205, "reps": 3}],
+            "set_details": [
+                {"weight": 135, "reps": 5, "kind": "warmup"},
+                {"weight": 205, "reps": 3, "rpe": 8.5, "note": "belt"},
+            ],
             "workout_id": run["id"],
         },
     )
@@ -100,7 +103,10 @@ def test_export_has_everything_in_order(client, lifter):
     quick, per_set, cardio, custom = entries
     assert (quick["weight"], quick["reps"], quick["sets"], quick["workout"]) == (135, 8, 3, "Day 1")
     assert quick["set_details"] == []
-    assert per_set["set_details"] == [{"weight": 185, "reps": 5}, {"weight": 205, "reps": 3}]
+    assert per_set["set_details"] == [
+        {"weight": 135, "reps": 5, "kind": "warmup", "rpe": None, "note": None},
+        {"weight": 205, "reps": 3, "kind": None, "rpe": 8.5, "note": "belt"},
+    ]
     assert per_set["workout"] == "Day 1"
     assert (cardio["duration_seconds"], cardio["weight"], cardio["workout"]) == (1200, None, None)
     assert (custom["unit"], custom["muscle_group"]) == ("kg", "Legs")

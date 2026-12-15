@@ -51,20 +51,20 @@ describe("entryRows", () => {
 
   it("gives a quick entry one row per set", () => {
     expect(entryRows(entry(), tz)).toEqual([
-      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 1, 135, "lb", 8, null],
-      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 2, 135, "lb", 8, null],
-      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 3, 135, "lb", 8, null],
+      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 1, 135, "lb", 8, null, null, null, null],
+      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 2, 135, "lb", 8, null, null, null, null],
+      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 3, 135, "lb", 8, null, null, null, null],
     ]);
   });
 
   it("gives a per-set entry its own sets, in the workout", () => {
     const rows = entryRows(
-      entry({ workout: "Push", weight: 205, reps: 3, sets: 2, set_details: [{ weight: 185, reps: 5 }, { weight: 205, reps: 3 }] }),
+      entry({ workout: "Push", weight: 205, reps: 3, sets: 2, set_details: [{ weight: 95, reps: 10, kind: "warmup" }, { weight: 205, reps: 3, rpe: 8.5, note: "belt" }] }),
       tz,
     );
-    expect(rows.map((r) => r.slice(5, 10))).toEqual([
-      ["Push", 1, 185, "lb", 5],
-      ["Push", 2, 205, "lb", 3],
+    expect(rows.map((r) => [...r.slice(5, 10), ...r.slice(11)])).toEqual([
+      ["Push", 1, 95, "lb", 10, "Warm-up", null, null],
+      ["Push", 2, 205, "lb", 3, null, 8.5, "belt"],
     ]);
   });
 
@@ -73,7 +73,7 @@ describe("entryRows", () => {
       entry({ exercise: "Treadmill", weight: null, reps: null, sets: null, duration_seconds: 1200 }),
       tz,
     );
-    expect(rows).toEqual([["2026-12-03", "02:30", "Treadmill", "Chest", "Barbell", null, null, null, null, null, 1200]]);
+    expect(rows).toEqual([["2026-12-03", "02:30", "Treadmill", "Chest", "Barbell", null, null, null, null, null, 1200, null, null, null]]);
   });
 });
 
@@ -82,8 +82,8 @@ describe("logCsv", () => {
     const csv = logCsv([entry({ sets: 1 })], "UTC");
     expect(csv.startsWith("﻿Date,Time,Exercise,")).toBe(true);
     expect(csv.split("\r\n")).toEqual([
-      "﻿Date,Time,Exercise,Muscle group,Equipment,Workout,Set,Weight,Unit,Reps,Duration (seconds)",
-      "2026-12-03,02:30,Bench Press,Chest,Barbell,,1,135,lb,8,",
+      "﻿Date,Time,Exercise,Muscle group,Equipment,Workout,Set,Weight,Unit,Reps,Duration (seconds),Set type,RPE,Note",
+      "2026-12-03,02:30,Bench Press,Chest,Barbell,,1,135,lb,8,,,,",
       "",
     ]);
   });

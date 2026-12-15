@@ -191,14 +191,17 @@ def list_logs(exercise_id: int, user: CurrentUser, db: DB) -> list[LogOut]:
 
 def _set_details(db: DB, entry: LogEntry, sets: list[SetIn]) -> None:
     """Makes `entry` a per-set entry: replaces its sets and refreshes the summary columns
-    (the heaviest set's weight and reps; the first one if several tie, and the set count)."""
+    (the heaviest working set's weight and reps, the first one if several tie, and the number
+    of sets, warm-ups included). Warm-ups only count for the summary if every set is one."""
     if entry.set_details:
         entry.set_details.clear()
         db.flush()  # delete the old sets first, so positions can be reused
     entry.set_details = [
-        LogSet(position=i, weight=s.weight, reps=s.reps) for i, s in enumerate(sets, start=1)
+        LogSet(position=i, weight=s.weight, reps=s.reps, kind=s.kind, rpe=s.rpe, note=s.note)
+        for i, s in enumerate(sets, start=1)
     ]
-    top = max(sets, key=lambda s: s.weight)  # max() keeps the first of equal weights
+    working = [s for s in sets if s.kind != "warmup"] or sets
+    top = max(working, key=lambda s: s.weight)  # max() keeps the first of equal weights
     entry.weight, entry.reps, entry.sets = top.weight, top.reps, len(sets)
 
 

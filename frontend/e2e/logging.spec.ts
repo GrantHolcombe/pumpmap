@@ -153,3 +153,40 @@ test("a log with no signal waits on the phone and syncs when it's back", async (
   await page.reload();
   await expect(page.getByRole("button", { name: /Edit 95 lb/ })).toHaveCount(1);
 });
+
+test("a set marked warm-up, with RPE and a note; warm-ups don't make records", async ({ page, signIn }) => {
+  await signIn();
+  await openExercise(page, "Bench Press");
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("135");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await page.getByRole("button", { name: "Log another" }).click();
+
+  // Per set: a heavy warm-up single, then two working sets at the same 135.
+  await page.getByRole("group", { name: "How to log" }).getByRole("button", { name: "Per set" }).click();
+  await page.getByLabel("Set 1 Weight (lb)").fill("225");
+  await page.getByLabel("Set 1 reps").fill("1");
+  await page.getByRole("button", { name: "Set 1 type, RPE and note" }).click();
+  await page.getByRole("group", { name: "Set 1 type" }).getByRole("button", { name: "Warm-up" }).click();
+  await page.getByRole("button", { name: "Set 3 type, RPE and note" }).click();
+  await page.getByLabel("Set 3 RPE").selectOption("9");
+  await page.getByLabel("Set 3 note").fill("last rep slow");
+  // The 225 warm-up would be the heaviest weight ever, but it doesn't count.
+  await expect(page.getByText("New PR if you log this")).toHaveCount(0);
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByRole("region", { name: "Just logged" })).toContainText("3 sets: W 225×1, 135×8, 135×8 lb");
+
+  const row = page.getByRole("button", { name: /Edit 3 sets: W 225×1/ });
+  await expect(row).toContainText("Set 3: RPE 9, last rep slow");
+  // Editing keeps them.
+  await row.click();
+  const dialog = page.getByRole("dialog", { name: "Edit entry" });
+  await dialog.getByRole("button", { name: "Set 3 type, RPE and note" }).click();
+  await expect(dialog.getByLabel("Set 3 RPE")).toHaveValue("9");
+  await expect(dialog.getByLabel("Set 3 note")).toHaveValue("last rep slow");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  // The week counts working sets only: 3 from the first entry, 2 from this one.
+  await page.getByRole("button", { name: "Back" }).click();
+  await page.getByRole("link", { name: "Weekly summary" }).click();
+  await expect(page.getByRole("list", { name: "Sets by muscle group" }).getByRole("listitem").filter({ hasText: "Chest" })).toContainText("5 sets");
+});

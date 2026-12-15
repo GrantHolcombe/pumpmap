@@ -21,7 +21,7 @@ test("download the log as a CSV, then delete the account", async ({ page, signIn
   ]);
   expect(download.suggestedFilename()).toMatch(/^pumpmap-log-\d{4}-\d{2}-\d{2}\.csv$/);
   const rows = readFileSync(await download.path(), "utf8").replace(/^﻿/, "").trim().split("\r\n");
-  expect(rows[0]).toBe("Date,Time,Exercise,Muscle group,Equipment,Workout,Set,Weight,Unit,Reps,Duration (seconds)");
+  expect(rows[0]).toBe("Date,Time,Exercise,Muscle group,Equipment,Workout,Set,Weight,Unit,Reps,Duration (seconds),Set type,RPE,Note");
   expect(rows.slice(1).map((r) => r.split(",").slice(2, 10).join(","))).toEqual([
     "Bench Press,Chest,Barbell,,1,135,lb,8",
     "Bench Press,Chest,Barbell,,2,135,lb,8",

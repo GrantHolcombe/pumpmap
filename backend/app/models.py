@@ -270,7 +270,8 @@ class LogEntry(Base):
 
 
 class LogSet(Base):
-    """One set of a per-set entry, in the entry's unit."""
+    """One set of a per-set entry, in the entry's unit. Optionally marked as a warm-up, drop set
+    or set to failure (kind; null is an ordinary working set), with an RPE and a note."""
 
     __tablename__ = "log_set"
 
@@ -279,9 +280,16 @@ class LogSet(Base):
     position: Mapped[int] = mapped_column(Integer)
     weight: Mapped[Decimal] = mapped_column(Numeric(7, 2))
     reps: Mapped[int] = mapped_column(Integer)
+    # Migration 0018. Warm-ups don't count toward records, est. 1RM or volume.
+    kind: Mapped[str | None] = mapped_column(String(7))
+    # Reps-in-reserve RPE: 10 = nothing left, 8 = two reps left. 1-10 in half steps.
+    rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    note: Mapped[str | None] = mapped_column(String(200))
 
     __table_args__ = (
         UniqueConstraint("log_entry_id", "position", name="log_set_entry_position"),
+        CheckConstraint("kind IN ('warmup', 'drop', 'failure')", name="log_set_kind"),
+        CheckConstraint("rpe BETWEEN 1 AND 10 AND rpe * 2 = floor(rpe * 2)", name="log_set_rpe"),
         CheckConstraint("position BETWEEN 1 AND 100", name="log_set_position"),
         CheckConstraint("weight >= 0 AND weight <= 5000", name="log_set_weight"),
         CheckConstraint("reps BETWEEN 1 AND 1000", name="log_set_reps"),

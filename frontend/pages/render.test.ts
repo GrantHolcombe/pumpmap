@@ -296,7 +296,7 @@ describe("the legal pages as written", () => {
     const notice = page("/legal/health-data/").html;
     expect(notice).not.toContain("noindex");
     expect(notice).not.toContain("<strong>Draft.</strong>");
-    expect(notice).toContain("Effective December 8, 2026");
+    expect(notice).toContain("Effective December 15, 2026");
     expect(sitemap(built, "https://pumpmap.app")).toContain("/legal/health-data/");
     expect(page("/legal/privacy/").html).toContain('href="/legal/health-data/"');
     // Washington's My Health My Data Act wants it linked from the homepage, apart from the policy.

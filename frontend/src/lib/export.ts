@@ -13,7 +13,13 @@ export interface ExportedEntry {
   reps: number | null;
   sets: number | null;
   duration_seconds: number | null;
-  set_details: { weight: number; reps: number }[];
+  set_details: {
+    weight: number;
+    reps: number;
+    kind?: "warmup" | "drop" | "failure" | null;
+    rpe?: number | null;
+    note?: string | null;
+  }[];
 }
 
 export interface AccountExport {
@@ -56,7 +62,13 @@ export const CSV_HEADER = [
   "Unit",
   "Reps",
   "Duration (seconds)",
+  // Added with set types (2026-12-15), at the end so older spreadsheets keep their columns.
+  "Set type",
+  "RPE",
+  "Note",
 ];
+
+const KIND_NAMES = { warmup: "Warm-up", drop: "Drop set", failure: "To failure" };
 
 type Cell = string | number | null;
 
@@ -92,12 +104,22 @@ export function entryRows(entry: ExportedEntry, timeZone?: string): Cell[][] {
   const [date, time] = localParts(entry.performed_at, timeZone);
   const start = [date, time, entry.exercise, entry.muscle_group, entry.equipment, entry.workout];
   if (entry.duration_seconds !== null) {
-    return [[...start, null, null, null, null, entry.duration_seconds]];
+    return [[...start, null, null, null, null, entry.duration_seconds, null, null, null]];
   }
   const sets = entry.set_details.length
     ? entry.set_details
     : Array.from({ length: entry.sets ?? 1 }, () => ({ weight: entry.weight ?? 0, reps: entry.reps ?? 0 }));
-  return sets.map((set, i) => [...start, i + 1, set.weight, entry.unit, set.reps, null]);
+  return sets.map((set: ExportedEntry["set_details"][number], i) => [
+    ...start,
+    i + 1,
+    set.weight,
+    entry.unit,
+    set.reps,
+    null,
+    set.kind ? KIND_NAMES[set.kind] : null,
+    set.rpe ?? null,
+    set.note ?? null,
+  ]);
 }
 
 /** CRLF and a byte-order mark, so Excel reads it as UTF-8 (accents in exercise names). */

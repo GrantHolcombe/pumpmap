@@ -148,6 +148,9 @@ erDiagram
         int position "1-100, unique per entry"
         numeric weight "0-5000, entry's unit"
         int reps "1-1000"
+        varchar kind "warmup / drop / failure, null = working"
+        numeric rpe "1-10 in half steps, nullable"
+        varchar note "up to 200, nullable"
     }
 ```
 
@@ -226,9 +229,12 @@ erDiagram
   password; it's set per database with `\password pumpmap_app` (see `infra/README.md`).
 - **log_set** (migration `0003`): per-set detail. A *quick* entry has no rows here (every set is
   the same weight × reps). A *per-set* entry has one row per set, and its `log_entry` weight /
-  reps / sets become a summary the API maintains: the heaviest set's weight and reps (the first
-  one if several tie) and the number of sets. Charts and records use the sets themselves (top
-  weight, best est. 1RM of any set, volume summed over sets).
+  reps / sets become a summary the API maintains: the heaviest working set's weight and reps
+  (the first one if several tie; warm-ups only if every set is one) and the number of sets,
+  warm-ups included. Charts and records use the sets themselves (top weight, best est. 1RM of any
+  set, volume summed over sets), leaving out warm-ups. Migration `0018` added `kind` (warm-up,
+  drop set or set to failure; null is a working set), `rpe` (reps-in-reserve RPE, 1 to 10 in half
+  steps) and `note` (up to 200 characters, blank stored as null); all three are in the export.
 - **workout / routine** (migration `0007`): a *routine* is a saved list of exercises in order
   (`routine_exercise.position`, the same exercise may repeat); starting one creates an empty
   *workout* with `routine_id` and the routine's name, and entries logged from it join that workout

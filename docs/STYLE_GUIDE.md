@@ -125,9 +125,13 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   "Custom" filter chip appears first once you have one, and an empty search offers to add the
   query as a custom exercise.
 - **Quick / Per set:** a segmented control at the top of the log form and the edit dialog.
-  Per set uses `components/SetsEditor.vue`: one row per set (number, weight, reps, remove) with
-  plain number inputs rather than steppers so four columns fit at phone width; "+ Add set"
-  copies the last set. Switching to per set expands the quick numbers into identical sets;
+  Per set uses `components/SetsEditor.vue`: one row per set (number, weight, reps, remove, ⋯) with
+  plain number inputs rather than steppers so the columns fit at phone width; "+ Add set"
+  copies the last set's weight and reps (a new set is a working set). ⋯ opens the set's details
+  under its row: a segmented Working / Warm-up / Drop set / To failure, an RPE select ("RPE 8 · 2
+  in reserve", or Not rated) and a note. Closed, a typed set shows its letter (W, D, F) under the
+  number, a warm-up's numbers are muted, and a muted line under the row repeats its type, RPE and
+  note. Switching to per set expands the quick numbers into identical sets;
   switching back keeps the heaviest set and the count. The form opens in whichever mode last
   time used.
 - **Records and "last time":** `lib/lifting.ts` works them out from the history (est. 1RM

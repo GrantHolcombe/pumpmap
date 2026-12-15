@@ -2,9 +2,44 @@
 
 export type Unit = "lb" | "kg";
 
+/** A set's type; none (null or missing) is an ordinary working set. */
+export type SetKind = "warmup" | "drop" | "failure";
+
+export const SET_KINDS: { value: SetKind | null; label: string; short: string }[] = [
+  { value: null, label: "Working", short: "" },
+  { value: "warmup", label: "Warm-up", short: "W" },
+  { value: "drop", label: "Drop set", short: "D" },
+  { value: "failure", label: "To failure", short: "F" },
+];
+
 export interface SetValues {
   weight: number;
   reps: number;
+  /** Warm-ups don't count toward records, est. 1RM, volume or set counts. */
+  kind?: SetKind | null;
+  /** Reps-in-reserve RPE, 1–10 in half steps: 10 = no reps left, 8 = two left. */
+  rpe?: number | null;
+  note?: string | null;
+}
+
+/** RPE choices offered in the editor, hardest first: RPE 10 (nothing left) to 6 (four or more left). */
+export const RPE_CHOICES = [10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6];
+
+/** "RPE 8 · 2 in reserve"; RPE 6 and below read "4+ in reserve". */
+export function formatRpe(rpe: number): string {
+  const left = 10 - rpe;
+  const reserve = rpe <= 6 ? "4+" : num(left);
+  return `RPE ${num(rpe)} · ${reserve} in reserve`;
+}
+
+/** Sets that count: everything but warm-ups. */
+export function workingSets(sets: SetValues[]): SetValues[] {
+  return sets.filter((s) => s.kind !== "warmup");
+}
+
+/** Only weight and reps, for a set copied from last time (its type, RPE and note were that day's). */
+export function plainSet(s: SetValues): SetValues {
+  return { weight: s.weight, reps: s.reps };
 }
 
 export interface LogEntry {
@@ -134,10 +169,12 @@ export function setsOf(lift: LiftValues): SetValues[] {
   return Array.from({ length: sets }, () => ({ weight, reps }));
 }
 
-/** A quick summary of per-set detail, as the API stores it: the heaviest set (the first one
- * if several tie) and how many sets. Used when switching the form from per set to quick. */
+/** A quick summary of per-set detail, as the API stores it: the heaviest working set (the first
+ * one if several tie; a warm-up only if every set is one) and how many sets, warm-ups included.
+ * Used when switching the form from per set to quick. */
 export function summarizeSets(sets: SetValues[]): { weight: number; reps: number; sets: number } {
-  const top = sets.reduce((best, s) => (s.weight > best.weight ? s : best), sets[0]!);
+  const working = workingSets(sets).length ? workingSets(sets) : sets;
+  const top = working.reduce((best, s) => (s.weight > best.weight ? s : best), working[0]!);
   return { weight: top.weight, reps: top.reps, sets: sets.length };
 }
 
@@ -153,14 +190,16 @@ export function validSets(sets: SetValues[]): boolean {
         s.weight <= 5000 &&
         Number.isInteger(s.reps) &&
         s.reps >= 1 &&
-        s.reps <= 1000,
+        s.reps <= 1000 &&
+        (s.rpe == null || (s.rpe >= 1 && s.rpe <= 10 && Number.isInteger(s.rpe * 2))) &&
+        (s.note == null || s.note.length <= 200),
     )
   );
 }
 
 /**
- * Top weight, best est. 1RM and total volume of a lift, converted to `unit`; and minutes, for a
- * cardio entry (whose weight metrics are all 0). For a bodyweight or assisted exercise (`load`),
+ * Top weight, best est. 1RM and total volume of a lift's working sets (warm-ups left out),
+ * converted to `unit`; and minutes, for a cardio entry (whose weight metrics are all 0). For a bodyweight or assisted exercise (`load`),
  * the weight is the load moved: body weight share plus added weight, or minus the assist.
  */
 export function liftMetrics(lift: LiftValues, unit: Unit): Record<Metric, number> {
@@ -168,7 +207,7 @@ export function liftMetrics(lift: LiftValues, unit: Unit): Record<Metric, number
   let e1rm = 0;
   let volume = 0;
   const load = lift.load;
-  for (const set of setsOf(lift)) {
+  for (const set of workingSets(setsOf(lift))) {
     const w = load
       ? convert(loadKg(convert(set.weight, lift.unit, "kg"), load), "kg", unit)
       : convert(set.weight, lift.unit, unit);
@@ -265,9 +304,24 @@ export function formatShort(e: LogEntry): string {
 
 const num = (n: number) => (Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 });
 
-/** Per-set entries list each set: "135×10, 155×6, 145×8 lb". */
+/** The letter marking a set's type (W, D or F), or "" for a working set. */
+export function kindMark(kind: SetKind | null | undefined): string {
+  return SET_KINDS.find((k) => k.value === (kind ?? null))?.short ?? "";
+}
+
+/** Per-set entries list each set, a warm-up, drop set or set to failure marked with its letter:
+ * "W 95×10, 155×6, F 155×5, D 115×8 lb". */
 function formatSets(e: LiftValues): string {
-  return `${setsOf(e).map((s) => `${num(s.weight)}×${s.reps}`).join(", ")} ${e.unit}`;
+  const one = (s: SetValues) => `${kindMark(s.kind) ? `${kindMark(s.kind)} ` : ""}${num(s.weight)}×${s.reps}`;
+  return `${setsOf(e).map(one).join(", ")} ${e.unit}`;
+}
+
+/** Each set's RPE and note, for the sets that have one: ["Set 2: RPE 8, felt fast", "Set 3: RPE 9.5"]. */
+export function setExtras(e: LiftValues): string[] {
+  return (e.set_details ?? []).flatMap((s, i) => {
+    const parts = [s.rpe != null ? `RPE ${num(s.rpe)}` : "", s.note?.trim() ?? ""].filter(Boolean);
+    return parts.length ? [`Set ${i + 1}: ${parts.join(", ")}`] : [];
+  });
 }
 
 export function formatEntry(e: LogEntry): string {
@@ -353,7 +407,7 @@ function inKg(lift: LiftValues, refKg: number | null): Record<PRKind, number> {
   const m = liftMetrics(load ? { ...lift, load: { ...load, bodyKg: refKg } } : lift, "kg");
   let weight = m.top;
   if (load) {
-    const logged = setsOf(lift).map((s) => convert(s.weight, lift.unit, "kg"));
+    const logged = workingSets(setsOf(lift)).map((s) => convert(s.weight, lift.unit, "kg"));
     if (logged.length) weight = load.assisted ? -Math.min(...logged) : Math.max(...logged);
   }
   return { weight, e1rm: m.e1rm, volume: m.volume, time: lift.duration_seconds ?? 0 };
@@ -437,8 +491,8 @@ export function compareToLast(lift: LiftValues, last: LogEntry): Comparison {
   const ref = referenceKg([lift, last]);
   const now = inKg(lift, ref);
   const then = inKg(last, ref);
-  const mine = setsOf(lift);
-  const theirs = setsOf(last);
+  const mine = workingSets(setsOf(lift));
+  const theirs = workingSets(setsOf(last));
   const totalReps = (sets: SetValues[]) => sets.reduce((sum, x) => sum + x.reps, 0);
   const order: [number, number][] = [
     [now.e1rm, then.e1rm],
@@ -456,7 +510,7 @@ export function compareToLast(lift: LiftValues, last: LogEntry): Comparison {
   const perSet = Boolean(lift.set_details?.length || last.set_details.length);
   // The heaviest set, or on an assisted machine the set with the least help.
   const top = (sets: SetValues[], unit: Unit) =>
-    (assisted ? Math.min : Math.max)(...sets.map((x) => convert(x.weight, unit, lift.unit)));
+    sets.length ? (assisted ? Math.min : Math.max)(...sets.map((x) => convert(x.weight, unit, lift.unit))) : 0;
   return {
     status,
     basis: perSet ? "sets" : "quick",

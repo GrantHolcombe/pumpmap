@@ -143,7 +143,14 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "sets": e.sets,
                 "duration_seconds": e.duration_seconds,
                 "set_details": [
-                    {"weight": _number(s.weight), "reps": s.reps} for s in e.set_details
+                    {
+                        "weight": _number(s.weight),
+                        "reps": s.reps,
+                        "kind": s.kind,
+                        "rpe": _number(s.rpe),
+                        "note": s.note,
+                    }
+                    for s in e.set_details
                 ],
             }
             for e in entries
