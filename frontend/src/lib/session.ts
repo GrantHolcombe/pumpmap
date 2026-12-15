@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import type { Unit } from "./lifting";
+import type { Bar } from "./plates";
 
 export type LogMode = "quick" | "sets";
 /** The figure the Acute load body map is drawn on (broader shoulders or wider hips): a display
@@ -16,6 +17,8 @@ export interface User {
   rest_seconds?: number;
   /** Settings > Body map figure. Missing on older sessions; read as "shoulders". */
   body_shape?: BodyShape;
+  /** Settings > Barbell, for the plate calculator (lib/plates.ts). Missing on older sessions; read as "standard". */
+  bar?: Bar;
   /** Beta testers see Settings > Beta (lib/experiments.ts). */
   beta?: boolean;
   experiments?: Record<string, string>;

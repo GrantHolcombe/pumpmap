@@ -1,4 +1,5 @@
 import type { LogEntry, SetValues, Unit } from "./lifting";
+import type { Bar } from "./plates";
 import type { QueuedLog, SendResult } from "./outbox";
 import type { AccountExport } from "./export";
 import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
@@ -173,6 +174,7 @@ export const api = {
     request<User>("/api/me", { method: "PATCH", body: { log_mode } }),
   setBodyShape: (body_shape: BodyShape) =>
     request<User>("/api/me", { method: "PATCH", body: { body_shape } }),
+  setBar: (bar: Bar) => request<User>("/api/me", { method: "PATCH", body: { bar } }),
   setRestSeconds: (rest_seconds: number) =>
     request<User>("/api/me", { method: "PATCH", body: { rest_seconds } }),
   /** Beta testers only: replaces all experiment choices. */

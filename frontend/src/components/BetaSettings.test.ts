@@ -8,7 +8,7 @@ import BetaSettings from "./BetaSettings.vue";
 const setExperiments = vi.fn();
 vi.mock("../lib/api", () => ({ api: { setExperiments: (c: Record<string, string>) => setExperiments(c) } }));
 
-// None are running now, so the tests bring their own (made-up) experiments.
+// The tests bring their own (made-up) experiments, so they don't depend on which are running.
 const running = vi.hoisted(() => ({ list: [] as Experiment[] }));
 vi.mock("../lib/experiments", async (original) => {
   const real = await original<typeof import("../lib/experiments")>();

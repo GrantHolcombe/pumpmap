@@ -45,6 +45,11 @@
         "description": "The one-tap weight buttons under the weight field, and how they're picked."
       },
       {
+        "slug": "plates-and-warm-ups",
+        "title": "Plate calculator and warm-up sets",
+        "description": "Which plates go on each side of the bar, and a warm-up ramp up to your working weight (Pro)."
+      },
+      {
         "slug": "offline",
         "title": "Logging without signal",
         "description": "Entries are saved on your phone when there's no signal, and sync once, never twice."

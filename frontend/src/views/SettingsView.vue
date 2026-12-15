@@ -13,6 +13,7 @@ import { installOption, isIOS, promptInstall } from "../lib/install";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "../lib/api";
 import type { Unit } from "../lib/lifting";
+import { BARS, type Bar } from "../lib/plates";
 import { clearRest, formatClock, MAX_REST, MIN_REST, REST_PRESETS, restSecondsFor } from "../lib/rest";
 import { LEGAL } from "../lib/legal";
 import { removeUser } from "../lib/outbox";
@@ -103,6 +104,19 @@ async function chooseShape(shape: BodyShape) {
     setUser(await api.setBodyShape(shape));
   } catch (e) {
     shapeError.value = (e as Error).message;
+  }
+}
+
+// Barbell: the bar the plate calculator loads (lib/plates.ts).
+const bar = computed<Bar>(() => session.user?.bar ?? "standard");
+const barError = ref("");
+async function chooseBar(next: Bar) {
+  barError.value = "";
+  if (next === bar.value) return;
+  try {
+    setUser(await api.setBar(next));
+  } catch (e) {
+    barError.value = (e as Error).message;
   }
 }
 
@@ -271,6 +285,17 @@ function leave() {
       </div>
 
       <div>
+        <span class="label section-title" id="bar-label">Barbell</span>
+        <div class="segmented bars" role="group" aria-labelledby="bar-label">
+          <button v-for="b in BARS" :key="b.value" :aria-pressed="bar === b.value" @click="chooseBar(b.value)">
+            <span>{{ b.label }}</span> <small>{{ b[session.user?.unit ?? "lb"] }} {{ session.user?.unit ?? "lb" }}</small>
+          </button>
+        </div>
+        <p class="muted small">The bar the plate calculator loads on barbell exercises.</p>
+        <p v-if="barError" class="error" role="alert">{{ barError }}</p>
+      </div>
+
+      <div>
         <button
           type="button"
           class="switch-row"
@@ -426,6 +451,18 @@ function leave() {
 <style scoped>
 .small {
   font-size: 0.9rem;
+}
+/* Barbell: name over weight, so three fit across a phone. */
+.bars button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.2;
+  padding-block: 4px;
+}
+.bars small {
+  font-weight: 500;
 }
 /* Every section in Settings is titled like the switch rows ("Log per set by default"). */
 .help .btn + .btn,
