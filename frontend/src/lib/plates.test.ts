@@ -75,7 +75,7 @@ describe("nearestLoadable", () => {
 });
 
 describe("warmupSets", () => {
-  const weights = (sets: { weight: number; reps: number }[]) => sets.map((s) => `${s.weight}×${s.reps}`);
+  const weights = (sets: { weight: number; reps?: number | null }[]) => sets.map((s) => `${s.weight}×${s.reps}`);
 
   it("ramps: empty bar twice, then about 40, 60 and 80 percent", () => {
     const sets = warmupSets(225, "lb", "standard");

@@ -155,6 +155,11 @@ MUSCLE_GROUPS = (
 CARDIO = "Cardio"
 Equipment = Literal[EQUIPMENT]
 MuscleGroup = Literal[MUSCLE_GROUPS]
+# What a set counts: reps, time (a hold: seconds) or distance (a carry). Cardio is always time.
+MEASURES = ("reps", "time", "distance")
+Measure = Literal[MEASURES]
+# The per-set field each measure fills.
+AMOUNT_FIELD = {"reps": "reps", "time": "seconds", "distance": "distance"}
 
 
 def _clean_name(value: str) -> str:
@@ -177,19 +182,26 @@ class ExerciseOut(BaseModel):
     retired: bool
     body_weight_pct: int | None = None
     assisted: bool = False
+    measure: Measure = "reps"
 
 
 # Share of body weight one rep moves (Pull-Up 100, Push-Up 64), as in the catalog CSV.
 BodyWeightPct = Annotated[int, Field(ge=1, le=100)]
 
 
-def check_load(muscle_group: str, body_weight_pct: int | None, assisted: bool) -> str | None:
-    """Why this body weight rule can't apply, or None. The same rules as the exercise table's
-    checks, plus cardio, which logs time and has no load."""
+def check_load(
+    muscle_group: str, body_weight_pct: int | None, assisted: bool, measure: str = "reps"
+) -> str | None:
+    """Why this body weight rule or measure can't apply, or None. The same rules as the exercise
+    table's checks: cardio logs time and has no load, and only rep exercises count body weight."""
+    if muscle_group == CARDIO and measure != "time":
+        return "Cardio exercises log time."
     if assisted and body_weight_pct is None:
         return "An assisted exercise needs a body weight share."
     if body_weight_pct is not None and muscle_group == CARDIO:
         return "Cardio exercises log time, so they can't count body weight."
+    if body_weight_pct is not None and measure != "reps":
+        return "Only exercises that count reps can count body weight."
     return None
 
 
@@ -200,10 +212,16 @@ class ExerciseIn(BaseModel):
     # Bodyweight: a share; assisted: a share and the logged weight is the assist; neither: weights.
     body_weight_pct: BodyWeightPct | None = None
     assisted: bool = False
+    # Omitted: reps, or time for cardio.
+    measure: Measure | None = None
 
     @model_validator(mode="after")
     def _load(self) -> "ExerciseIn":
-        if problem := check_load(self.muscle_group, self.body_weight_pct, self.assisted):
+        if self.measure is None:
+            self.measure = "time" if self.muscle_group == CARDIO else "reps"
+        if problem := check_load(
+            self.muscle_group, self.body_weight_pct, self.assisted, self.measure
+        ):
             raise ValueError(problem)
         return self
 
@@ -215,13 +233,17 @@ class ExerciseUpdate(BaseModel):
     # null switches back to weights (and clears assisted unless it's sent too).
     body_weight_pct: BodyWeightPct | None = None
     assisted: bool | None = None
+    # Switching to or from Cardio sets it (time, or reps unless it's sent too).
+    measure: Measure | None = None
 
 
 Weight = Annotated[Decimal, Field(ge=0, le=5000, max_digits=7, decimal_places=2)]
 Reps = Annotated[int, Field(ge=1, le=1000)]
 Sets = Annotated[int, Field(ge=1, le=100)]
-# Cardio: 1 second to 24 hours.
+# Cardio, and a hold's time per set: 1 second to 24 hours.
 Duration = Annotated[int, Field(ge=1, le=86_400)]
+# A carry, per set: meters for kg entries, yards for lb ones.
+Distance = Annotated[Decimal, Field(gt=0, le=10_000, max_digits=7, decimal_places=2)]
 
 # Clocks drift; allow a little slack before calling a time "in the future".
 FUTURE_SLACK = timedelta(minutes=5)
@@ -262,15 +284,34 @@ def _blank_to_none(value: str | None) -> str | None:
 SetNote = Annotated[str, Field(max_length=200)]
 
 
+def _amount(values: dict) -> str | None:
+    """Which of reps / seconds / distance is set, if exactly one is: its measure. Else None."""
+    present = [m for m, f in AMOUNT_FIELD.items() if values.get(f) is not None]
+    return present[0] if len(present) == 1 else None
+
+
 class SetIn(BaseModel):
-    """One set of a per-set entry, in the entry's unit. kind marks a warm-up, drop set or set to
-    failure (null or omitted: a working set); warm-ups don't count toward records or volume."""
+    """One set of a per-set entry, in the entry's unit. It has reps, or seconds (a hold) or a
+    distance (a carry), whichever the exercise measures. kind marks a warm-up, drop set or set
+    to failure (null or omitted: a working set); warm-ups don't count toward records or volume."""
 
     weight: Weight
-    reps: Reps
+    reps: Reps | None = None
+    seconds: Duration | None = None
+    distance: Distance | None = None
     kind: SetKind | None = None
     rpe: Rpe | None = None
     note: Annotated[SetNote | None, AfterValidator(_blank_to_none)] = None
+
+    @model_validator(mode="after")
+    def _one_amount(self):
+        if _amount(self.__dict__) is None:
+            raise ValueError("a set has one of reps, seconds or distance")
+        return self
+
+    @property
+    def measure(self) -> str:
+        return _amount(self.__dict__)
 
 
 SetDetails = Annotated[list[SetIn], Field(min_length=1, max_length=100)]
@@ -278,11 +319,13 @@ SetDetails = Annotated[list[SetIn], Field(min_length=1, max_length=100)]
 
 class LogIn(BaseModel):
     """A lift, either quick (weight, reps and sets: every set the same) or per set (set_details,
-    from which the summary weight/reps/sets are worked out). Or, for a cardio exercise, just
-    duration_seconds."""
+    from which the summary weight/reps/sets are worked out). A hold sends seconds instead of
+    reps, a carry distance. Or, for a cardio exercise, just duration_seconds."""
 
     weight: Weight | None = None
     reps: Reps | None = None
+    seconds: Duration | None = None
+    distance: Distance | None = None
     sets: Sets | None = None
     set_details: SetDetails | None = None
     duration_seconds: Duration | None = None
@@ -298,7 +341,7 @@ class LogIn(BaseModel):
 
     @model_validator(mode="after")
     def _quick_or_per_set(self):
-        quick = (self.weight, self.reps, self.sets)
+        quick = (self.weight, self.reps, self.seconds, self.distance, self.sets)
         if self.duration_seconds is not None:
             if self.set_details is not None or any(v is not None for v in quick):
                 raise ValueError("cardio logs duration_seconds only, not weight/reps/sets")
@@ -306,9 +349,25 @@ class LogIn(BaseModel):
         if self.set_details is not None:
             if any(v is not None for v in quick):
                 raise ValueError("send weight/reps/sets or set_details, not both")
-        elif any(v is None for v in quick):
-            raise ValueError("weight, reps and sets are required (or send set_details)")
+            if len({s.measure for s in self.set_details}) > 1:
+                raise ValueError(
+                    "every set has the same kind of amount (reps, seconds or distance)"
+                )
+        elif self.weight is None or self.sets is None or _amount(self.__dict__) is None:
+            raise ValueError(
+                "weight, sets and one of reps, seconds or distance are required"
+                " (or send set_details)"
+            )
         return self
+
+    @property
+    def measure(self) -> str:
+        """What this entry counts: cardio, reps, time or distance."""
+        if self.duration_seconds is not None:
+            return "cardio"
+        if self.set_details is not None:
+            return self.set_details[0].measure
+        return _amount(self.__dict__)
 
 
 class LogUpdate(BaseModel):
@@ -320,6 +379,8 @@ class LogUpdate(BaseModel):
 
     weight: Weight | None = None
     reps: Reps | None = None
+    seconds: Duration | None = None
+    distance: Distance | None = None
     sets: Sets | None = None
     set_details: SetDetails | None = None
     duration_seconds: Duration | None = None
@@ -328,22 +389,27 @@ class LogUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _not_both(self):
+        quick = (self.weight, self.reps, self.seconds, self.distance, self.sets)
         if self.duration_seconds is not None and (
-            self.set_details is not None
-            or any(v is not None for v in (self.weight, self.reps, self.sets))
+            self.set_details is not None or any(v is not None for v in quick)
         ):
             raise ValueError("cardio logs duration_seconds only, not weight/reps/sets")
-        if self.set_details is not None and any(
-            v is not None for v in (self.weight, self.reps, self.sets)
-        ):
+        if self.set_details is not None and any(v is not None for v in quick):
             raise ValueError("send weight/reps/sets or set_details, not both")
+        if self.set_details is not None and len({s.measure for s in self.set_details}) > 1:
+            raise ValueError("every set has the same kind of amount (reps, seconds or distance)")
+        if sum(v is not None for v in (self.reps, self.seconds, self.distance)) > 1:
+            raise ValueError("send one of reps, seconds or distance")
         return self
 
 
 class SetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     weight: float
-    reps: int
+    # One of these three is set: reps, a hold's seconds, or a carry's distance.
+    reps: int | None = None
+    seconds: int | None = None
+    distance: float | None = None
     kind: SetKind | None = None
     rpe: float | None = None
     note: str | None = None
@@ -354,10 +420,13 @@ class LogOut(BaseModel):
     id: int
     exercise_id: int
     # For a per-set entry, these three summarize set_details: the heaviest set's weight and
-    # reps, and how many sets. All three are null for cardio, which has duration_seconds.
+    # reps, and how many sets. A hold has seconds instead of reps, and a carry distance (m for
+    # kg, yd for lb). All are null for cardio, which has duration_seconds.
     weight: float | None
     unit: Unit
     reps: int | None
+    seconds: int | None = None
+    distance: float | None = None
     sets: int | None
     duration_seconds: int | None = None
     # Empty for a quick entry (every set the same).

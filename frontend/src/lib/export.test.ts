@@ -51,9 +51,9 @@ describe("entryRows", () => {
 
   it("gives a quick entry one row per set", () => {
     expect(entryRows(entry(), tz)).toEqual([
-      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 1, 135, "lb", 8, null, null, null, null],
-      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 2, 135, "lb", 8, null, null, null, null],
-      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 3, 135, "lb", 8, null, null, null, null],
+      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 1, 135, "lb", 8, null, null, null, null, null, null, null],
+      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 2, 135, "lb", 8, null, null, null, null, null, null, null],
+      ["2026-12-03", "02:30", "Bench Press", "Chest", "Barbell", null, 3, 135, "lb", 8, null, null, null, null, null, null, null],
     ]);
   });
 
@@ -62,10 +62,35 @@ describe("entryRows", () => {
       entry({ workout: "Push", weight: 205, reps: 3, sets: 2, set_details: [{ weight: 95, reps: 10, kind: "warmup" }, { weight: 205, reps: 3, rpe: 8.5, note: "belt" }] }),
       tz,
     );
-    expect(rows.map((r) => [...r.slice(5, 10), ...r.slice(11)])).toEqual([
+    expect(rows.map((r) => [...r.slice(5, 10), ...r.slice(11, 14)])).toEqual([
       ["Push", 1, 95, "lb", 10, "Warm-up", null, null],
       ["Push", 2, 205, "lb", 3, null, 8.5, "belt"],
     ]);
+  });
+
+  it("gives holds their seconds and carries their distance and its unit", () => {
+    const plank = entryRows(
+      entry({ exercise: "Plank", weight: 0, reps: null, seconds: 60, sets: 2 }),
+      tz,
+    );
+    expect(plank.map((r) => [r[9], ...r.slice(14)])).toEqual([
+      [null, 60, null, null],
+      [null, 60, null, null],
+    ]);
+    const carry = entryRows(
+      entry({
+        exercise: "Farmer's Carry",
+        unit: "kg",
+        weight: 70,
+        reps: null,
+        sets: 1,
+        distance: 40,
+        distance_unit: "m",
+        set_details: [{ weight: 70, distance: 40 }],
+      }),
+      tz,
+    );
+    expect(carry.map((r) => [r[7], r[8], r[9], ...r.slice(14)])).toEqual([[70, "kg", null, null, 40, "m"]]);
   });
 
   it("gives cardio one row with the duration", () => {
@@ -73,7 +98,7 @@ describe("entryRows", () => {
       entry({ exercise: "Treadmill", weight: null, reps: null, sets: null, duration_seconds: 1200 }),
       tz,
     );
-    expect(rows).toEqual([["2026-12-03", "02:30", "Treadmill", "Chest", "Barbell", null, null, null, null, null, 1200, null, null, null]]);
+    expect(rows).toEqual([["2026-12-03", "02:30", "Treadmill", "Chest", "Barbell", null, null, null, null, null, 1200, null, null, null, null, null, null]]);
   });
 });
 
@@ -82,8 +107,8 @@ describe("logCsv", () => {
     const csv = logCsv([entry({ sets: 1 })], "UTC");
     expect(csv.startsWith("﻿Date,Time,Exercise,")).toBe(true);
     expect(csv.split("\r\n")).toEqual([
-      "﻿Date,Time,Exercise,Muscle group,Equipment,Workout,Set,Weight,Unit,Reps,Duration (seconds),Set type,RPE,Note",
-      "2026-12-03,02:30,Bench Press,Chest,Barbell,,1,135,lb,8,,,,",
+      "﻿Date,Time,Exercise,Muscle group,Equipment,Workout,Set,Weight,Unit,Reps,Duration (seconds),Set type,RPE,Note,Hold (seconds),Distance,Distance unit",
+      "2026-12-03,02:30,Bench Press,Chest,Barbell,,1,135,lb,8,,,,,,,",
       "",
     ]);
   });

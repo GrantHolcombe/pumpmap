@@ -42,4 +42,39 @@ describe("EditEntryDialog with a cardio entry", () => {
     expect(w.findAll("input[type=number]")).toHaveLength(3);
     w.unmount();
   });
+
+  it("a hold edits its seconds where a lift has reps", async () => {
+    const w = mountWith({ ...run, weight: 0, seconds: 60, sets: 3, duration_seconds: null });
+    expect(w.text()).toContain("Seconds");
+    expect(w.text()).not.toContain("Reps");
+    await w.findAll("input[type=number]")[1]!.setValue("90"); // weight, seconds, sets
+    await w.get("form").trigger("submit");
+    expect(w.emitted("save")![0]![0]).toMatchObject({ weight: 0, seconds: 90, sets: 3 });
+    expect(w.emitted("save")![0]![0]).not.toHaveProperty("reps");
+    w.unmount();
+  });
+
+  it("a per-set carry keeps its distances", async () => {
+    const w = mountWith({
+      ...run,
+      unit: "kg",
+      weight: 70,
+      distance: 40,
+      sets: 2,
+      duration_seconds: null,
+      set_details: [
+        { weight: 70, distance: 40 },
+        { weight: 70, distance: 30 },
+      ],
+    });
+    expect(w.text()).toContain("Distance (m)");
+    await w.get("form").trigger("submit");
+    expect(w.emitted("save")![0]![0]).toMatchObject({
+      set_details: [
+        { weight: 70, distance: 40 },
+        { weight: 70, distance: 30 },
+      ],
+    });
+    w.unmount();
+  });
 });

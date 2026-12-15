@@ -1,4 +1,4 @@
-import type { LogEntry, SetValues, Unit } from "./lifting";
+import type { LogEntry, Measure, QuickValues, SetValues, Unit } from "./lifting";
 import type { Bar } from "./plates";
 import type { QueuedLog, SendResult } from "./outbox";
 import type { AccountExport } from "./export";
@@ -74,6 +74,8 @@ export interface Exercise {
   body_weight_pct?: number | null;
   /** The logged weight is help (Assisted Pull-Up): load = body weight share − assist. */
   assisted?: boolean;
+  /** What a set counts: reps, time (a hold) or distance (a carry). Cardio is time, as one total. */
+  measure?: Measure;
 }
 
 // Must match EQUIPMENT and MUSCLE_GROUPS in backend/app/schemas.py.
@@ -88,13 +90,13 @@ export interface ExerciseFields {
   body_weight_pct?: number | null;
   /** The logged weight is the assist; needs body_weight_pct. */
   assisted?: boolean;
+  /** Omitted: reps (time for Cardio). Only rep exercises can count body weight. */
+  measure?: Measure;
 }
 
-/** A lift, quick or per set; or, for a Cardio exercise, a time. */
-export type LogBody =
-  | { weight: number; reps: number; sets: number }
-  | { set_details: SetValues[] }
-  | { duration_seconds: number };
+/** A lift, quick (weight, sets and reps, or a hold's seconds, or a carry's distance) or per set;
+ * or, for a Cardio exercise, a time. */
+export type LogBody = QuickValues | { set_details: SetValues[] } | { duration_seconds: number };
 
 export type EntryWithExercise = LogEntry & { exercise: Exercise };
 

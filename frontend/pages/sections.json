@@ -30,6 +30,11 @@
         "description": "Cardio machines log time, not weight and reps. How that shows up in records, charts and summaries."
       },
       {
+        "slug": "holds-and-carries",
+        "title": "Holds and carries",
+        "description": "Planks log how long you held, farmer's carries how far you went, with a weight if you used one."
+      },
+      {
         "slug": "rest-timer",
         "title": "Rest timer",
         "description": "Timing your rest between sets: the interval, the alert, and what happens when your phone locks."

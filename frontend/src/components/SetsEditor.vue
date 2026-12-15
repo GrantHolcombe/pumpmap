@@ -3,9 +3,26 @@
 // weight and reps, since the next one is usually the same or one plate different (not its type,
 // RPE or note: a new set is a working set). Each set's ⋯ opens its type (warm-up, drop set, to
 // failure), RPE and note; a warm-up's number is marked W, and so on.
+// A hold (measure time) has seconds where the reps go and a carry (distance) a distance; RPE
+// counts reps in reserve, so only rep exercises offer it.
 import { computed, ref } from "vue";
 import { nextFieldOnEnter } from "../lib/keyboard";
-import { formatRpe, kindMark, plainSet, RPE_CHOICES, SET_KINDS, type SetKind, type SetValues, type Unit } from "../lib/lifting";
+import {
+  AMOUNT_FIELD,
+  AMOUNT_LIMITS,
+  amountLabel,
+  DEFAULT_AMOUNT,
+  formatRpe,
+  kindMark,
+  makeSet,
+  plainSet,
+  RPE_CHOICES,
+  SET_KINDS,
+  type Measure,
+  type SetKind,
+  type SetValues,
+  type Unit,
+} from "../lib/lifting";
 
 // `chosen` is the set quick-pick weights fill (null: every set). Tapping a set's number chooses it
 // without opening the keyboard, and again goes back to every set; focusing its weight chooses it
@@ -16,13 +33,22 @@ const props = defineProps<{
   chosen?: number | null;
   /** The weight column's heading; "Weight (lb)" unless given. */
   weightLabel?: string;
+  /** What each set counts; reps unless given. */
+  measure?: Measure;
 }>();
 const sets = defineModel<SetValues[]>({ required: true });
 const emit = defineEmits<{ choose: [index: number | null] }>();
 
 const MAX_SETS = 100;
 
-function update(index: number, field: "weight" | "reps", raw: string) {
+const m = computed(() => props.measure ?? "reps");
+const field = computed(() => AMOUNT_FIELD[m.value]);
+const limits = computed(() => AMOUNT_LIMITS[m.value]);
+const amountName = computed(() => amountLabel(m.value, props.unit));
+// "reps", "seconds" or "distance", for each set's field label.
+const amountWord = computed(() => field.value);
+
+function update(index: number, field: "weight" | "reps" | "seconds" | "distance", raw: string) {
   const value = Number(raw);
   if (raw === "" || Number.isNaN(value)) return;
   patch(index, { [field]: value });
@@ -51,7 +77,7 @@ function extras(set: SetValues): string {
 const kindName = (set: SetValues) => SET_KINDS.find((k) => k.value === (set.kind ?? null))!.label;
 
 function add() {
-  const last = sets.value.at(-1) ?? { weight: 0, reps: 8 };
+  const last = sets.value.at(-1) ?? makeSet(0, m.value, DEFAULT_AMOUNT[m.value]);
   if (sets.value.length < MAX_SETS) sets.value = [...sets.value, plainSet(last)];
 }
 
@@ -72,7 +98,7 @@ const label = computed(() => props.weightLabel ?? `Weight (${props.unit})`);
 <template>
   <div class="sets-editor">
     <div class="head" aria-hidden="true">
-      <span>Set</span><span>{{ label }}</span><span>Reps</span><span></span><span></span>
+      <span>Set</span><span>{{ label }}</span><span>{{ amountName }}</span><span></span><span></span>
     </div>
     <ol class="rows">
       <li v-for="(set, i) in sets" :key="i" class="set" :class="{ chosen: chosen === i, warmup: set.kind === 'warmup' }">
@@ -105,13 +131,13 @@ const label = computed(() => props.weightLabel ?? `Weight (${props.unit})`);
             :id="`${idPrefix}-r-${i}`"
             class="input"
             type="number"
-            inputmode="numeric"
-            step="1"
-            min="1"
-            max="1000"
-            :value="Number.isFinite(set.reps) ? set.reps : ''"
-            :aria-label="`Set ${i + 1} reps`"
-            @input="update(i, 'reps', ($event.target as HTMLInputElement).value)"
+            :inputmode="limits.whole ? 'numeric' : 'decimal'"
+            :step="limits.whole ? 1 : 'any'"
+            :min="limits.min"
+            :max="limits.max"
+            :value="Number.isFinite(set[field]) ? set[field] : ''"
+            :aria-label="`Set ${i + 1} ${amountWord}`"
+            @input="update(i, field, ($event.target as HTMLInputElement).value)"
             @focus="select"
             enterkeyhint="next"
             @keydown="nextFieldOnEnter"
@@ -130,7 +156,7 @@ const label = computed(() => props.weightLabel ?? `Weight (${props.unit})`);
             class="btn btn-ghost icon-btn more"
             :aria-expanded="open.has(i)"
             :aria-controls="`${idPrefix}-d-${i}`"
-            :aria-label="`Set ${i + 1} type, RPE and note`"
+            :aria-label="`Set ${i + 1} type${m === 'reps' ? ', RPE' : ''} and note`"
             @click="toggle(i)"
           >
             ⋯
@@ -152,7 +178,7 @@ const label = computed(() => props.weightLabel ?? `Weight (${props.unit})`);
               {{ k.label }}
             </button>
           </div>
-          <label class="detail">
+          <label v-if="m === 'reps' || set.rpe != null" class="detail">
             <span>RPE</span>
             <select
               class="input"

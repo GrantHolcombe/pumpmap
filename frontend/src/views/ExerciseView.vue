@@ -17,16 +17,23 @@ import { api, ApiError, type Exercise, type ExerciseFields, type Workout } from 
 import { nextStep, routineSteps, workoutDay } from "../lib/workout";
 import { enqueue, isRetryable, newClientId, outbox, pendingEntries, remove } from "../lib/outbox";
 import {
+  amountLabel,
+  AMOUNT_FIELD,
+  AMOUNT_LIMITS,
+  amountOf,
   atDay,
   CARDIO,
   compareTime,
   compareToLast,
   convert,
+  convertDistance,
   dayKey,
   describeDiff,
   entryBefore,
   formatDay,
   formatEntry,
+  makeSet,
+  measureOf,
   setExtras,
   mergeById,
   personalRecords,
@@ -39,6 +46,8 @@ import {
   weightStep,
   weightLabel,
   wouldSetRecords,
+  DEFAULT_AMOUNT,
+  type QuickValues,
   type SetValues,
   type LogEntry,
   type PRKind,
@@ -88,10 +97,20 @@ const unit = computed(() => session.user?.unit ?? "lb");
 
 // Quick: one weight x reps, done for every set. Per set: each set has its own weight and reps.
 // A new exercise opens in the mode chosen in Settings; with history, last time's mode wins.
+// A hold (Plank) counts seconds instead of reps and a carry (Farmer's Carry) a distance: `amount`
+// is whichever the exercise measures.
 const mode = ref<"quick" | "sets">(session.user?.log_mode ?? "quick");
+const measure = computed(() => measureOf(exercise.value));
 const weight = ref(0);
-const reps = ref(8);
+const amount = ref(DEFAULT_AMOUNT.reps);
 const sets = ref(3);
+const limits = computed(() => AMOUNT_LIMITS[measure.value]);
+/** The quick form as an entry's fields: weight, sets and the amount. */
+const quick = (): QuickValues => ({
+  weight: weight.value,
+  sets: sets.value,
+  [AMOUNT_FIELD[measure.value]]: amount.value,
+});
 const setRows = ref<SetValues[]>([]);
 // Cardio exercises log a time, in whole minutes on the form (seconds to the API).
 const cardio = computed(() => exercise.value?.muscle_group === CARDIO);
@@ -104,9 +123,12 @@ function switchMode(next: "quick" | "sets") {
   if (next === mode.value) return;
   if (next === "sets") {
     // Start with the quick numbers as that many identical sets, ready to adjust.
-    setRows.value = setsOf({ weight: weight.value, unit: unit.value, reps: reps.value, sets: sets.value });
+    setRows.value = setsOf({ unit: unit.value, reps: null, ...quick() });
   } else if (setRows.value.length) {
-    ({ weight: weight.value, reps: reps.value, sets: sets.value } = summarizeSets(setRows.value));
+    const top = summarizeSets(setRows.value);
+    weight.value = top.weight;
+    sets.value = top.sets;
+    amount.value = amountOf(top);
   }
   mode.value = next;
   pillSet.value = null;
@@ -167,7 +189,7 @@ function pickWeight(w: number) {
 // Plate calculator (Pro; lib/plates.ts, PlatesDialog.vue) on straight-bar barbell exercises.
 // Experiment plates-display: the plates per side live under the weight, or a Plates button.
 // Free accounts see it too, and tapping it opens the upgrade dialog.
-const platesShown = computed(() => !cardio.value && usesPlates(exercise.value));
+const platesShown = computed(() => !cardio.value && measure.value === "reps" && usesPlates(exercise.value));
 const platesDisplay = useExperiment("plates-display");
 const warmupMode = useExperiment("warmup-sets");
 const pro = computed(() => hasPro(session.user));
@@ -200,8 +222,8 @@ const formValid = computed(() =>
   cardio.value
     ? validMinutes(minutes.value)
     : mode.value === "sets"
-      ? validSets(setRows.value)
-      : validSets([{ weight: weight.value, reps: reps.value }]),
+      ? validSets(setRows.value, measure.value)
+      : validSets([makeSet(weight.value, measure.value, amount.value)], measure.value),
 );
 // The day this entry is for. Stays put after logging, so backfilling a past workout is quick;
 // a page reload starts from today again.
@@ -252,10 +274,9 @@ const formLift = computed(() =>
   cardio.value
     ? { weight: null, unit: unit.value, reps: null, sets: null, duration_seconds: minutes.value * 60 }
     : {
-        weight: weight.value,
         unit: unit.value,
-        reps: reps.value,
-        sets: sets.value,
+        reps: null,
+        ...quick(),
         ...(mode.value === "sets" ? { set_details: setRows.value } : {}),
       },
 );
@@ -299,16 +320,20 @@ function prefill() {
     if (prev?.duration_seconds) minutes.value = Math.max(1, Math.round(prev.duration_seconds / 60));
     return;
   }
-  if (prev && prev.weight !== null && prev.reps !== null && prev.sets !== null) {
+  const field = AMOUNT_FIELD[measure.value];
+  // A distance stays in the unit it was logged in, like the weight's, converted.
+  const amountFrom = (x: SetValues | LogEntry) =>
+    measure.value === "distance" ? round(convertDistance(x.distance ?? 0, prev!.unit, unit.value)) : (x[field] ?? 0);
+  amount.value = DEFAULT_AMOUNT[measure.value];
+  if (prev && prev.weight !== null && prev[field] != null && prev.sets !== null) {
     weight.value = round(convert(prev.weight, prev.unit, unit.value));
-    reps.value = prev.reps;
+    amount.value = amountFrom(prev);
     sets.value = prev.sets;
     if (prev.set_details.length) {
       // Warm-ups repeat from one session to the next, so their type comes along; RPE and notes
       // were that day's and don't.
       setRows.value = prev.set_details.map((x) => ({
-        weight: round(convert(x.weight, prev.unit, unit.value)),
-        reps: x.reps,
+        ...makeSet(round(convert(x.weight, prev.unit, unit.value)), measure.value, amountFrom(x)),
         ...(x.kind ? { kind: x.kind } : {}),
       }));
       mode.value = "sets";
@@ -318,7 +343,7 @@ function prefill() {
   }
   if (mode.value === "sets") {
     // Opening per set with nothing to copy: start with the quick defaults as rows.
-    setRows.value = setsOf({ weight: weight.value, unit: unit.value, reps: reps.value, sets: sets.value });
+    setRows.value = setsOf({ unit: unit.value, reps: null, ...quick() });
   }
 }
 
@@ -357,7 +382,7 @@ async function save() {
         ? { duration_seconds: minutes.value * 60 }
         : mode.value === "sets"
           ? { set_details: setRows.value.map((x) => ({ ...x })) }
-          : { weight: weight.value, reps: reps.value, sets: sets.value }),
+          : quick()),
       // When it was lifted, not when it reaches the server (it may wait in the queue).
       performed_at: isToday.value ? new Date().toISOString() : atDay(logDay.value),
       client_id: newClientId(),
@@ -587,7 +612,14 @@ const time = (iso: string) =>
         />
         <WeightPills :values="pillWeights" :current="weight" :unit="unit" @pick="pickWeight" />
         <div class="pair">
-          <Stepper v-model="reps" label="Reps" :min="1" :max="1000" />
+          <Stepper
+            v-model="amount"
+            :label="amountLabel(measure, unit)"
+            :step="limits.step"
+            :min="limits.min"
+            :max="limits.max"
+            :decimals="!limits.whole"
+          />
           <Stepper v-model="sets" label="Sets" :min="1" :max="100" />
         </div>
       </template>
@@ -596,6 +628,7 @@ const time = (iso: string) =>
           v-model="setRows"
           :unit="unit"
           id-prefix="log"
+          :measure="measure"
           :chosen="pillTarget"
           :weight-label="weightLabel(unit, exercise)"
           @choose="pillSet = $event"

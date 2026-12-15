@@ -16,9 +16,14 @@ import { api, type Exercise } from "../lib/api";
 import {
   CARDIO,
   CARDIO_METRICS,
+  CARRY_METRICS,
   dailySeries,
+  distanceUnit,
+  formatDistance,
   formatDuration,
   formatWeight,
+  HOLD_METRICS,
+  measureOf,
   METRICS,
   type LogEntry,
   type Metric,
@@ -40,17 +45,37 @@ const unit = computed(() => session.user?.unit ?? "lb");
 onMounted(async () => {
   try {
     [exercise.value, logs.value] = await track(Promise.all([api.exercise(props.id), api.logs(props.id)]));
-    if (cardio.value) metric.value = "minutes";
+    metric.value = metrics.value[0]!.value;
   } catch (e) {
     error.value = (e as Error).message;
   }
 });
 
-// Cardio charts minutes per day; lifts chart a weight metric.
+// Cardio charts minutes per day; holds their longest hold or weight; carries their weight or
+// longest carry; lifts a weight metric.
 const cardio = computed(() => exercise.value?.muscle_group === CARDIO);
-const metrics = computed(() => (cardio.value ? CARDIO_METRICS : METRICS));
-const format = (value: number) =>
-  cardio.value ? formatDuration(value * 60) : formatWeight(value, unit.value);
+const measure = computed(() => measureOf(exercise.value));
+const metrics = computed(() =>
+  cardio.value
+    ? CARDIO_METRICS
+    : measure.value === "time"
+      ? HOLD_METRICS
+      : measure.value === "distance"
+        ? CARRY_METRICS
+        : METRICS,
+);
+function format(value: number): string {
+  if (metric.value === "minutes") return formatDuration(value * 60);
+  if (metric.value === "hold") return formatDuration(value);
+  if (metric.value === "distance") return formatDistance(value, unit.value);
+  return formatWeight(value, unit.value);
+}
+// The hint's "in lb" (or yd for a carry's distance); times need none.
+const hintUnit = computed(() =>
+  metric.value === "minutes" || metric.value === "hold"
+    ? ""
+    : `, in ${metric.value === "distance" ? distanceUnit(unit.value) : unit.value}`,
+);
 
 // Bodyweight and assisted exercises chart the load moved, using each day's weigh-in.
 const weighIns = useWeighIns();
@@ -130,7 +155,7 @@ const chartOptions = computed(() => {
         {{ m.label }}<span v-if="!pro && isProMetric(m.value)" class="pro-mark"> · Pro</span>
       </button>
     </div>
-    <p class="muted hint">{{ metricInfo.hint }}{{ cardio ? "" : `, in ${unit}` }}.</p>
+    <p class="muted hint">{{ metricInfo.hint }}{{ hintUnit }}.</p>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <p v-else-if="!series.length" class="muted">Log this exercise to start a chart.</p>

@@ -12,9 +12,23 @@ export const SET_KINDS: { value: SetKind | null; label: string; short: string }[
   { value: "failure", label: "To failure", short: "F" },
 ];
 
+/**
+ * What an exercise's sets count (exercise.measure): reps, time (a hold, Plank: seconds per set)
+ * or distance (a carry, Farmer's Carry: meters with kg, yards with lb). Cardio is "time" too,
+ * but logs one total time with no sets (duration_seconds); see CARDIO.
+ */
+export type Measure = "reps" | "time" | "distance";
+
+/** The set field each measure fills. */
+export const AMOUNT_FIELD = { reps: "reps", time: "seconds", distance: "distance" } as const;
+export type AmountField = (typeof AMOUNT_FIELD)[Measure];
+
 export interface SetValues {
   weight: number;
-  reps: number;
+  /** Exactly one of reps, seconds (a hold) or distance (a carry), whichever the exercise measures. */
+  reps?: number | null;
+  seconds?: number | null;
+  distance?: number | null;
   /** Warm-ups don't count toward records, est. 1RM, volume or set counts. */
   kind?: SetKind | null;
   /** Reps-in-reserve RPE, 1–10 in half steps: 10 = no reps left, 8 = two left. */
@@ -37,10 +51,73 @@ export function workingSets(sets: SetValues[]): SetValues[] {
   return sets.filter((s) => s.kind !== "warmup");
 }
 
-/** Only weight and reps, for a set copied from last time (its type, RPE and note were that day's). */
+/** Only weight and amount, for a set copied from last time (its type, RPE and note were that day's). */
 export function plainSet(s: SetValues): SetValues {
-  return { weight: s.weight, reps: s.reps };
+  const m = setMeasure(s);
+  return { weight: s.weight, [AMOUNT_FIELD[m]]: amountOf(s) };
 }
+
+/** What a set (or a quick entry) counts, from the field it fills: reps unless seconds or distance. */
+export function setMeasure(s: { seconds?: number | null; distance?: number | null }): Measure {
+  if (s.seconds != null) return "time";
+  if (s.distance != null) return "distance";
+  return "reps";
+}
+
+/** A set's reps, seconds or distance, whichever it has. */
+export function amountOf(s: { reps?: number | null; seconds?: number | null; distance?: number | null }): number {
+  return s.reps ?? s.seconds ?? s.distance ?? 0;
+}
+
+/** A set of `measure` with this weight and amount. */
+export function makeSet(weight: number, measure: Measure, amount: number): SetValues {
+  return { weight, [AMOUNT_FIELD[measure]]: amount };
+}
+
+/** What an exercise's sets count; reps for an exercise from before measures existed. */
+export function measureOf(exercise: { measure?: Measure | null } | null | undefined): Measure {
+  return exercise?.measure ?? "reps";
+}
+
+/** Carries are logged in meters alongside kg and in yards alongside lb. */
+export type DistanceUnit = "m" | "yd";
+export const distanceUnit = (unit: Unit): DistanceUnit => (unit === "kg" ? "m" : "yd");
+const M_PER_YD = 0.9144;
+
+/** A distance logged with `from` weights, in the distance unit that goes with `to`. */
+export function convertDistance(distance: number, from: Unit, to: Unit): number {
+  if (from === to) return distance;
+  return from === "kg" ? distance / M_PER_YD : distance * M_PER_YD;
+}
+
+/** "40 m", "45 yd". */
+export function formatDistance(distance: number, unit: Unit): string {
+  return `${num(distance)} ${distanceUnit(unit)}`;
+}
+
+/** A set's amount for display: "8" reps (bare), "45 s", "40 m". */
+export function formatAmount(s: SetValues, unit: Unit): string {
+  if (s.seconds != null) return formatDuration(s.seconds);
+  if (s.distance != null) return formatDistance(s.distance, unit);
+  return String(s.reps ?? 0);
+}
+
+/** The per-set amount's label: "Reps", "Seconds" or "Distance (m)". */
+export function amountLabel(measure: Measure, unit: Unit): string {
+  if (measure === "time") return "Seconds";
+  if (measure === "distance") return `Distance (${distanceUnit(unit)})`;
+  return "Reps";
+}
+
+/** The stepper/editor limits for an amount (what the API accepts). */
+export const AMOUNT_LIMITS: Record<Measure, { min: number; max: number; step: number; whole: boolean }> = {
+  reps: { min: 1, max: 1000, step: 1, whole: true },
+  time: { min: 1, max: 86_400, step: 5, whole: true },
+  distance: { min: 0.01, max: 10_000, step: 5, whole: false },
+};
+
+/** A new form's amount when there's nothing to copy: 8 reps, a 30 s hold, a 20 m/yd carry. */
+export const DEFAULT_AMOUNT: Record<Measure, number> = { reps: 8, time: 30, distance: 20 };
 
 export interface LogEntry {
   id: number;
@@ -49,6 +126,9 @@ export interface LogEntry {
   weight: number | null;
   unit: Unit;
   reps: number | null;
+  /** Instead of reps: a hold's seconds or a carry's distance (per set; the top set's for per set). */
+  seconds?: number | null;
+  distance?: number | null;
   sets: number | null;
   /** Cardio only: how long, in seconds (1 s to 24 h). Weight, reps and sets are then null. */
   duration_seconds?: number | null;
@@ -61,7 +141,7 @@ export interface LogEntry {
   load?: BodyLoad | null;
 }
 
-export type Metric = "top" | "e1rm" | "volume" | "minutes";
+export type Metric = "top" | "e1rm" | "volume" | "minutes" | "hold" | "distance";
 
 export const METRICS: { value: Metric; label: string; hint: string }[] = [
   { value: "top", label: "Top weight", hint: "Heaviest weight logged that day" },
@@ -72,6 +152,16 @@ export const METRICS: { value: Metric; label: string; hint: string }[] = [
 /** Cardio exercises chart time only. */
 export const CARDIO_METRICS: { value: Metric; label: string; hint: string }[] = [
   { value: "minutes", label: "Time", hint: "Minutes logged that day" },
+];
+
+/** Holds chart their longest hold, then the weight; carries the weight, then the distance. */
+export const HOLD_METRICS: { value: Metric; label: string; hint: string }[] = [
+  { value: "hold", label: "Longest hold", hint: "Longest set that day, in seconds" },
+  { value: "top", label: "Top weight", hint: "Heaviest weight held that day" },
+];
+export const CARRY_METRICS: { value: Metric; label: string; hint: string }[] = [
+  { value: "top", label: "Top weight", hint: "Heaviest weight carried that day" },
+  { value: "distance", label: "Longest carry", hint: "Longest set that day" },
 ];
 
 /** The muscle group whose exercises log a time instead of weight × reps × sets. */
@@ -114,6 +204,9 @@ export interface LiftValues {
   unit: Unit;
   reps: number | null;
   sets: number | null;
+  /** Instead of reps, for a hold or a carry. */
+  seconds?: number | null;
+  distance?: number | null;
   set_details?: SetValues[];
   duration_seconds?: number | null;
   /** A bodyweight or assisted exercise: how body weight adds to the load (see lib/body-weight.ts). */
@@ -155,31 +248,62 @@ function loadKg(weightKg: number, load: BodyLoad): number {
   return Math.max(0, load.assisted ? body - weightKg : body + weightKg);
 }
 
-/** The weight field's label: the assist on assisted machines, added weight on bodyweight ones. */
-export function weightLabel(unit: Unit, exercise?: LoadFields | null): string {
-  if (!exercise?.body_weight_pct) return `Weight (${unit})`;
+/** The weight field's label: the assist on assisted machines, added weight on bodyweight ones
+ * (a bodyweight hold, like a weighted plank, too). */
+export function weightLabel(
+  unit: Unit,
+  exercise?: (LoadFields & { measure?: Measure | null; equipment?: string }) | null,
+): string {
+  if (!exercise?.body_weight_pct) {
+    return exercise?.equipment === "Bodyweight" && measureOf(exercise) !== "reps"
+      ? `Added weight (${unit})`
+      : `Weight (${unit})`;
+  }
   return exercise.assisted ? `Assist (${unit})` : `Added weight (${unit})`;
 }
 
 /** Every set of a lift, in its own unit (a quick entry's sets are all the same). None for cardio. */
 export function setsOf(lift: LiftValues): SetValues[] {
   if (lift.set_details?.length) return lift.set_details;
-  const { weight, reps, sets } = lift;
-  if (weight === null || reps === null || sets === null) return [];
-  return Array.from({ length: sets }, () => ({ weight, reps }));
+  const { weight, sets } = lift;
+  const measure = setMeasure(lift);
+  const amount = lift[AMOUNT_FIELD[measure]];
+  if (weight === null || sets === null || amount == null) return [];
+  return Array.from({ length: sets }, () => makeSet(weight, measure, amount));
 }
 
-/** A quick summary of per-set detail, as the API stores it: the heaviest working set (the first
- * one if several tie; a warm-up only if every set is one) and how many sets, warm-ups included.
- * Used when switching the form from per set to quick. */
-export function summarizeSets(sets: SetValues[]): { weight: number; reps: number; sets: number } {
+/** The quick fields of a lift: weight, sets and the one amount its sets count. */
+export type QuickValues = { weight: number; sets: number } & Partial<Record<AmountField, number>>;
+
+/** A quick summary of per-set detail, as the API stores it: the heaviest working set (a warm-up
+ * only if every set is one) and how many sets, warm-ups included. Of equally heavy sets, the
+ * first for reps, the longest hold or carry otherwise. Used when switching the form from per set
+ * to quick. */
+export function summarizeSets(sets: SetValues[]): QuickValues {
   const working = workingSets(sets).length ? workingSets(sets) : sets;
-  const top = working.reduce((best, s) => (s.weight > best.weight ? s : best), working[0]!);
-  return { weight: top.weight, reps: top.reps, sets: sets.length };
+  const measure = setMeasure(working[0]!);
+  const better = (s: SetValues, best: SetValues) =>
+    s.weight > best.weight || (measure !== "reps" && s.weight === best.weight && amountOf(s) > amountOf(best));
+  const top = working.reduce((best, s) => (better(s, best) ? s : best), working[0]!);
+  return { weight: top.weight, [AMOUNT_FIELD[measure]]: amountOf(top), sets: sets.length };
 }
 
-/** True when every set has a weight of 0–5000 and 1–1000 whole reps (what the API accepts). */
-export function validSets(sets: SetValues[]): boolean {
+/** True when an amount is one the API accepts for this measure. */
+export function validAmount(measure: Measure, value: number | null | undefined): boolean {
+  const { min, max, whole } = AMOUNT_LIMITS[measure];
+  return (
+    value != null &&
+    Number.isFinite(value) &&
+    value >= min &&
+    value <= max &&
+    (whole ? Number.isInteger(value) : Math.abs(value * 100 - Math.round(value * 100)) < 1e-6)
+  );
+}
+
+/** True when every set has a weight of 0–5000 and a valid amount of `measure` (1–1000 whole reps,
+ * 1 s to 24 h, or a distance up to 10,000), and nothing else (what the API accepts). */
+export function validSets(sets: SetValues[], measure: Measure = "reps"): boolean {
+  const others = (Object.keys(AMOUNT_FIELD) as Measure[]).filter((m) => m !== measure);
   return (
     sets.length >= 1 &&
     sets.length <= 100 &&
@@ -188,9 +312,8 @@ export function validSets(sets: SetValues[]): boolean {
         Number.isFinite(s.weight) &&
         s.weight >= 0 &&
         s.weight <= 5000 &&
-        Number.isInteger(s.reps) &&
-        s.reps >= 1 &&
-        s.reps <= 1000 &&
+        validAmount(measure, s[AMOUNT_FIELD[measure]]) &&
+        others.every((m) => s[AMOUNT_FIELD[m]] == null) &&
         (s.rpe == null || (s.rpe >= 1 && s.rpe <= 10 && Number.isInteger(s.rpe * 2))) &&
         (s.note == null || s.note.length <= 200),
     )
@@ -201,21 +324,29 @@ export function validSets(sets: SetValues[]): boolean {
  * Top weight, best est. 1RM and total volume of a lift's working sets (warm-ups left out),
  * converted to `unit`; and minutes, for a cardio entry (whose weight metrics are all 0). For a bodyweight or assisted exercise (`load`),
  * the weight is the load moved: body weight share plus added weight, or minus the assist.
+ * Holds and carries have no reps, so no est. 1RM or volume: their longest set (hold, in seconds;
+ * distance, in the distance unit that goes with `unit`) and top weight.
  */
 export function liftMetrics(lift: LiftValues, unit: Unit): Record<Metric, number> {
   let top = 0;
   let e1rm = 0;
   let volume = 0;
+  let hold = 0;
+  let distance = 0;
   const load = lift.load;
   for (const set of workingSets(setsOf(lift))) {
     const w = load
       ? convert(loadKg(convert(set.weight, lift.unit, "kg"), load), "kg", unit)
       : convert(set.weight, lift.unit, unit);
     top = Math.max(top, w);
-    e1rm = Math.max(e1rm, estimatedOneRepMax(w, set.reps));
-    volume += w * set.reps;
+    if (set.reps != null) {
+      e1rm = Math.max(e1rm, estimatedOneRepMax(w, set.reps));
+      volume += w * set.reps;
+    }
+    if (set.seconds != null) hold = Math.max(hold, set.seconds);
+    if (set.distance != null) distance = Math.max(distance, convertDistance(set.distance, lift.unit, unit));
   }
-  return { top, e1rm, volume, minutes: (lift.duration_seconds ?? 0) / 60 };
+  return { top, e1rm, volume, minutes: (lift.duration_seconds ?? 0) / 60, hold, distance };
 }
 
 export function entryValue(entry: LogEntry, metric: Metric, unit: Unit): number {
@@ -270,7 +401,8 @@ export interface DayPoint {
   value: number;
 }
 
-/** One point per day, oldest first: the best entry (top, e1rm) or the total (volume, minutes). */
+/** One point per day, oldest first: the best entry (top, e1rm, hold, distance) or the total
+ * (volume, minutes). */
 export function dailySeries(entries: LogEntry[], metric: Metric, unit: Unit): DayPoint[] {
   const byDay = new Map<string, number>();
   for (const e of entries) {
@@ -295,10 +427,17 @@ export function formatWeight(weight: number, unit: Unit): string {
   return `${rounded.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${unit}`;
 }
 
-/** Compact form for lists that show several entries on one line: "105 lb × 8 × 3". */
+/** A hold or carry set: "45 s", "25 lb × 45 s", "70 kg × 40 m" (no weight, no "0 lb"). */
+function formatTimedSet(s: SetValues, unit: Unit): string {
+  const amount = formatAmount(s, unit);
+  return s.weight ? `${formatWeight(s.weight, unit)} × ${amount}` : amount;
+}
+
+/** Compact form for lists that show several entries on one line: "105 lb × 8 × 3", "60 s × 3". */
 export function formatShort(e: LogEntry): string {
   if (isCardio(e)) return formatDuration(e.duration_seconds!);
   if (e.set_details.length) return formatSets(e);
+  if (setMeasure(e) !== "reps") return `${formatTimedSet(setsOf(e)[0]!, e.unit)} × ${e.sets}`;
   return `${formatWeight(e.weight ?? 0, e.unit)} × ${e.reps} × ${e.sets}`;
 }
 
@@ -310,9 +449,13 @@ export function kindMark(kind: SetKind | null | undefined): string {
 }
 
 /** Per-set entries list each set, a warm-up, drop set or set to failure marked with its letter:
- * "W 95×10, 155×6, F 155×5, D 115×8 lb". */
+ * "W 95×10, 155×6, F 155×5, D 115×8 lb". Holds and carries: "60 s, 25 lb × 45 s". */
 function formatSets(e: LiftValues): string {
-  const one = (s: SetValues) => `${kindMark(s.kind) ? `${kindMark(s.kind)} ` : ""}${num(s.weight)}×${s.reps}`;
+  const mark = (s: SetValues) => (kindMark(s.kind) ? `${kindMark(s.kind)} ` : "");
+  if (setMeasure(setsOf(e)[0] ?? {}) !== "reps") {
+    return setsOf(e).map((s) => `${mark(s)}${formatTimedSet(s, e.unit)}`).join(", ");
+  }
+  const one = (s: SetValues) => `${mark(s)}${num(s.weight)}×${s.reps}`;
   return `${setsOf(e).map(one).join(", ")} ${e.unit}`;
 }
 
@@ -326,7 +469,9 @@ export function setExtras(e: LiftValues): string[] {
 
 export function formatEntry(e: LogEntry): string {
   if (isCardio(e)) return formatDuration(e.duration_seconds!);
-  if (e.set_details.length) return `${e.sets} ${e.sets === 1 ? "set" : "sets"}: ${formatSets(e)}`;
+  const setWord = e.sets === 1 ? "set" : "sets";
+  if (e.set_details.length) return `${e.sets} ${setWord}: ${formatSets(e)}`;
+  if (setMeasure(e) !== "reps") return `${formatTimedSet(setsOf(e)[0]!, e.unit)} × ${e.sets} ${setWord}`;
   return `${formatWeight(e.weight ?? 0, e.unit)} × ${e.reps} reps × ${e.sets} ${e.sets === 1 ? "set" : "sets"}`;
 }
 
@@ -375,13 +520,15 @@ export function matches(
 // Personal records and "beat last time"
 // ---------------------------------------------------------------------------------------------
 
-export type PRKind = "weight" | "e1rm" | "volume" | "time";
+export type PRKind = "weight" | "e1rm" | "volume" | "time" | "hold" | "distance";
 
 export const PR_LABELS: Record<PRKind, string> = {
   weight: "Heaviest weight",
   e1rm: "Best est. 1RM",
   volume: "Most volume",
   time: "Longest time",
+  hold: "Longest hold",
+  distance: "Longest carry",
 };
 
 /** A record's name; for bodyweight and assisted exercises "weight" is what's logged. */
@@ -410,7 +557,15 @@ function inKg(lift: LiftValues, refKg: number | null): Record<PRKind, number> {
     const logged = workingSets(setsOf(lift)).map((s) => convert(s.weight, lift.unit, "kg"));
     if (logged.length) weight = load.assisted ? -Math.min(...logged) : Math.max(...logged);
   }
-  return { weight, e1rm: m.e1rm, volume: m.volume, time: lift.duration_seconds ?? 0 };
+  // Distances compare in meters (the kg unit's distance).
+  return {
+    weight,
+    e1rm: m.e1rm,
+    volume: m.volume,
+    time: lift.duration_seconds ?? 0,
+    hold: m.hold,
+    distance: m.distance,
+  };
 }
 
 /** The body weight records are compared at: the first weigh-in found (pass newest first). */
@@ -420,9 +575,16 @@ function referenceKg(lifts: LiftValues[]): number | null {
 }
 
 const LIFT_KINDS: PRKind[] = ["weight", "e1rm", "volume"];
-const ALL_KINDS: PRKind[] = [...LIFT_KINDS, "time"];
-/** The records an entry can set: weights for a lift, a longer time (in seconds) for cardio. */
-const kindsOf = (lift: LiftValues): PRKind[] => (isCardio(lift) ? ["time"] : LIFT_KINDS);
+const ALL_KINDS: PRKind[] = [...LIFT_KINDS, "time", "hold", "distance"];
+/** The records an entry can set: weights for a lift, a longer time (in seconds) for cardio, a
+ * longer hold or a heavier one, and a heavier or longer carry. */
+function kindsOf(lift: LiftValues): PRKind[] {
+  if (isCardio(lift)) return ["time"];
+  const measure = setMeasure(setsOf(lift)[0] ?? lift);
+  if (measure === "time") return ["hold", "weight"];
+  if (measure === "distance") return ["weight", "distance"];
+  return LIFT_KINDS;
+}
 
 function chronological(entries: LogEntry[]): LogEntry[] {
   return [...entries].sort((a, b) => a.performed_at.localeCompare(b.performed_at) || a.id - b.id);
@@ -470,9 +632,14 @@ export interface Comparison {
   status: "beat" | "match" | "below";
   /**
    * "quick" when both are quick entries: weight and reps per set. "sets" when either is per
-   * set: the top set's weight and the total reps.
+   * set: the top set's weight and the total reps. "amount" for a hold or carry: the top weight
+   * and the longest set (amountDiff).
    */
-  basis: "quick" | "sets";
+  basis: "quick" | "sets" | "amount";
+  /** A hold or carry: what amountDiff is in. */
+  measure?: Measure;
+  /** A hold or carry: the longest set's change, in seconds or the lift's distance unit. */
+  amountDiff?: number;
   /** An assisted exercise: weightDiff is the change in (the least) assist, and less is better. */
   assisted?: boolean;
   /** In the lift's own unit. */
@@ -488,12 +655,14 @@ export interface Comparison {
  * changed counts; then, as with no weigh-in at all, less assist (or more added weight) and reps.
  */
 export function compareToLast(lift: LiftValues, last: LogEntry): Comparison {
+  const measure = setMeasure(setsOf(lift)[0] ?? lift);
+  if (measure !== "reps") return compareTimed(lift, last, measure);
   const ref = referenceKg([lift, last]);
   const now = inKg(lift, ref);
   const then = inKg(last, ref);
   const mine = workingSets(setsOf(lift));
   const theirs = workingSets(setsOf(last));
-  const totalReps = (sets: SetValues[]) => sets.reduce((sum, x) => sum + x.reps, 0);
+  const totalReps = (sets: SetValues[]) => sets.reduce((sum, x) => sum + (x.reps ?? 0), 0);
   const order: [number, number][] = [
     [now.e1rm, then.e1rm],
     [now.volume, then.volume],
@@ -521,11 +690,62 @@ export function compareToLast(lift: LiftValues, last: LogEntry): Comparison {
   };
 }
 
-/** For example "+5 lb · −1 rep · same sets", or "top set +5 lb · +6 total reps · same sets". */
+/**
+ * A hold or carry against last time: a heavier top weight wins, then a longer longest set, then
+ * more in total (seconds held, distance carried), so adding a set counts too.
+ */
+function compareTimed(lift: LiftValues, last: LogEntry, measure: Measure): Comparison {
+  const field = AMOUNT_FIELD[measure];
+  const mine = workingSets(setsOf(lift));
+  const theirs = workingSets(setsOf(last));
+  // In the lift's own units.
+  const weightOf = (s: SetValues, unit: Unit) => convert(s.weight, unit, lift.unit);
+  const amountIn = (s: SetValues, unit: Unit) =>
+    measure === "distance" ? convertDistance(s[field] ?? 0, unit, lift.unit) : (s[field] ?? 0);
+  const topWeight = (sets: SetValues[], unit: Unit) => Math.max(0, ...sets.map((s) => weightOf(s, unit)));
+  const longest = (sets: SetValues[], unit: Unit) => Math.max(0, ...sets.map((s) => amountIn(s, unit)));
+  const total = (sets: SetValues[], unit: Unit) => sets.reduce((sum, s) => sum + amountIn(s, unit), 0);
+  const order: [number, number][] = [
+    [topWeight(mine, lift.unit), topWeight(theirs, last.unit)],
+    [longest(mine, lift.unit), longest(theirs, last.unit)],
+    [total(mine, lift.unit), total(theirs, last.unit)],
+  ];
+  let status: Comparison["status"] = "match";
+  for (const [a, b] of order) {
+    if (a > b + 0.005) status = "beat";
+    else if (a < b - 0.005) status = "below";
+    else continue;
+    break;
+  }
+  const round = (n: number) => Math.round(n * 100) / 100;
+  return {
+    status,
+    basis: "amount",
+    measure,
+    weightDiff: round(order[0]![0] - order[0]![1]),
+    amountDiff: round(order[1]![0] - order[1]![1]),
+    repsDiff: 0,
+    setsDiff: mine.length - theirs.length,
+  };
+}
+
+/** For example "+5 lb · −1 rep · same sets", or "top set +5 lb · +6 total reps · same sets".
+ * A hold or carry: "+15 s · same sets", "+5 kg · −2 m · +1 set" (weight only when it changed). */
 export function describeDiff(c: Comparison, unit: Unit): string {
   const signed = (n: number, text: string) => `${n > 0 ? "+" : "−"}${text}`;
   const count = (n: number, one: string, many: string) =>
     n === 0 ? `same ${many}` : signed(n, `${Math.abs(n)} ${Math.abs(n) === 1 ? one : many}`);
+  if (c.basis === "amount") {
+    const diff = c.amountDiff ?? 0;
+    const amount =
+      diff === 0
+        ? c.measure === "time"
+          ? "same hold"
+          : "same distance"
+        : signed(diff, c.measure === "time" ? formatDuration(Math.abs(diff)) : formatDistance(Math.abs(diff), unit));
+    const weight = c.weightDiff ? [signed(c.weightDiff, formatWeight(Math.abs(c.weightDiff), unit))] : [];
+    return [...weight, amount, count(c.setsDiff, "set", "sets")].join(" · ");
+  }
   const amount = formatWeight(Math.abs(c.weightDiff), unit);
   const weightText = c.assisted
     ? c.weightDiff === 0

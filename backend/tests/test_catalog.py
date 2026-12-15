@@ -14,11 +14,13 @@ from app.models import Exercise
 def write_catalog(folder, rows, renames=()):
     with open(folder / "exercises.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["name", "equipment", "muscle_group", "body_weight_pct", "assisted"])
+        w.writerow(["name", "equipment", "muscle_group", "body_weight_pct", "assisted", "measure"])
         for r in rows:
             r = Row(*r)
             pct = "" if r.body_weight_pct is None else r.body_weight_pct
-            w.writerow([r.name, r.equipment, r.muscle_group, pct, "yes" if r.assisted else ""])
+            measure = "" if r.measure == "reps" or r.muscle_group == "Cardio" else r.measure
+            assisted = "yes" if r.assisted else ""
+            w.writerow([r.name, r.equipment, r.muscle_group, pct, assisted, measure])
     with open(folder / "renames.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["old_name", "new_name"])
@@ -175,3 +177,25 @@ def test_body_weight_columns_sync_and_reach_the_api(tmp_path, real_rows, client,
     assert listed["Assisted Pull-Up"]["assisted"] is True
     assert listed["Back Squat"]["body_weight_pct"] is None
     assert listed["Back Squat"]["assisted"] is False
+
+
+def test_measure_column(tmp_path):
+    def read(line):
+        (tmp_path / "exercises.csv").write_text(
+            "name,equipment,muscle_group,body_weight_pct,assisted,measure\n" + line + "\n",
+            encoding="utf-8",
+        )
+        return read_catalog(tmp_path)[0][0]
+
+    assert read("Plank,Bodyweight,Core,,,time").measure == "time"
+    assert read("Farmer's Carry,Dumbbell,Full body,,,distance").measure == "distance"
+    assert read("Bench Press,Barbell,Chest,,,").measure == "reps"
+    assert read("Treadmill,Machine,Cardio,,,").measure == "time"
+    for bad in (
+        "Plank,Bodyweight,Core,,,laps",
+        "Plank,Bodyweight,Core,,,reps",
+        "Treadmill,Machine,Cardio,,,distance",
+        "Dead Hang,Bodyweight,Back,100,,time",
+    ):
+        with pytest.raises(CatalogError):
+            read(bad)
