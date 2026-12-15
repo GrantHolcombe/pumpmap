@@ -15,6 +15,11 @@
         "description": "Which records PumpMap tracks, why your first entry is a baseline, and how today compares with last time."
       },
       {
+        "slug": "set-types",
+        "title": "Set types, RPE and notes",
+        "description": "Warm-ups, drop sets and sets to failure, which ones count, and the reps-in-reserve RPE scale."
+      },
+      {
         "slug": "volume-and-1rm",
         "title": "Volume and estimated 1RM",
         "description": "The formulas behind the progress chart and the records, with units and bodyweight sets."

@@ -1,7 +1,18 @@
 // Weekly training summary: totals for a week and per muscle group, compared with the week
 // before. Pure functions over log entries (each with its exercise), so the muscle-group heat map
 // can reuse the per-group totals later.
-import { CARDIO, dayKey, liftMetrics, setsOf, shiftDay, today, type LoadFields, type LogEntry, type Unit } from "./lifting";
+import {
+  CARDIO,
+  dayKey,
+  liftMetrics,
+  setsOf,
+  shiftDay,
+  today,
+  workingSets,
+  type LoadFields,
+  type LogEntry,
+  type Unit,
+} from "./lifting";
 
 /** Always listed, trained or not, so a skipped group stands out. Others appear when logged. */
 export const MAIN_GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"] as const;
@@ -64,7 +75,8 @@ export function totals(entries: SummaryEntry[], unit: Unit): Totals {
   const days = new Set<string>();
   for (const entry of entries) {
     days.add(dayKey(entry.performed_at));
-    const sets = setsOf(entry);
+    // Warm-ups are left out of sets, reps and volume.
+    const sets = workingSets(setsOf(entry));
     t.sets += sets.length;
     t.reps += sets.reduce((sum, s) => sum + s.reps, 0);
     t.volume += liftMetrics(entry, unit).volume;
@@ -239,7 +251,7 @@ export function muscleLoad(entries: SummaryEntry[], asOf?: string): GroupLoad[] 
   const body = { sets: 0, weighted: 0, last: "" };
   for (const entry of entries) {
     const day = dayKey(entry.performed_at);
-    const sets = setsOf(entry).length;
+    const sets = workingSets(setsOf(entry)).length;
     const weighted = sets * (asOf ? freshness(daysBetween(day, asOf)) : 1);
     const group = entry.exercise.muscle_group;
     // Cardio has no sets to shade with; "Other" belongs to no group.
@@ -321,7 +333,7 @@ export interface GroupTrends {
  */
 export function groupTrends(entries: SummaryEntry[], asOf: string, now = today()): GroupTrends {
   const counted = entries
-    .map((e) => ({ day: dayKey(e.performed_at), group: e.exercise.muscle_group, sets: setsOf(e).length }))
+    .map((e) => ({ day: dayKey(e.performed_at), group: e.exercise.muscle_group, sets: workingSets(setsOf(e)).length }))
     .filter((e) => e.sets && e.day <= asOf && e.group !== "Other" && e.group !== CARDIO);
   const first = counted.reduce((min, e) => (e.day < min ? e.day : min), asOf);
   const lastIndex = daysBetween(first, asOf);

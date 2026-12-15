@@ -27,6 +27,7 @@ import {
   entryBefore,
   formatDay,
   formatEntry,
+  setExtras,
   mergeById,
   personalRecords,
   prLabel,
@@ -261,9 +262,12 @@ function prefill() {
     reps.value = prev.reps;
     sets.value = prev.sets;
     if (prev.set_details.length) {
+      // Warm-ups repeat from one session to the next, so their type comes along; RPE and notes
+      // were that day's and don't.
       setRows.value = prev.set_details.map((x) => ({
         weight: round(convert(x.weight, prev.unit, unit.value)),
         reps: x.reps,
+        ...(x.kind ? { kind: x.kind } : {}),
       }));
       mode.value = "sets";
       return;
@@ -496,6 +500,7 @@ const time = (iso: string) =>
       <template v-if="last">
         <span class="muted">Last time · {{ relativeDay(last.performed_at) }}</span>
         <strong>{{ formatEntry(last) }}</strong>
+        <small v-for="x in setExtras(last)" :key="x" class="muted set-extra">{{ x }}</small>
       </template>
       <span v-else-if="cardio" class="muted">No logs yet. Log your time; longer than last time is progress.</span>
       <span v-else class="muted">No logs yet. Your first entry sets the baseline.</span>
@@ -641,6 +646,7 @@ const time = (iso: string) =>
                 {{ time(entry.performed_at) }} · {{ recordText(records.get(entry.id)!) }}
               </small>
               <small v-else>{{ time(entry.performed_at) }} · tap to edit</small>
+              <small v-for="x in setExtras(entry)" :key="x" class="set-extra">{{ x }}</small>
             </button>
             <button
               class="btn btn-ghost icon-btn"
@@ -814,6 +820,10 @@ const time = (iso: string) =>
 }
 .last strong {
   font-size: 1.25rem;
+}
+.set-extra {
+  display: block;
+  overflow-wrap: anywhere;
 }
 .log-form {
   margin-top: 16px;

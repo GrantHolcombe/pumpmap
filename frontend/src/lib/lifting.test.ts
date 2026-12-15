@@ -22,6 +22,10 @@ import {
   matches,
   mergeById,
   relativeDay,
+  formatRpe,
+  setExtras,
+  summarizeSets,
+  validSets,
   type LogEntry,
 } from "./lifting";
 
@@ -234,6 +238,64 @@ describe("per-set entries", () => {
     const first = entry({ id: 1, performed_at: "2026-11-01T18:00:00", weight: 150, reps: 5, sets: 3 });
     const second = { ...pyramid, id: 2, performed_at: "2026-11-05T18:00:00" };
     expect(personalRecords([first, second]).get(2)).toEqual(["weight", "e1rm", "volume"]);
+  });
+});
+
+describe("set types, RPE and notes", () => {
+  // A 225 warm-up single (heavier than anything else), two working sets, a drop set.
+  const day = entry({
+    id: 2,
+    performed_at: "2026-11-05T18:00:00",
+    weight: 185,
+    reps: 5,
+    sets: 4,
+    set_details: [
+      { weight: 225, reps: 1, kind: "warmup" },
+      { weight: 185, reps: 5, rpe: 8, note: "felt fast" },
+      { weight: 185, reps: 4, kind: "failure", rpe: 10 },
+      { weight: 135, reps: 10, kind: "drop" },
+    ],
+  });
+
+  it("leaves warm-ups out of top weight, est. 1RM and volume", () => {
+    const m = liftMetrics(day, "lb");
+    expect(m.top).toBe(185);
+    expect(m.e1rm).toBeCloseTo(185 * (1 + 5 / 30), 5);
+    expect(m.volume).toBe(185 * 5 + 185 * 4 + 135 * 10); // drop and failure sets count
+  });
+
+  it("never sets a record with a warm-up", () => {
+    const before = entry({ id: 1, performed_at: "2026-11-01T18:00:00", weight: 200, reps: 1, sets: 1 });
+    expect(personalRecords([before, day]).get(2)).toEqual(["e1rm", "volume"]); // not weight
+    expect(wouldSetRecords({ ...day, set_details: [{ weight: 300, reps: 1, kind: "warmup" }] }, [before])).toEqual([]);
+  });
+
+  it("compares working sets with last time", () => {
+    const last = entry({ weight: 185, reps: 5, sets: 2 }); // 2 × 5 @ 185
+    const c = compareToLast(day, last);
+    expect(c.weightDiff).toBe(0); // the 225 warm-up isn't the top set
+    expect(c.setsDiff).toBe(1);
+  });
+
+  it("summarizes like the API: the heaviest working set, every set counted", () => {
+    expect(summarizeSets(day.set_details)).toEqual({ weight: 185, reps: 5, sets: 4 });
+    expect(summarizeSets([{ weight: 95, reps: 10, kind: "warmup" }])).toEqual({ weight: 95, reps: 10, sets: 1 });
+  });
+
+  it("marks set types and lists RPE and notes", () => {
+    expect(formatShort(day)).toBe("W 225×1, 185×5, F 185×4, D 135×10 lb");
+    expect(setExtras(day)).toEqual(["Set 2: RPE 8, felt fast", "Set 3: RPE 10"]);
+    expect(formatRpe(8)).toBe("RPE 8 · 2 in reserve");
+    expect(formatRpe(9.5)).toBe("RPE 9.5 · 0.5 in reserve");
+    expect(formatRpe(6)).toBe("RPE 6 · 4+ in reserve");
+  });
+
+  it("accepts RPE 1–10 in half steps and notes up to 200 characters", () => {
+    const set = (over: object) => [{ weight: 100, reps: 5, ...over }];
+    expect(validSets(set({ rpe: 7.5, note: "ok" }))).toBe(true);
+    expect(validSets(set({ rpe: 8.25 }))).toBe(false);
+    expect(validSets(set({ rpe: 11 }))).toBe(false);
+    expect(validSets(set({ note: "x".repeat(201) }))).toBe(false);
   });
 });
 

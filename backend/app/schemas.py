@@ -233,11 +233,40 @@ def _not_future(value: datetime | None) -> datetime | None:
 PerformedAt = Annotated[AwareDatetime, AfterValidator(_not_future)]
 
 
+SetKind = Literal["warmup", "drop", "failure"]
+
+
+def _half_step(value: Decimal | None) -> Decimal | None:
+    if value is not None and (value * 2) % 1:
+        raise ValueError("RPE goes in half steps (7, 7.5, 8 ...)")
+    return value
+
+
+# Reps-in-reserve RPE: 10 = no reps left, 8 = two left.
+Rpe = Annotated[
+    Decimal, Field(ge=1, le=10, max_digits=3, decimal_places=1), AfterValidator(_half_step)
+]
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    if value is None:
+        return None
+    value = value.strip()
+    return value or None
+
+
+SetNote = Annotated[str, Field(max_length=200)]
+
+
 class SetIn(BaseModel):
-    """One set of a per-set entry, in the entry's unit."""
+    """One set of a per-set entry, in the entry's unit. kind marks a warm-up, drop set or set to
+    failure (null or omitted: a working set); warm-ups don't count toward records or volume."""
 
     weight: Weight
     reps: Reps
+    kind: SetKind | None = None
+    rpe: Rpe | None = None
+    note: Annotated[SetNote | None, AfterValidator(_blank_to_none)] = None
 
 
 SetDetails = Annotated[list[SetIn], Field(min_length=1, max_length=100)]
@@ -311,6 +340,9 @@ class SetOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     weight: float
     reps: int
+    kind: SetKind | None = None
+    rpe: float | None = None
+    note: str | None = None
 
 
 class LogOut(BaseModel):

@@ -47,6 +47,41 @@ describe("SetsEditor", () => {
     expect(w.get('button[aria-label="Remove set 1"]').attributes("disabled")).toBeDefined();
   });
 
+  it("adds a set as a working set, without the last one's type, RPE or note", async () => {
+    const w = editor([{ weight: 95, reps: 10, kind: "warmup", rpe: 6, note: "easy" }]);
+    await w.get("button.add").trigger("click");
+    expect(rows(w)[1]).toEqual({ weight: 95, reps: 10 });
+  });
+
+  it("sets a set's type, RPE and note from its details", async () => {
+    const w = editor([{ weight: 135, reps: 8 }, { weight: 185, reps: 5 }]);
+    const more = w.get('button[aria-label="Set 2 type, RPE and note"]');
+    expect(more.attributes("aria-expanded")).toBe("false");
+    await more.trigger("click");
+    expect(more.attributes("aria-expanded")).toBe("true");
+
+    const kind = (label: string) =>
+      w.get('[aria-label="Set 2 type"]').findAll("button").find((b) => b.text() === label)!;
+    await kind("To failure").trigger("click");
+    expect(kind("To failure").attributes("aria-pressed")).toBe("true");
+    await w.get('select[aria-label="Set 2 RPE"]').setValue("9.5");
+    await w.get('input[aria-label="Set 2 note"]').setValue("grindy");
+    expect(rows(w)[1]).toEqual({ weight: 185, reps: 5, kind: "failure", rpe: 9.5, note: "grindy" });
+    expect(rows(w)[0]).toEqual({ weight: 135, reps: 8 });
+
+    // Closed, the set shows its letter and a line with what was set.
+    await more.trigger("click");
+    expect(w.get('button[aria-label="Quick-pick weights fill set 2"]').text()).toContain("F");
+    expect(w.get(".extras").text()).toBe("To failure · RPE 9.5 · 0.5 in reserve · grindy");
+
+    // Back to a working set, not rated, no note.
+    await more.trigger("click");
+    await kind("Working").trigger("click");
+    await w.get('select[aria-label="Set 2 RPE"]').setValue("");
+    await w.get('input[aria-label="Set 2 note"]').setValue("  ");
+    expect(rows(w)[1]).toEqual({ weight: 185, reps: 5, kind: null, rpe: null, note: null });
+  });
+
   it("ignores an empty field while typing", async () => {
     const w = editor([{ weight: 100, reps: 5 }]);
     await w.get('input[aria-label="Set 1 reps"]').setValue("");
