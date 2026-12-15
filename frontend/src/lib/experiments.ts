@@ -1,7 +1,12 @@
 // UI experiments for beta testers (Settings > Beta). Each has a default that everyone else always
 // gets. A beta tester's choices are saved on their account (app_user.experiments), so they follow
-// them across devices. Retiring an experiment: make the winner the default, delete the other
-// variants' code, and remove it here.
+// them across devices. Retiring an experiment: make the winner the only behavior, delete the other
+// variants' code, and remove it here. Choices for experiments no longer listed are ignored, and
+// dropped the next time the tester saves a choice.
+//
+// None are running now (the first three were decided 2026-12-15: confirmation card after logging,
+// quick-pick weights scaled to the exercise, PR celebration clears itself). With none, Settings
+// hides Beta. To start one, add it here and read it with `useExperiment("its-id")`.
 import { computed } from "vue";
 import { session } from "./session";
 
@@ -13,57 +18,24 @@ export interface Experiment {
   default: string;
 }
 
-export const EXPERIMENTS = [
-  {
-    id: "after-log",
-    label: "After logging",
-    description: "What the form does once a set is logged, so it's obvious it saved.",
-    variants: [
-      { id: "clear-fill", label: "Clear, with “Fill from last”" },
-      { id: "clear", label: "Clear" },
-      { id: "keep-flash", label: "Keep values, big “Logged ✓”" },
-      { id: "confirm-card", label: "Confirmation card" },
-    ],
-    default: "clear-fill",
-  },
-  {
-    id: "weight-pills",
-    label: "Quick-pick weights",
-    description: "One-tap weight buttons under the weight field.",
-    variants: [
-      { id: "scaled", label: "Scaled to the exercise" },
-      { id: "fixed", label: "Fixed 25 · 50 · 75 · 100" },
-      { id: "off", label: "Off" },
-    ],
-    default: "scaled",
-  },
-  {
-    id: "pr-celebration",
-    label: "New PR celebration",
-    description: "How the full-screen “New PR!” with confetti goes away.",
-    variants: [
-      { id: "auto", label: "Clears itself after 3 seconds" },
-      { id: "tap", label: "Stays until you tap “Nice!”" },
-    ],
-    default: "auto",
-  },
-] as const satisfies readonly Experiment[];
+type Choices = { beta?: boolean; experiments?: Record<string, string> } | null | undefined;
 
-export type ExperimentId = (typeof EXPERIMENTS)[number]["id"];
-export type VariantOf<I extends ExperimentId> = Extract<(typeof EXPERIMENTS)[number], { id: I }>["variants"][number]["id"];
+export const EXPERIMENTS: readonly Experiment[] = [];
 
 /** The variant to show: a beta tester's valid choice, otherwise the default. Pure, for tests. */
-export function resolveVariant<I extends ExperimentId>(
-  id: I,
-  user: { beta?: boolean; experiments?: Record<string, string> } | null | undefined,
-): VariantOf<I> {
-  const experiment = EXPERIMENTS.find((e) => e.id === id)!;
-  const chosen = user?.beta ? user.experiments?.[id] : undefined;
-  const valid = experiment.variants.some((v) => v.id === chosen);
-  return (valid ? chosen : experiment.default) as VariantOf<I>;
+export function resolveVariant(experiment: Experiment, user: Choices): string {
+  const chosen = user?.beta ? user.experiments?.[experiment.id] : undefined;
+  return experiment.variants.some((v) => v.id === chosen) ? chosen! : experiment.default;
 }
 
-/** Reactive variant for a component: `const afterLog = useExperiment("after-log")`. */
-export function useExperiment<I extends ExperimentId>(id: I) {
-  return computed(() => resolveVariant(id, session.user));
+/** A tester's choices with retired experiments dropped, so old values don't linger. */
+export function currentChoices(experiments: Record<string, string> | undefined, list = EXPERIMENTS) {
+  return Object.fromEntries(Object.entries(experiments ?? {}).filter(([id]) => list.some((e) => e.id === id)));
+}
+
+/** Reactive variant for a component: `const layout = useExperiment("home-layout")`. */
+export function useExperiment(id: string) {
+  const experiment = EXPERIMENTS.find((e) => e.id === id);
+  if (!experiment) throw new Error(`Unknown experiment ${id}`);
+  return computed(() => resolveVariant(experiment, session.user));
 }

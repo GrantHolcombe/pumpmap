@@ -15,7 +15,7 @@ test("log time on a cardio machine, beat it, and see it in the week", async ({ p
   await expect(page.getByRole("button", { name: "Edit 20 min" })).toBeVisible();
 
   // Longer than last time is a record.
-  await page.getByRole("button", { name: "Fill from last: 20 min" }).click();
+  await page.getByRole("button", { name: "Log another" }).click();
   await expect(page.getByLabel("Minutes", { exact: true })).toHaveValue("20");
   await page.getByRole("button", { name: "More minutes" }).click(); // 20 -> 25
   await expect(page.getByText("New PR if you log this")).toBeVisible();

@@ -13,17 +13,17 @@ const pr = { records: "Heaviest weight, Best est. 1RM", lift: "145 lb × 8 reps 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-function show(dismiss: "auto" | "tap", celebration: typeof pr | null = pr) {
-  return mount(PrCelebration, { props: { celebration, dismiss }, attachTo: document.body });
+function show(celebration: typeof pr | null = pr) {
+  return mount(PrCelebration, { props: { celebration }, attachTo: document.body });
 }
 
 describe("PrCelebration", () => {
   it("shows nothing until there's a PR", () => {
-    expect(show("auto", null).find(".celebration").exists()).toBe(false);
+    expect(show(null).find(".celebration").exists()).toBe(false);
   });
 
   it("puts New PR!, the records and the lift in the middle, over confetti", () => {
-    const w = show("auto");
+    const w = show();
     const status = w.get("[role=status]");
     expect(status.text()).toContain("New PR!");
     expect(status.text()).toContain("Heaviest weight, Best est. 1RM");
@@ -32,47 +32,32 @@ describe("PrCelebration", () => {
     w.unmount();
   });
 
-  it("auto: clears itself after the confetti, or sooner with a tap anywhere", async () => {
-    const w = show("auto");
+  it("clears itself after the confetti, or sooner with a tap anywhere", async () => {
+    const w = show();
     expect(w.find("button").exists()).toBe(false);
     vi.advanceTimersByTime(CELEBRATION_MS - 1);
     expect(w.emitted("close")).toBeUndefined();
     vi.advanceTimersByTime(1);
     expect(w.emitted("close")).toHaveLength(1);
 
-    const again = show("auto");
+    const again = show();
     await again.get(".celebration").trigger("click");
     expect(again.emitted("close")).toHaveLength(1);
     w.unmount();
     again.unmount();
   });
 
-  it("tap: stays until Nice! is tapped, which has focus; a stray tap doesn't clear it", async () => {
-    const w = show("tap");
-    await vi.runAllTimersAsync();
-    expect(w.emitted("close")).toBeUndefined();
-    expect(w.get(".celebration").attributes("role")).toBe("dialog");
-    await w.get(".celebration").trigger("click");
-    expect(w.emitted("close")).toBeUndefined();
-    expect(document.activeElement?.textContent?.trim()).toBe("Nice!");
-    await w.get("button").trigger("click");
+  it("Escape clears it", () => {
+    const w = show();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(w.emitted("close")).toHaveLength(1);
     w.unmount();
-  });
-
-  it("Escape clears it in either variant", () => {
-    for (const dismiss of ["auto", "tap"] as const) {
-      const w = show(dismiss);
-      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      expect(w.emitted("close")).toHaveLength(1);
-      w.unmount();
-    }
   });
 
   it("no confetti with reduced motion", () => {
     const original = window.matchMedia;
     window.matchMedia = ((q: string) => ({ matches: q.includes("reduce") })) as typeof window.matchMedia;
-    const w = show("auto");
+    const w = show();
     expect(w.findAll(".confetti span")).toHaveLength(0);
     expect(w.text()).toContain("New PR!");
     w.unmount();
@@ -80,7 +65,7 @@ describe("PrCelebration", () => {
   });
 
   it("starts fresh confetti for the next PR", async () => {
-    const w = show("tap");
+    const w = show();
     const first = w.get(".confetti span").attributes("style");
     await w.setProps({ celebration: null });
     await w.setProps({ celebration: { ...pr } });

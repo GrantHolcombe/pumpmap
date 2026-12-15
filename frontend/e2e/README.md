@@ -43,8 +43,8 @@ npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 | --- | --- |
 | `smoke.spec.ts` (desktop + phone) | sign in with an emailed code, sign out; a wrong code is refused |
 | `landing.spec.ts` (desktop + phone) | signed out at /: the pitch (in the HTML itself), Get started to sign-in without a reload and back, its links; signed in or elsewhere: never shown |
-| `logging.spec.ts` | log a lift, PR on beating it, the week summary with Acute load; Enter moves fields without logging; "log per set by default"; logging offline, then syncing once |
-| `beta.spec.ts` | only beta testers see Beta (opted in with the real `python -m app.beta`); after-log variants (confirmation card and its Back to Home, keep + Logged ✓); quick-pick weights scaled / fixed / off; the loader on a slow page |
+| `logging.spec.ts` | log a lift, the confirmation card and Log another, PR on beating it, the week summary with Acute load; the card's Change and Back to Home; quick-pick weights scaled to the exercise, per set; Enter moves fields without logging; "log per set by default"; logging offline, then syncing once |
+| `beta.spec.ts` | Beta stays hidden while no experiment runs, even for a tester opted in with the real `python -m app.beta`; the loader on a slow page |
 | `races.spec.ts` | logging while the history is still loading: the new entry shows exactly once, in either arrival order (requests held with `page.route`) |
 | `passkeys.spec.ts` | Chrome's virtual authenticator (DevTools protocol): the offer after an email code, add, sign out, sign in with the passkey; Not now sticks; rename and remove, after which the removed passkey is refused; the email field's keyboard-suggestion request (asked, cancelled quietly when a code is sent). The button tests turn the suggestion request off, because Chromium completes it by itself with a virtual authenticator |
 | `pro.spec.ts` | a free account is asked gently, subscribes and manages its plan (Stripe stood in for); what Free sees; muscle group trends on the body map |

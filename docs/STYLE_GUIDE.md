@@ -41,15 +41,14 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
 - **Stepper** (`components/Stepper.vue`): − / value / + for weight, reps, sets. Weight steps
   5 lb or 2.5 kg.
 - **Lists:** `.list` with `.list-row` (title, `<small>` detail line, chevron).
-- **After logging** (Settings > Beta, "After logging"; default **clear, with "Fill from last"**):
-  the form empties so it's obvious the set saved, and a full-width accent button "Fill from last:
-  135 lb × 8 reps × 3 sets" brings the numbers back in one tap. Other variants: clear only; keep
-  the values with the Log button turning green ("Logged ✓"); or fold the form into a "Just logged"
-  confirmation card with "Log another" / "Change". Every variant briefly flashes the new History
-  row green (an outline with reduced motion). Empty fields are blank, never "NaN" or 0.
+- **After logging** (won a beta trial, Grant 2026-12-15): the form folds into a "Just logged"
+  confirmation card (green check, the entry, "Log another" to refill the form from it, "Change"
+  to edit it) with "Back to Home" under it outside a workout, so it's obvious the set saved. The
+  new History row also flashes green briefly (an outline with reduced motion). Empty fields are
+  blank, never "NaN" or 0.
 - **Quick-pick weights** (`components/WeightPills.vue`, `lib/weights.ts`): four chips under the
-  weight field; the one matching the weight shows pressed. Scaled by default: around your last
-  and best weight once there's history, otherwise a starting range by equipment and muscle group.
+  weight field; the one matching the weight shows pressed. Scaled to the exercise (won a beta
+  trial against fixed weights and none): around your last and best weight once there's history, otherwise a starting range by equipment and muscle group.
   In per-set mode they fill every set until you choose one: tapping a set's number (an accent
   square when chosen, no keyboard) or focusing its weight. A muted line under the chips says
   which ("Fills every set..." / "Fills set 2..."); tapping the number again goes back to every
@@ -139,10 +138,9 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
 - **New PR celebration** (`components/PrCelebration.vue`, `lib/confetti.ts`; Grant, 2026-12-08):
   instead of the green "Logged" toast, a new PR takes over the screen: the loader's dark overlay,
   a huge orange "New PR!" in the middle with the records and the lift under it, and confetti
-  bursting from behind the text to fill the screen (about 3 s). How it goes away is a beta
-  experiment ("New PR celebration"; default **clears itself after 3 s**, a tap anywhere sooner;
-  the other variant stays until "Nice!" is tapped). Escape clears either. Reduced motion: no
-  confetti, the text fades in.
+  bursting from behind the text to fill the screen. It clears itself after about 3 s; a tap
+  anywhere or Escape clears it sooner (won a beta trial against waiting for a "Nice!" tap).
+  Reduced motion: no confetti, the text fades in.
 - **Day view:** "View a day" next to the Recent heading switches it to one day (heading shows
   the day; date field plus ‹ › arrows, › disabled on today; "Back to recent" returns). The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so

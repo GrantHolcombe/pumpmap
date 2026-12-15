@@ -244,7 +244,8 @@ erDiagram
   (unique per user) stops the same link being added twice; it goes NULL when the sharer deletes
   the routine or their account, so `received` separately keeps the copy startable on Free.
 - **Beta** (migration `0008`): `app_user.beta` shows Settings > Beta, where a tester picks UI
-  variants (`app_user.experiments`, e.g. `{"after-log": "confirm-card"}`). Only beta users may
+  variants (`app_user.experiments`, e.g. `{"home-layout": "grid"}`; Beta is hidden while no
+  experiment runs). Only beta users may
   change it (403 otherwise); ids and variants are short slugs, and the app's registry
   (`frontend/src/lib/experiments.ts`) ignores anything it doesn't know. Opt people in or out with
   `python -m app.beta add|remove|list <email>` (owner-run, like the catalog sync); removing

@@ -15,7 +15,6 @@ import { useRoute, useRouter } from "vue-router";
 import { track } from "../lib/loading";
 import { api, ApiError, type Exercise, type ExerciseFields, type Workout } from "../lib/api";
 import { nextStep, routineSteps, workoutDay } from "../lib/workout";
-import { useExperiment } from "../lib/experiments";
 import { enqueue, isRetryable, newClientId, outbox, pendingEntries, remove } from "../lib/outbox";
 import {
   atDay,
@@ -80,7 +79,6 @@ const saving = ref(false);
 const toast = ref("");
 // A new PR gets the full-screen celebration instead of a toast (components/PrCelebration.vue).
 const celebration = ref<{ records: string; lift: string; note?: string } | null>(null);
-const prDismiss = useExperiment("pr-celebration");
 const unit = computed(() => session.user?.unit ?? "lb");
 
 // Quick: one weight x reps, done for every set. Per set: each set has its own weight and reps.
@@ -109,55 +107,31 @@ function switchMode(next: "quick" | "sets") {
   pillSet.value = null;
 }
 
-// What the form does after a log (Settings > Beta, "After logging"): clear it (with or without
-// a "Fill from last" button), keep it with a big "Logged ✓", or fold it into a confirmation card.
-// Every variant also flashes the new row in History.
-const afterLog = useExperiment("after-log");
-const loggedFlash = ref(false); // keep-flash: the button turns green for a moment
-const confirmed = ref<LogEntry | null>(null); // confirm-card: the entry just logged
+// After a log the form folds into a confirmation card ("Log another", "Change", Back to Home),
+// so it's obvious it saved; the new row also flashes in History. (The card won a beta trial
+// against clearing the form or keeping it with a big "Logged ✓", Grant 2026-12-15.)
+const confirmed = ref<LogEntry | null>(null); // the entry just logged
 const justLogged = ref<number | null>(null); // the History row to highlight
-const formEmpty = computed(() =>
-  cardio.value
-    ? !Number.isFinite(minutes.value)
-    : mode.value === "sets"
-    ? setRows.value.every((s) => !Number.isFinite(s.weight) && !Number.isFinite(s.reps))
-    : !Number.isFinite(weight.value) && !Number.isFinite(reps.value),
-);
-
-function clearForm() {
-  weight.value = NaN;
-  reps.value = NaN;
-  sets.value = NaN;
-  setRows.value = [{ weight: NaN, reps: NaN }];
-  minutes.value = NaN;
-  pillSet.value = null;
-}
 
 let flashTimer: number | undefined;
 function afterLogged(entry: LogEntry) {
   justLogged.value = entry.id;
   clearTimeout(flashTimer);
-  flashTimer = window.setTimeout(() => {
-    justLogged.value = null;
-    loggedFlash.value = false;
-  }, 2200);
-  if (afterLog.value === "clear" || afterLog.value === "clear-fill") clearForm();
-  else if (afterLog.value === "keep-flash") loggedFlash.value = true;
-  else confirmed.value = entry;
+  flashTimer = window.setTimeout(() => (justLogged.value = null), 2200);
+  confirmed.value = entry;
 }
 
-/** "Fill from last" and "Log another": the last entry's numbers back in the form. */
-function fillFromLast() {
+/** "Log another": the last entry's numbers back in the form. */
+function logAnother() {
   confirmed.value = null;
   prefill();
 }
 
-// Quick-pick weights (Settings > Beta, "Quick-pick weights"). In per-set mode they fill every set
+// Quick-pick weights (lib/weights.ts). In per-set mode they fill every set
 // until you choose one (tap its number or its weight), then just that set. They used to fill the
 // last-focused set or else the bottom one, with nothing showing which.
-const weightPills = useExperiment("weight-pills");
 const pillWeights = computed(() =>
-  exercise.value ? quickWeights(exercise.value, unit.value, logs.value, weightPills.value) : [],
+  exercise.value ? quickWeights(exercise.value, unit.value, logs.value) : [],
 );
 const pillSet = ref<number | null>(null);
 const pillTarget = computed(() =>
@@ -533,7 +507,7 @@ const time = (iso: string) =>
         <strong>{{ formatEntry(confirmed) }}</strong>
       </div>
       <div class="confirm-actions">
-        <button type="button" class="btn btn-primary" @click="fillFromLast">Log another</button>
+        <button type="button" class="btn btn-primary" @click="logAnother">Log another</button>
         <button
           v-if="!isPending(confirmed)"
           type="button"
@@ -544,15 +518,6 @@ const time = (iso: string) =>
         </button>
       </div>
     </section>
-
-    <button
-      v-if="!confirmed && afterLog === 'clear-fill' && formEmpty && last"
-      type="button"
-      class="btn btn-block fill"
-      @click="fillFromLast"
-    >
-      Fill from last: {{ formatEntry(last) }}
-    </button>
 
     <form v-show="!confirmed" class="stack log-form" @submit.prevent="save">
       <Stepper v-if="cardio" v-model="minutes" label="Minutes" :step="5" :min="1" :max="1440" />
@@ -619,14 +584,14 @@ const time = (iso: string) =>
       </DateField>
       <button
         class="btn btn-primary btn-block"
-        :class="{ logged: loggedFlash }"
         :disabled="saving || !logDay || !formValid"
       >
-        {{ loggedFlash ? "Logged ✓" : saving ? "Saving…" : isToday ? "Log it" : `Log for ${formatDay(logDay)}` }}
+        {{ saving ? "Saving…" : isToday ? "Log it" : `Log for ${formatDay(logDay)}` }}
       </button>
-      <RestTimer v-if="!cardio" />
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </form>
+    <!-- Outside the form, so it stays under the confirmation card: logging a set is when rest starts. -->
+    <div v-if="!cardio" class="rest-slot"><RestTimer /></div>
 
     <RouterLink
       v-if="logs.length"
@@ -739,7 +704,7 @@ const time = (iso: string) =>
     <div v-if="toast" class="toast" role="status">
       {{ toast }}
     </div>
-    <PrCelebration :celebration="celebration" :dismiss="prDismiss" @close="celebration = null" />
+    <PrCelebration :celebration="celebration" @close="celebration = null" />
   </main>
 </template>
 
@@ -750,11 +715,6 @@ const time = (iso: string) =>
 }
 .sub {
   margin: -8px 0 16px;
-}
-.fill {
-  margin-top: 12px;
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .confirm {
   margin-top: 16px;
@@ -790,12 +750,11 @@ const time = (iso: string) =>
   grid-template-columns: 2fr 1fr;
   gap: 8px;
 }
-.btn-primary.logged,
-.btn-primary.logged:disabled {
-  background: var(--success);
-  border-color: var(--success);
-  color: #fff;
-  opacity: 1;
+.rest-slot {
+  margin-top: 12px;
+}
+.rest-slot:empty {
+  display: none;
 }
 .just-logged {
   animation: just-logged 2.2s ease-out;
