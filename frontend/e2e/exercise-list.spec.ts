@@ -11,6 +11,8 @@ test("open a section, log from it, and come back to it still open", async ({ pag
 
   await legs.locator("summary").click();
   await expect(legs).toHaveAttribute("open", "");
+  // Our own first, then the imported ones: Back Squat opens the section.
+  await expect(legs.getByRole("link").first()).toHaveAccessibleName(/^Back Squat/);
   await legs.getByRole("link", { name: /^Hip Thrust/ }).click();
   await expect(page.getByRole("heading", { name: "Hip Thrust" })).toBeVisible();
   await page.getByLabel("Weight (lb)", { exact: true }).fill("135");

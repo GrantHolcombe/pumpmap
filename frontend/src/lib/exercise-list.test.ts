@@ -95,6 +95,20 @@ describe("yourExercises", () => {
 });
 
 describe("sectionsOf", () => {
+  it("lists our own exercises before imported ones in a section, each A–Z", () => {
+    const [legs] = sectionsOf([
+      ex("Alternate Leg Diagonal Bound", { muscle_group: "Legs", imported: true }),
+      ex("Zercher Squat", { muscle_group: "Legs", imported: true }),
+      ex("Back Squat", { muscle_group: "Legs" }),
+      ex("My Sled Push", { muscle_group: "Legs", custom: true }),
+    ]);
+    expect(legs!.exercises.map((e) => e.name)).toEqual([
+      "Back Squat",
+      "My Sled Push",
+      "Alternate Leg Diagonal Bound",
+      "Zercher Squat",
+    ]);
+  });
   it("groups by muscle in browsing order, each A–Z", () => {
     const sections = sectionsOf([
       ex("Treadmill", { muscle_group: "Cardio" }),

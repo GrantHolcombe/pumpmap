@@ -50,7 +50,8 @@ Rules the sync checks (it stops and changes nothing if a row breaks one):
 - `source_id`: the [free-exercise-db](#free-exercise-db) id the row came from or was matched
   to; blank for our own exercises without a match. Each id once.
 - `imported`: `yes` for rows the import added (they need a `source_id`), blank for our own.
-  Search lists our own first when both match equally.
+  Search lists our own first when both match equally, and each muscle-group section lists our
+  own first, then the imported ones (each A–Z).
 
 These lists live in `backend/app/schemas.py` (and `frontend/src/lib/api.ts` for the custom
 exercise form); change both together.
