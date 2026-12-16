@@ -84,3 +84,33 @@ def test_health_does_no_database_work(client, timing_lines):
     line = timing_lines()[-1]
     assert line["route"] == "/api/health"
     assert line["db_queries"] == 0
+
+
+def test_time_stops_when_the_response_is_sent(caplog):
+    """On Lambda the copy is frozen right after the response, and whatever runs after it resumes
+    at the next request. Work after the last byte (here, a pause) must not count."""
+    import asyncio
+
+    from app.timing import TimingMiddleware
+
+    async def slow_to_return(scope, receive, send):
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        await send({"type": "http.response.body", "body": b"ok"})
+        await asyncio.sleep(0.3)
+
+    caplog.set_level(logging.INFO, logger="pumpmap.timing")
+
+    async def call():
+        async def receive():
+            return {"type": "http.request", "body": b""}
+
+        async def send(message):
+            pass
+
+        scope = {"type": "http", "method": "GET", "path": "/x", "headers": []}
+        await TimingMiddleware(slow_to_return)(scope, receive, send)
+
+    asyncio.run(call())
+    line = json.loads(caplog.records[-1].getMessage())
+    assert line["bytes"] == 2
+    assert line["ms"] < 300

@@ -23,8 +23,11 @@ Results go in the table at the bottom and in `bench/results/`.
 - `route` is the route's template (`/api/workouts/{workout_id}`), never the real path, so no ids
   are logged. Nothing about the user, the query string or the body is ever in the line
   (`tests/test_timing.py` checks the exact fields).
-- `ms` is time inside the API, from the request arriving at uvicorn to the response finishing.
-  It doesn't include Lambda's cold start (the `REPORT` line's `Init Duration`) or the network.
+- `ms` is time inside the API, from the request arriving at uvicorn to the last byte of the
+  response. It doesn't include Lambda's cold start (the `REPORT` line's `Init Duration`) or the
+  network. Until 2026-12-16's fix it ran to the end of the call instead, which on Lambda can come
+  only after the copy wakes up for the next request, so `ms` logged before then is inflated
+  (p95 in seconds). Use `Server-Timing` numbers from that day's baseline.
 - `db_ms` is time spent executing queries against Neon, `db_queries` how many ran.
 - `cold` is true on a Lambda copy's first real request (the adapter's `/api/health` readiness
   check comes before it and doesn't count). That request opens the first Neon connection.
@@ -119,8 +122,39 @@ Run it at a quiet time, and run it twice: the first minute includes cold starts.
 
 ## Results
 
-| Run | Date | `/api/exercises` p50 / p95 (k6) | server p95 | payload | Notes |
+| Run | Date | `/api/exercises` p50 / p95 (k6) | server p50 / p95 | payload | Notes |
 | --- | --- | --- | --- | --- | --- |
-| baseline | | | | | ~90 catalog exercises |
+| baseline | 2026-12-16 | 103.5 / 124.3 ms | 15.4 / 23.2 ms | 17.3 KB | ~90 catalog exercises |
 | after free-exercise-db | | | | | ~900 exercises |
 | after edge caching | | | | | |
+
+### Baseline, 2026-12-16
+
+4 virtual users for 5 minutes against https://pumpmap.app: 3,185 requests, none failed
+(`bench/results/baseline-2026-12-16.json`). Times in ms; "server" is the API's own time
+(`Server-Timing`), "db" the part of it spent in Neon; queries per request from CloudWatch.
+
+| Route | p50 | p95 | p99 | server p50 / p95 | db p50 / p95 | queries | KB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `/api/health` | 82.7 | 101.8 | 268.0 | 1.1 / 1.5 | 0 / 0 | 0 | 0 |
+| `/api/me` | 93.9 | 113.3 | 238.9 | 8.2 / 15.7 | 3.3 / 4.7 | 1 | 0.5 |
+| `/api/exercises` | 103.5 | 124.3 | 201.2 | 15.4 / 23.2 | 5.5 / 12.6 | 2 | 17.3 |
+| `/api/exercises/recent` | 138.0 | 171.7 | 299.0 | 49.8 / 60.9 | 34.2 / 43.4 | **11** | 4.5 |
+| `/api/logs` (one day) | 100.6 | 121.2 | 185.0 | 13.8 / 21.1 | 6.5 / 14.1 | 2 | 0 |
+| `/api/workouts` (one week) | 185.9 | 218.7 | 339.9 | 96.0 / 114.2 | 69.0 / 81.7 | **21** | 12.5 |
+| `/api/routines` | 107.1 | 131.3 | 162.4 | 20.4 / 27.3 | 11.0 / 17.2 | 4 | 2.6 |
+| `/api/exercises/{exercise_id}/logs` | 103.7 | 123.4 | 152.5 | 19.3 / 27.7 | 11.0 / 17.3 | 4 | 0.2 |
+
+What it says:
+
+- **The floor is about 80 ms**, and it isn't the API: `/api/health` takes 1 ms in the API and
+  83 ms end to end. That's the network, Cloudflare and the Lambda Function URL. Most routes spend
+  less than a quarter of their time in the API.
+- **`/api/workouts` and `/api/exercises/recent` run a query per item** (21 and 11 queries a
+  call), which is where their database time goes. Loading the items in one query is the cheapest
+  speed-up on the board and needs no new infrastructure.
+- **Cold starts:** 3 in 3,185 requests, Init Duration p50 4.5 s (max 5.5 s). What the first
+  request on a new copy adds (the first Neon connection) needs the fixed `ms`: next run. Peak
+  memory 189 MB of 512.
+- **The exercise list is 17.3 KB** for about 90 exercises, before compression. The
+  free-exercise-db import (about 900) is the next measurement.
