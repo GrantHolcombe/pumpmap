@@ -7,7 +7,9 @@ from app.config import get_settings
 from app.models import Base
 
 if context.config.config_file_name is not None:
-    fileConfig(context.config.config_file_name)
+    # Not disable_existing_loggers: when migrations run inside the app's process (the tests),
+    # the default would silence the app's own loggers, such as pumpmap.timing.
+    fileConfig(context.config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

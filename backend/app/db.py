@@ -5,12 +5,15 @@ from sqlalchemy import Engine, create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
+from app.timing import track_queries
 
 
 @lru_cache
 def get_engine() -> Engine:
     # pool_pre_ping: Neon suspends idle computes, so stale connections are common.
-    return create_engine(get_settings().sqlalchemy_url, pool_pre_ping=True)
+    engine = create_engine(get_settings().sqlalchemy_url, pool_pre_ping=True)
+    track_queries(engine)
+    return engine
 
 
 def get_db() -> Iterator[Session]:
