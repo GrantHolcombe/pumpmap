@@ -162,3 +162,23 @@ What it says:
   memory 189 MB of 512.
 - **The exercise list is 17.3 KB** for about 90 exercises, before compression. The
   free-exercise-db import (about 900) is the next measurement.
+
+### After the N+1 fix, 2026-12-16 (PR #66)
+
+The same run, 4 virtual users for 5 minutes, right after the deploy: 3,121 requests, one failed
+(a timeout on the home connection, not the API) (`bench/results/n-plus-one-2026-12-16.json`).
+Only the three routes the fix touched; the others moved by a few ms either way, which is noise.
+
+| Route | k6 p50 / p95 | server p50 / p95 | db p50 / p95 | queries |
+| --- | --- | --- | --- | --- |
+| `/api/workouts` (one week) | 185.9 → **141.7** / 218.7 → **179.2** | 96.0 → **50.2** / 114.2 → **60.9** | 69.0 → **28.2** / 81.7 → **40.5** | 21 → **8** |
+| `/api/exercises/recent` | 138.0 → **116.9** / 171.7 → **140.9** | 49.8 → **25.4** / 60.9 → **38.7** | 34.2 → **11.8** / 43.4 → **18.2** | 11 → **4** |
+| `/api/logs` (one day) | 100.6 → 102.7 / 121.2 → 124.7 | 13.8 → 14.2 / 21.1 → 21.6 | 6.5 → 6.5 / 14.1 → 13.5 | 2 → 2 |
+
+- **The API's own time halved** on both routes, and their database time dropped by 60–65%. Each
+  query to Neon costs about 3 ms, so 13 fewer queries is about 40 ms.
+- **End to end it's 20–45 ms**, because the ~80 ms network floor doesn't move. `/api/workouts`
+  is still the slowest route, but now by 30 ms rather than 80.
+- `/api/logs` didn't change because the benchmark's day is empty (2 queries either way). With
+  entries it would have run one query per exercise; the query-count test covers that case.
+- Query counts in production match `test_query_counts.py`'s pins exactly (8, 4, 4, 4).
