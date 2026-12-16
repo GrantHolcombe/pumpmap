@@ -230,7 +230,7 @@ import; the other routes moved by up to 10 ms, which is noise.
 - Still 3 queries (`test_query_counts.py`).
 
 
-### Edge-cached catalog (results pending)
+### Edge-cached catalog, 2026-12-16 (PR #77)
 
 The exercise list now comes in two parts, so the big, shared part can be cached:
 
@@ -254,8 +254,32 @@ gets a `307` to the current one, never cached.
 `GET /api/exercises` still answers for app builds from before the split (the update prompt lets
 an old build run for a while); it can go once those are gone.
 
-To measure (after deploying both the API and the Worker), the same run as before with
-`-e LABEL=edge-catalog`. k6 asks for the catalog every iteration (a phone usually doesn't), so its
-`/api/catalog/{version}` row is the edge's speed; `edge_cache_hit_rate` in the results file says
-how often Cloudflare answered. Compare `/api/exercises/mine` + `/api/catalog/{version}` with
-`/api/exercises` above (k6 p50 147.1 ms, server p50 26.3 ms).
+The same run, 4 virtual users for 5 minutes, after the API deploy and the Worker (version
+3b540dd8): 3,601 requests, none failed, and **every catalog request was an edge hit**
+(`edge_cache_hit_rate` 1.0, `bench/results/edge-catalog-2026-12-16.json`). k6 asks for the
+catalog every iteration, so its row is Cloudflare's own speed; a phone keeps it offline and
+usually only asks for `mine`. Compared with `/api/exercises` after the one-pass rows:
+
+| Route | k6 p50 / p95 / p99 | server p50 / p95 | db p50 / p95 | KB |
+| --- | --- | --- | --- | --- |
+| `/api/exercises` (before) | 147.1 / 221.2 / 317.9 | 26.3 / 42.6 | 7.8 / 16.0 | 198.8 |
+| `/api/exercises/mine` | **110.5** / **128.3** / **142.2** | **18.4** / **26.9** | 10.6 / 18.0 | **1.5** |
+| `/api/catalog/{version}` (edge) | **44.7** / **64.7** / **95.6** | none (HIT) | none | 189.8 |
+
+- **The Lambda now sends 1.5 KB instead of 199 KB per list load**, and its time fell from 26.3 to
+  18.4 ms at p50 (42.6 to 26.9 at p95). The catalog costs the API nothing once a data center
+  has it.
+- **A phone with the catalog cached waits 110 ms instead of 147 at p50, 128 instead of 221 at
+  p95**: the slow tail was moving 200 KB out of Lambda.
+- **A phone without it (first open, or the first open after a catalog change) is about the same
+  as before:** `mine` then the catalog is two round trips, about 155 ms at p50 back to back. The
+  win there is the p95 (about 193 ms against 221) and that it no longer touches the Lambda.
+- **The database got slightly slower for this route** (p50 7.8 to 10.6 ms): `mine` runs 4 queries
+  instead of 3, one of them the catalog fingerprint. It's still cheaper overall, because the
+  serializing it replaced was the bigger cost; storing the version would save those ~3 ms at the
+  price of a value that can go stale.
+- **The catalog is 189.8 KB, not 198.8:** its rows no longer carry `logged` (`mine` sends counts
+  only for exercises you've logged).
+- The other routes were 5 to 12 ms slower than the previous run across the board (`/api/health`
+  80 to 87 ms, `/api/me` 86 to 97), the same for routes this change didn't touch, so that's the
+  network that evening; the comparisons above include it.

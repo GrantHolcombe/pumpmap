@@ -1,0 +1,120 @@
+{
+  "label": "edge-catalog",
+  "at": "2026-12-16T23:06:23.226Z",
+  "base_url": "https://pumpmap.app",
+  "vus": 4,
+  "duration": "5m",
+  "requests": 3601,
+  "failed_rate": 0,
+  "edge_cache_hit_rate": 1,
+  "routes": [
+    {
+      "route": "/api/health",
+      "count": 400,
+      "p50_ms": 87,
+      "p95_ms": 115.1,
+      "p99_ms": 227.6,
+      "server_p50_ms": 1.1,
+      "server_p95_ms": 1.5,
+      "db_p50_ms": 0,
+      "db_p95_ms": 0,
+      "kb": 0
+    },
+    {
+      "route": "/api/me",
+      "count": 400,
+      "p50_ms": 96.8,
+      "p95_ms": 121.6,
+      "p99_ms": 141.4,
+      "server_p50_ms": 7.9,
+      "server_p95_ms": 13.5,
+      "db_p50_ms": 2.9,
+      "db_p95_ms": 3.9,
+      "kb": 0.5
+    },
+    {
+      "route": "/api/exercises/mine",
+      "count": 400,
+      "p50_ms": 110.5,
+      "p95_ms": 128.3,
+      "p99_ms": 142.2,
+      "server_p50_ms": 18.4,
+      "server_p95_ms": 26.9,
+      "db_p50_ms": 10.6,
+      "db_p95_ms": 18,
+      "kb": 1.5
+    },
+    {
+      "route": "/api/catalog/{version}",
+      "count": 400,
+      "p50_ms": 44.7,
+      "p95_ms": 64.7,
+      "p99_ms": 95.6,
+      "server_p50_ms": 0,
+      "server_p95_ms": 0,
+      "db_p50_ms": 0,
+      "db_p95_ms": 0,
+      "kb": 189.8
+    },
+    {
+      "route": "/api/exercises/recent",
+      "count": 400,
+      "p50_ms": 120.1,
+      "p95_ms": 143.6,
+      "p99_ms": 162.7,
+      "server_p50_ms": 25,
+      "server_p95_ms": 38.8,
+      "db_p50_ms": 11.6,
+      "db_p95_ms": 17.7,
+      "kb": 5.1
+    },
+    {
+      "route": "/api/logs",
+      "count": 400,
+      "p50_ms": 103.1,
+      "p95_ms": 121.4,
+      "p99_ms": 139.9,
+      "server_p50_ms": 13,
+      "server_p95_ms": 20.9,
+      "db_p50_ms": 5.3,
+      "db_p95_ms": 13.7,
+      "kb": 0
+    },
+    {
+      "route": "/api/workouts",
+      "count": 400,
+      "p50_ms": 144.3,
+      "p95_ms": 179.7,
+      "p99_ms": 283.4,
+      "server_p50_ms": 50,
+      "server_p95_ms": 61.1,
+      "db_p50_ms": 27.6,
+      "db_p95_ms": 39,
+      "kb": 15.3
+    },
+    {
+      "route": "/api/routines",
+      "count": 400,
+      "p50_ms": 112.5,
+      "p95_ms": 136.3,
+      "p99_ms": 155.4,
+      "server_p50_ms": 21.3,
+      "server_p95_ms": 27.5,
+      "db_p50_ms": 9.9,
+      "db_p95_ms": 17,
+      "kb": 3.8
+    },
+    {
+      "route": "/api/exercises/{exercise_id}/logs",
+      "count": 400,
+      "p50_ms": 107.3,
+      "p95_ms": 135.6,
+      "p99_ms": 209.8,
+      "server_p50_ms": 18.3,
+      "server_p95_ms": 26,
+      "db_p50_ms": 9.8,
+      "db_p95_ms": 17,
+      "kb": 0.2
+    }
+  ]
+}
