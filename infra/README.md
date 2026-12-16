@@ -49,11 +49,21 @@ The pumpmap project's branches (set up 2026-11-27):
 | --- | --- | --- |
 | **prod** (root, default) | `pumpmap` | production; the API and migrations |
 | **dev** (child of prod) | `neondb` | local development (`backend/.env` `DATABASE_URL`) |
-| **test** (child of prod) | `neondb` | nothing since 2026-12-10: tests use a local Postgres in Docker (`compose.yaml`) |
+
+The `test` branch was deleted on 2026-12-16; tests use a local Postgres in Docker (`compose.yaml`).
 
 New branches copy their parent's data *and passwords*, so `prod`'s `neondb_owner` password was
 reset after `dev` was branched from it. Neon's create-branch dialog defaults to auto-deleting the
 branch after a day: set it to **Never** for anything long-lived.
+
+**Rotating the owner password** (done 2026-12-16 for prod and dev): the API connects as
+`pumpmap_app`, so resetting `neondb_owner` takes nothing down. On **prod**: Roles & Databases →
+`neondb_owner` → Reset password, copy the direct string, test it with
+`uv run python -m alembic current` in `backend/` (read it with
+`Read-Host -AsSecureString`, never plain `Read-Host`, which shows what's pasted), then pipe the
+same variable into `gh secret set MIGRATE_DATABASE_URL`. Don't merge API changes in between: a
+deploy would fail at the migrate step, before shipping. On **dev**: reset, then replace
+`DATABASE_URL` in `backend/.env`.
 
 In the Neon console use **Connect** with branch **prod**, database **pumpmap**, role
 `neondb_owner`, and copy two strings:

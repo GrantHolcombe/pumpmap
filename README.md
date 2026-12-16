@@ -39,8 +39,8 @@ and a Postgres database (a free Neon project works).
 cd backend
 uv sync --extra dev       # .venv with exactly the versions in uv.lock
 copy .env.example .env    # then fill in DATABASE_URL and JWT_SECRET
-.venv\Scripts\alembic upgrade head
-.venv\Scripts\uvicorn app.main:app --reload --port 8000
+.venv\Scripts\python -m alembic upgrade head
+.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
 ```
 
 API docs are at http://localhost:8000/docs. With no `RESEND_API_KEY`, sign-in codes print in
@@ -80,6 +80,8 @@ Postgres (the same image CI uses), then `pytest` in `backend/` with `TEST_DATABA
 > **Windows note:** if `import sqlalchemy` fails with *"An Application Control policy has blocked
 > this file"* (Smart App Control), reinstall it without its compiled extension (again after any `uv sync` that updates it):
 > `$env:DISABLE_SQLALCHEMY_CEXT=1; uv sync --extra dev --reinstall-package sqlalchemy --no-binary-package sqlalchemy`
+Smart App Control can also block the `.exe` launchers a fresh `uv sync` writes to `.venv\Scripts`
+(alembic, uvicorn), which is why the steps above use `python -m`.
 
 ## Docs
 
