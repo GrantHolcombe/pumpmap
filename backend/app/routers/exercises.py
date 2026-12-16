@@ -6,6 +6,7 @@ from pydantic import AwareDatetime
 from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from app import plans
 from app.auth import DB, CurrentUser
@@ -160,6 +161,7 @@ def recent_exercises(user: CurrentUser, db: DB, limit: int = 8) -> list[RecentEx
     entries = db.scalars(
         select(LogEntry)
         .where(LogEntry.id.in_(select(latest.c.id)))
+        .options(selectinload(LogEntry.exercise))
         .order_by(LogEntry.performed_at.desc())
         .limit(min(max(limit, 1), 50))
     )
@@ -337,6 +339,7 @@ def logs_in_range(
             LogEntry.performed_at >= start,
             LogEntry.performed_at < end,
         )
+        .options(selectinload(LogEntry.exercise))
         .order_by(LogEntry.performed_at, LogEntry.id)
     )
     return [LogWithExercise.model_validate(r) for r in rows]

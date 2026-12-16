@@ -9,11 +9,14 @@ A run can be deleted from its day (Grant, 2026-12-15: an accidental duplicate st
 stay as ordinary logs (workout_id is ON DELETE SET NULL) unless the person asks to delete them too.
 """
 
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, status
 from pydantic import AwareDatetime
 from sqlalchemy import delete, or_, select
+from sqlalchemy.orm import selectinload
 
 from app import plans
 from app.auth import DB, CurrentUser
@@ -42,23 +45,46 @@ def own_workout_or_404(db: DB, user: User, workout_id: int) -> Workout:
     return workout
 
 
-def _workout_out(db: DB, workout: Workout) -> WorkoutOut:
-    entries = db.scalars(
-        select(LogEntry)
-        .where(LogEntry.workout_id == workout.id)
-        .order_by(LogEntry.performed_at, LogEntry.id)
-    ).all()
-    routine = db.get(Routine, workout.routine_id) if workout.routine_id else None
-    return WorkoutOut(
-        id=workout.id,
-        name=workout.name,
-        routine_id=workout.routine_id,
-        created_at=workout.created_at,
-        entries=[LogWithExercise.model_validate(e) for e in entries],
-        routine_exercises=[ExerciseOut.model_validate(i.exercise) for i in routine.items]
-        if routine
-        else [],
+def _workouts_out(db: DB, workouts: Sequence[Workout]) -> list[WorkoutOut]:
+    """Every run's entries and routine, in a fixed number of queries however many runs there
+    are (test_query_counts.py): one for the entries, one for the routines, and SQLAlchemy's
+    selectin loads for their sets and exercises."""
+    ids = [w.id for w in workouts]
+    entries: dict[int, list[LogEntry]] = defaultdict(list)
+    if ids:
+        for e in db.scalars(
+            select(LogEntry)
+            .where(LogEntry.workout_id.in_(ids))
+            .options(selectinload(LogEntry.exercise))
+            .order_by(LogEntry.performed_at, LogEntry.id)
+        ):
+            entries[e.workout_id].append(e)
+    routine_ids = {w.routine_id for w in workouts if w.routine_id}
+    routines = (
+        {r.id: r for r in db.scalars(select(Routine).where(Routine.id.in_(routine_ids)))}
+        if routine_ids
+        else {}
     )
+    out = []
+    for w in workouts:
+        routine = routines.get(w.routine_id)
+        out.append(
+            WorkoutOut(
+                id=w.id,
+                name=w.name,
+                routine_id=w.routine_id,
+                created_at=w.created_at,
+                entries=[LogWithExercise.model_validate(e) for e in entries[w.id]],
+                routine_exercises=[ExerciseOut.model_validate(i.exercise) for i in routine.items]
+                if routine
+                else [],
+            )
+        )
+    return out
+
+
+def _workout_out(db: DB, workout: Workout) -> WorkoutOut:
+    return _workouts_out(db, [workout])[0]
 
 
 @router.post("/workouts", status_code=status.HTTP_201_CREATED)
@@ -103,8 +129,8 @@ def workouts_in_range(
             ),
         )
         .order_by(Workout.created_at, Workout.id)
-    )
-    return [_workout_out(db, w) for w in rows]
+    ).all()
+    return _workouts_out(db, rows)
 
 
 @router.get("/workouts/{workout_id}")

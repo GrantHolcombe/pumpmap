@@ -152,7 +152,11 @@ What it says:
   less than a quarter of their time in the API.
 - **`/api/workouts` and `/api/exercises/recent` run a query per item** (21 and 11 queries a
   call), which is where their database time goes. Loading the items in one query is the cheapest
-  speed-up on the board and needs no new infrastructure.
+  speed-up on the board and needs no new infrastructure. `/api/logs` had the same problem; it
+  only showed 2 queries because the benchmark's day was empty. Fixed 2026-12-16: each run's
+  entries, routines and exercises now load together, and `backend/tests/test_query_counts.py`
+  fails if any of these routes runs more queries with more data (before the fix, the test's
+  data took `/api/workouts` from 7 to 27 queries; now it's 8 either way). k6 rerun: below.
 - **Cold starts:** 3 in 3,185 requests, Init Duration p50 4.5 s (max 5.5 s). What the first
   request on a new copy adds (the first Neon connection) needs the fixed `ms`: next run. Peak
   memory 189 MB of 512.
