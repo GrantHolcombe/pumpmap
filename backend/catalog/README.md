@@ -19,6 +19,7 @@ head`. The tests sync their own database from this file automatically.
 | **Remove** one | Delete the row. It's *retired*: gone from the list, but anyone who logged it keeps their history and can still open and log it. Nothing is ever deleted. |
 | **Bring one back** | Add the row again. |
 | **Rename** one | Change the name in `exercises.csv` *and* add `Old Name,New Name` to `renames.csv`. Everyone's history follows the new name. (Without the rename line, the old one would be retired and a new, empty one added.) |
+| **Merge** two that are the same lift | Delete the extra's row from `exercises.csv` and add `Extra Name,Kept Name` to `merges.csv`. Everyone's logs and routine rows move to the kept one, and the extra is retired. The dry run shows how many will move. |
 
 Rules the sync checks (it stops and changes nothing if a row breaks one):
 
@@ -57,8 +58,22 @@ These lists live in `backend/app/schemas.py` (and `frontend/src/lib/api.ts` for 
 exercise form); change both together.
 
 Custom exercises that users make for themselves are separate and never touched by the sync.
-Merging two catalog exercises (moving everyone's logs from one to the other) isn't supported
-yet; it's a card on the board (`move_rows` in `app/fold.py` is the step it will reuse).
+
+### Merges
+
+`merges.csv` (`old_name,into_name`) is for two catalog exercises that turn out to be the same
+lift, usually spotted in feedback after the free-exercise-db import. Production applies it on the
+next deploy, since the deploy runs the sync, so read the dry run against dev first. The sync
+stops and changes nothing when:
+
+- the kept exercise isn't in `exercises.csv`, or the extra still is;
+- an extra is listed twice;
+- the two differ in equipment, measure (reps, time, distance) or body weight settings, since the
+  logged numbers would then mean something else. Fix the CSV row first if one of them is wrong.
+
+A routine that had both ends up listing the kept one twice; its owner can remove one. Leave the
+line in place: once applied it does nothing, except move anything an old screen logged against
+the retired extra since. A name that was never in the catalog is skipped with a warning.
 
 ## free-exercise-db
 

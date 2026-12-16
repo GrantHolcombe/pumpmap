@@ -21,6 +21,12 @@ To rename one, change its name in exercises.csv *and* add a line to catalog/rena
 (old_name,new_name), so everyone's history moves with it instead of the old one being retired
 and a new one added.
 
+To merge two that turn out to be the same lift, delete the extra from exercises.csv and add a
+line to catalog/merges.csv (old_name,into_name): everyone's log entries and routine rows move to
+the one kept, and the extra is retired. They must share equipment, measure and body weight
+settings, or the logged numbers would mean something else; the sync refuses otherwise. A merge
+line stays harmless once applied, and moves anything logged against the extra since.
+
 Nothing is ever deleted: an exercise missing from the CSV is retired (hidden from the list, but
 anyone who logged it keeps their history and can still open it). Putting it back un-retires it.
 Custom exercises (user_id set) are never touched.
@@ -34,10 +40,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.models import Exercise
+from app.models import Exercise, LogEntry, RoutineExercise
 from app.schemas import CARDIO, EQUIPMENT, MEASURES, MUSCLE_GROUPS, MUSCLES, check_load
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
@@ -77,21 +83,35 @@ class Row(NamedTuple):
         return f"{self.equipment}, {self.muscle_group}{load}{muscles}{source}"
 
 
+class Merge(NamedTuple):
+    source: str
+    target: str
+    logs: int
+    routine_rows: int
+
+
 @dataclass
 class Plan:
     add: list[Row] = field(default_factory=list)
     rename: list[tuple[str, str]] = field(default_factory=list)
+    merge: list[Merge] = field(default_factory=list)
     update: list[Row] = field(default_factory=list)
     restore: list[str] = field(default_factory=list)
     retire: list[str] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
 
     def empty(self) -> bool:
-        return not (self.add or self.rename or self.update or self.restore or self.retire)
+        return not (
+            self.add or self.rename or self.merge or self.update or self.restore or self.retire
+        )
 
     def lines(self) -> list[str]:
         out = [f"+ add      {r.name} ({r.describe()})" for r in self.add]
         out += [f"~ rename   {old} -> {new}" for old, new in self.rename]
+        out += [
+            f"> merge    {m.source} -> {m.target} ({m.logs} logs, {m.routine_rows} in routines)"
+            for m in self.merge
+        ]
         out += [f"~ update   {r.name} -> {r.describe()}" for r in self.update]
         out += [f"+ restore  {n}" for n in self.restore]
         out += [f"- retire   {n}" for n in self.retire]
@@ -197,6 +217,73 @@ def read_catalog(
     return rows, renames
 
 
+def read_merges(rows: list[Row], directory: Path = CATALOG_DIR) -> list[tuple[str, str]]:
+    """Reads merges.csv (old_name,into_name). The one kept must be in exercises.csv and the
+    extra must not be (which also rules out chains: A into B into C), each extra once."""
+    merges: list[tuple[str, str]] = []
+    path = directory / "merges.csv"
+    if not path.exists():
+        return merges
+    wanted = {r.name.lower() for r in rows}
+    with open(path, newline="", encoding="utf-8") as f:
+        for line, row in enumerate(csv.DictReader(f), start=2):
+            old = " ".join((row.get("old_name") or "").split())
+            into = " ".join((row.get("into_name") or "").split())
+            where = f"merges.csv line {line}"
+            if not old or not into:
+                raise CatalogError(f"{where}: needs old_name and into_name")
+            if old.lower() == into.lower():
+                raise CatalogError(f"{where}: {old!r} can't merge into itself")
+            if into.lower() not in wanted:
+                raise CatalogError(f"{where}: {into!r} isn't in exercises.csv")
+            if old.lower() in wanted:
+                raise CatalogError(f"{where}: {old!r} is still in exercises.csv (delete its row)")
+            merges.append((old, into))
+    sources = [o.lower() for o, _ in merges]
+    for old, _ in merges:
+        if sources.count(old.lower()) > 1:
+            raise CatalogError(f"merges.csv: {old!r} is merged twice")
+    return merges
+
+
+def move_rows(db: Session, source: Exercise, target: Exercise) -> tuple[int, int]:
+    """Points every log entry and routine row at `source` to `target` instead; returns how many
+    of each. Doesn't commit. Those two tables are everything that refers to an exercise, so
+    afterwards nothing points at the source. Shared by merges and app.fold."""
+    logs = db.execute(
+        update(LogEntry)
+        .where(LogEntry.exercise_id == source.id)
+        .values(exercise_id=target.id)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    routine_rows = db.execute(
+        update(RoutineExercise)
+        .where(RoutineExercise.exercise_id == source.id)
+        .values(exercise_id=target.id)
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    db.expire_all()
+    return logs, routine_rows
+
+
+def _uses(db: Session, exercise: Exercise) -> tuple[int, int]:
+    logs = db.scalar(select(func.count()).where(LogEntry.exercise_id == exercise.id))
+    rows = db.scalar(select(func.count()).where(RoutineExercise.exercise_id == exercise.id))
+    return logs or 0, rows or 0
+
+
+def _merge_differences(source: Exercise, target: Row) -> list[str]:
+    """Why moving source's logs to target would change what they mean (empty when it wouldn't)."""
+    out = []
+    if source.equipment != target.equipment:
+        out.append(f"equipment {source.equipment} vs {target.equipment}")
+    if source.measure != target.measure:
+        out.append(f"measure {source.measure} vs {target.measure}")
+    if (source.body_weight_pct, bool(source.assisted)) != (target.body_weight_pct, target.assisted):
+        out.append("body weight settings differ")
+    return out
+
+
 # Words naming the equipment itself, dropped from a name when they match its equipment column:
 # "Barbell Bench Press" (Barbell) is the same lift as "Bench Press" (Barbell).
 EQUIPMENT_WORDS = {
@@ -247,8 +334,9 @@ def _muscles(text: str | None, where: str) -> tuple[str, ...]:
     return names
 
 
-def plan(db: Session, rows: list[Row], renames) -> Plan:
-    """Works out the changes without writing anything."""
+def plan(db: Session, rows: list[Row], renames, merges=()) -> Plan:
+    """Works out the changes without writing anything. Raises CatalogError for a merge that
+    would change what the logged numbers mean."""
     result = Plan()
     catalog = {
         e.name.lower(): e for e in db.scalars(select(Exercise).where(Exercise.user_id.is_(None)))
@@ -297,6 +385,19 @@ def plan(db: Session, rows: list[Row], renames) -> Plan:
     for key, e in catalog.items():
         if key not in wanted and e.retired_at is None:
             result.retire.append(e.name)
+
+    by_row = {r.name.lower(): r for r in rows}
+    for old, into in merges:
+        source = catalog.get(old.lower())
+        if source is None:
+            result.skipped.append(f"merge {old} -> {into}: {old} isn't in the catalog")
+            continue
+        target = by_row[into.lower()]
+        if why := _merge_differences(source, target):
+            raise CatalogError(f"merges.csv: {old} -> {into}: {'; '.join(why)}")
+        logs, routine_rows = _uses(db, source)
+        if logs or routine_rows:
+            result.merge.append(Merge(source.name, target.name, logs, routine_rows))
     return result
 
 
@@ -340,12 +441,15 @@ def apply(db: Session, changes: Plan) -> None:
                 imported=row.imported,
             )
         )
+    db.flush()  # a merge may move rows into an exercise added just now
+    for m in changes.merge:
+        move_rows(db, by_name(m.source), by_name(m.target))
     db.commit()
 
 
 def sync(db: Session, write: bool, directory: Path = CATALOG_DIR) -> Plan:
     rows, renames = read_catalog(directory)
-    changes = plan(db, rows, renames)
+    changes = plan(db, rows, renames, read_merges(rows, directory))
     if write and not changes.empty():
         apply(db, changes)
     return changes
