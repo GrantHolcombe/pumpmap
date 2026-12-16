@@ -87,6 +87,12 @@ there's nothing to compare it with.
   each k6 run measures exactly one change and the catalog's cost isn't mixed up with an unrelated
   speed-up. The fix ships with a test that pins each list route's query count and fails if it
   grows with the data; it failed against the old code (7 to 27 queries) before it passed.
+- **Fix the serializer before caching it** (2026-12-16). The run after the expansion showed the
+  database was only 9 of the list's 93 ms in the API; the rest was Python checking each of 727
+  rows twice against response models. Edge caching alone would have hidden that on most loads
+  and still paid it on every cache miss, so I put the cheap server fix first, as its own k6 run:
+  build the rows in one pass, with a test that the JSON stays byte for byte the same. Then the
+  edge caching run measured only what caching added.
 
 **Why:** "I made it faster" means little without numbers. Measuring before, after the expansion
 and after the fix gives a three-point story: the baseline, the cost of growth and what the
