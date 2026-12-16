@@ -103,6 +103,23 @@ describe("ExerciseBrowser", () => {
     expect(rows(w).map((r) => r.text())).toEqual([expect.stringContaining("Lift 799")]);
   });
 
+  it("search lists our own exercises before imported ones on the same match", async () => {
+    const list = bigCatalog();
+    list.push(
+      { ...list[0]!, id: 9001, name: "Zottman Curl", imported: true, logged: 9 },
+      { ...list[0]!, id: 9002, name: "Barbell Curl", imported: false },
+      { ...list[0]!, id: 9003, name: "Cable Curl", imported: false },
+    );
+    const w = mountIt({}, list);
+    await w.find("input").setValue("curl");
+    // All three "contain" curl; ours first even though Zottman Curl is logged more.
+    expect(rows(w).map((r) => r.text().split("\n")[0])).toEqual([
+      expect.stringContaining("Barbell Curl"),
+      expect.stringContaining("Cable Curl"),
+      expect.stringContaining("Zottman Curl"),
+    ]);
+  });
+
   it("caps a broad search at 50 and says so", async () => {
     const w = mountIt();
     await w.find("input").setValue("lift");

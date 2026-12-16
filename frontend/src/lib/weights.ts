@@ -18,6 +18,8 @@ const START_LB: { match: (k: Kind) => boolean; values: number[] }[] = [
   { match: (k) => k.equipment === "Dumbbell" && k.muscle_group === "Legs", values: [20, 30, 40, 50] },
   { match: (k) => k.equipment === "Dumbbell", values: [10, 15, 20, 25] },
   { match: (k) => k.equipment === "Kettlebell", values: [15, 25, 35, 45] },
+  // Wall balls are 14 and 20 lb; slams and throws run lighter to heavier around them.
+  { match: (k) => k.equipment === "Medicine Ball", values: [10, 14, 20, 30] },
   { match: (k) => k.equipment === "Bodyweight", values: [0, 10, 25, 45] },
 ];
 // For equipment none of those match.

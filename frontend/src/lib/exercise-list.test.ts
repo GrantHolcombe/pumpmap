@@ -3,6 +3,7 @@ import {
   CUSTOM,
   chipsFor,
   matchTier,
+  oursFirst,
   passesChip,
   rankSearch,
   sectionsOf,
@@ -67,6 +68,12 @@ describe("rankSearch", () => {
       "Curl Imported",
     ]);
   });
+  it("oursFirst puts our own (and custom) exercises before imported ones", () => {
+    const list = [ex("Zottman Curl", { imported: true, logged: 20 }), ex("Barbell Curl"), ex("My Curl", { custom: true })];
+    expect(rankSearch("curl", list, [oursFirst]).map((e) => e.name)).toEqual(["Barbell Curl", "My Curl", "Zottman Curl"]);
+    // An exact match still beats the tier.
+    expect(rankSearch("zottman curl", list, [oursFirst])[0]!.name).toBe("Zottman Curl");
+  });
   it("finds nothing for an empty query", () => {
     expect(rankSearch("", [ex("Bench Press")])).toEqual([]);
   });
@@ -88,6 +95,20 @@ describe("yourExercises", () => {
 });
 
 describe("sectionsOf", () => {
+  it("lists our own exercises before imported ones in a section, each A–Z", () => {
+    const [legs] = sectionsOf([
+      ex("Alternate Leg Diagonal Bound", { muscle_group: "Legs", imported: true }),
+      ex("Zercher Squat", { muscle_group: "Legs", imported: true }),
+      ex("Back Squat", { muscle_group: "Legs" }),
+      ex("My Sled Push", { muscle_group: "Legs", custom: true }),
+    ]);
+    expect(legs!.exercises.map((e) => e.name)).toEqual([
+      "Back Squat",
+      "My Sled Push",
+      "Alternate Leg Diagonal Bound",
+      "Zercher Squat",
+    ]);
+  });
   it("groups by muscle in browsing order, each A–Z", () => {
     const sections = sectionsOf([
       ex("Treadmill", { muscle_group: "Cardio" }),

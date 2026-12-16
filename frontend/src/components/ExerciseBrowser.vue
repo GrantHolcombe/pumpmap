@@ -11,7 +11,7 @@ const openSections = new Map<string, Set<string>>();
 // (mode "link") or buttons that emit `pick` (mode "pick"). Logic lives in lib/exercise-list.ts.
 import { computed, ref } from "vue";
 import type { Exercise } from "../lib/api";
-import { chipsFor, passesChip, rankSearch, sectionsOf, yourExercises } from "../lib/exercise-list";
+import { chipsFor, oursFirst, passesChip, rankSearch, sectionsOf, yourExercises } from "../lib/exercise-list";
 
 const props = withDefaults(
   defineProps<{
@@ -37,7 +37,7 @@ const MAX_HITS = 50;
 const chips = computed(() => chipsFor(props.exercises));
 const filtered = computed(() => props.exercises.filter((e) => passesChip(e, chip.value)));
 const searching = computed(() => query.value.trim() !== "");
-const hits = computed(() => (searching.value ? rankSearch(query.value, filtered.value) : []));
+const hits = computed(() => (searching.value ? rankSearch(query.value, filtered.value, [oursFirst]) : []));
 const mine = computed(() => yourExercises(filtered.value, new Set(props.except)));
 const sections = computed(() => sectionsOf(filtered.value));
 

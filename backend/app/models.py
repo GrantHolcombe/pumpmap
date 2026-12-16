@@ -190,6 +190,11 @@ class Exercise(Base):
     secondary_muscles: Mapped[list[str]] = mapped_column(
         ARRAY(String(20)), server_default=text("'{}'"), default=list
     )
+    # Migration 0022: the free-exercise-db id a catalog row came from or was matched to (see
+    # catalog/README.md). NULL for our own unmatched exercises and for custom ones.
+    source_id: Mapped[str | None] = mapped_column(String(80))
+    # True for rows the import added (search ranks our own first on the same match).
+    imported: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
 
     __table_args__ = (
         CheckConstraint("measure IN ('reps', 'time', 'distance')", name="exercise_measure"),
@@ -218,6 +223,12 @@ class Exercise(Base):
             func.lower(name),
             unique=True,
             postgresql_where=text("user_id IS NULL"),
+        ),
+        Index(
+            "exercise_source_id",
+            source_id,
+            unique=True,
+            postgresql_where=text("source_id IS NOT NULL"),
         ),
         Index(
             "exercise_user_name",
