@@ -30,14 +30,22 @@ there's nothing to compare it with.
   how much of the loss it wins back.
 - **Rate limiting moved ahead of the Pro launch.** It had been grouped with the speed work, but
   it's a security control, and it should be in place before taking live payments.
+- **Fix what the baseline found, one change per run** (2026-12-16). The baseline turned up
+  something nobody was looking for: `/api/workouts` ran 21 queries a call and
+  `/api/exercises/recent` 11, one per item (an N+1). I had that fixed before the catalog work, so
+  each k6 run measures exactly one change and the catalog's cost isn't mixed up with an unrelated
+  speed-up. The fix ships with a test that pins each list route's query count and fails if it
+  grows with the data; it failed against the old code (7 to 27 queries) before it passed.
 
 **Why:** "I made it faster" means little without numbers. Measuring before, after the expansion
 and after the fix gives a three-point story: the baseline, the cost of growth and what the
-optimization recovered.
+optimization recovered. Measuring first also paid off before any of that: it found the N+1.
 
 **Results (fill in as they land):** baseline p50/p95 for `/api/exercises` 103.5/124.3 ms end to
-end, 15.4/23.2 ms in the API (payload 17.3 KB, 2026-12-16); after the expansion ___ (payload ___
-KB); after edge caching ___. Details in `docs/PERFORMANCE.md`.
+end, 15.4/23.2 ms in the API (payload 17.3 KB, 2026-12-16); N+1 fix: `/api/workouts` 21 to 8
+queries, API time p50 96 to 50 ms, 186 to 142 ms end to end, and `/api/exercises/recent` 11 to 4
+queries, 50 to 25 ms in the API (2026-12-16); after the expansion ___ (payload ___ KB); after
+edge caching ___. Details in `docs/PERFORMANCE.md`.
 
 ---
 
