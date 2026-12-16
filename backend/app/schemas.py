@@ -211,6 +211,12 @@ class ExerciseOut(BaseModel):
     secondary_muscles: list[Muscle] = []
 
 
+class ExerciseListOut(ExerciseOut):
+    """A row of GET /api/exercises: how many entries this user has logged against it."""
+
+    logged: int = 0
+
+
 # Share of body weight one rep moves (Pull-Up 100, Push-Up 64), as in the catalog CSV.
 BodyWeightPct = Annotated[int, Field(ge=1, le=100)]
 

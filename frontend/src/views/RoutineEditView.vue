@@ -12,7 +12,7 @@ import { api, type Exercise, type Routine } from "../lib/api";
 import { askPro, hasPro, needsPro } from "../lib/pro";
 import { session } from "../lib/session";
 import { useStartRoutine } from "../lib/start-routine";
-import { matches } from "../lib/lifting";
+import ExerciseBrowser from "../components/ExerciseBrowser.vue";
 
 const props = defineProps<{ id: number | null }>();
 const router = useRouter();
@@ -51,10 +51,6 @@ onMounted(async () => {
     loading.value = false;
   }
 });
-
-const results = computed(() =>
-  query.value.trim() ? catalog.value.filter((e) => matches(query.value, e)).slice(0, 8) : [],
-);
 
 function add(exercise: Exercise) {
   if (items.value.length < MAX) items.value = [...items.value, exercise];
@@ -173,25 +169,20 @@ async function remove() {
       </div>
 
       <div v-if="!readOnly">
-        <label class="label" for="routine-add">Add an exercise</label>
-        <input
-          id="routine-add"
-          v-model="query"
-          class="input"
-          type="search"
+        <ExerciseBrowser
+          v-model:query="query"
+          :exercises="catalog"
+          mode="pick"
+          list-key="routine"
+          input-id="routine-add"
+          label="Add an exercise"
           placeholder="Search: bench, squat, cable…"
-          autocomplete="off"
-          enterkeyhint="search"
-          @keydown.enter.prevent="results[0] && add(results[0])"
-        />
-        <ul v-if="results.length" class="list results">
-          <li v-for="e in results" :key="e.id">
-            <button type="button" class="list-row pick" @click="add(e)">
-              <span class="grow">{{ e.name }}<small>{{ e.equipment }} · {{ e.muscle_group }}</small></span>
-              <span class="plus" aria-hidden="true">+</span>
-            </button>
-          </li>
-        </ul>
+          @pick="add"
+        >
+          <template #empty>
+            <p class="muted">Nothing matches "{{ query }}". Add it as a custom exercise from Home.</p>
+          </template>
+        </ExerciseBrowser>
       </div>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -252,29 +243,6 @@ async function remove() {
 }
 .hint {
   margin: 0;
-}
-.results {
-  margin-top: 8px;
-}
-.pick {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-height: var(--tap);
-  padding: 10px 16px;
-  cursor: pointer;
-}
-.pick:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: -3px;
-}
-.plus {
-  color: var(--accent);
-  font-size: 1.4rem;
-  font-weight: 600;
 }
 .danger-link {
   color: var(--danger);

@@ -70,6 +70,8 @@ export interface Exercise {
   custom: boolean;
   /** Taken out of the catalog; still opens for anyone with history. */
   retired: boolean;
+  /** Entries this user logged against it; only GET /api/exercises sends it. */
+  logged?: number;
   /** Share of body weight one rep moves (Pull-Up 100, Push-Up 64); null for weighted exercises. */
   body_weight_pct?: number | null;
   /** The logged weight is help (Assisted Pull-Up): load = body weight share − assist. */

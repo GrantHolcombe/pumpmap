@@ -161,7 +161,9 @@ What it says:
   request on a new copy adds (the first Neon connection) needs the fixed `ms`: next run. Peak
   memory 189 MB of 512.
 - **The exercise list is 17.3 KB** for about 90 exercises, before compression. The
-  free-exercise-db import (about 900) is the next measurement.
+  free-exercise-db import (about 900) is the next measurement. Since this run each row also
+  carries `logged` (your entry count, for Your exercises and search ranking) from a grouped count
+  joined into the same query, so still 2 queries; the import's run measures both together.
 
 ### After the N+1 fix, 2026-12-16 (PR #66)
 
