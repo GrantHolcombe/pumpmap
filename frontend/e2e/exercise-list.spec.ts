@@ -1,0 +1,48 @@
+import { expect, test } from "./fixtures";
+
+// The exercise list that scales to ~800 (components/ExerciseBrowser.vue): closed muscle-group
+// sections, a flat ranked search, Your exercises.
+
+test("open a section, log from it, and come back to it still open", async ({ page, signIn }) => {
+  await signIn();
+  const legs = page.locator("details").filter({ has: page.locator("summary", { hasText: /^Legs/ }) });
+  await expect(legs).not.toHaveAttribute("open");
+  await expect(page.getByRole("link", { name: /^Hip Thrust/ })).toHaveCount(0);
+
+  await legs.locator("summary").click();
+  await expect(legs).toHaveAttribute("open", "");
+  await legs.getByRole("link", { name: /^Hip Thrust/ }).click();
+  await expect(page.getByRole("heading", { name: "Hip Thrust" })).toBeVisible();
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("135");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByRole("status")).toHaveText("Logged");
+
+  await page.getByRole("button", { name: "Back" }).click();
+  await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Hip Thrust/ }).first()).toBeVisible();
+  await expect(legs).toHaveAttribute("open", "");
+});
+
+test("search finds an exercise in a closed section, ranked first", async ({ page, signIn }) => {
+  await signIn();
+  await expect(page.locator("details[open]")).toHaveCount(0);
+  await page.getByLabel("Find an exercise").fill("romanian deadlift");
+  const results = page.getByRole("list", { name: "Search results" });
+  // Starts with beats contains: Romanian Deadlift before Dumbbell Romanian Deadlift.
+  await expect(results.getByRole("link").first()).toHaveAccessibleName(/^Romanian Deadlift/);
+  await expect(results.getByRole("link", { name: /^Dumbbell Romanian Deadlift/ })).toBeVisible();
+  await results.getByRole("link").first().click();
+  await expect(page.getByRole("heading", { name: "Romanian Deadlift" })).toBeVisible();
+});
+
+test("the routine editor picks from the same sections", async ({ page, signIn }) => {
+  await signIn();
+  await page.goto("/routines/new");
+  await page.getByLabel("Name").fill("Core day");
+  await page.locator("summary", { hasText: /^Core/ }).click();
+  await page.getByRole("button", { name: /^Plank/ }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Plank" }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Save routine" }).click();
+  await expect(page).toHaveURL("/routines");
+  await expect(page.getByText("Plank")).toBeVisible();
+});

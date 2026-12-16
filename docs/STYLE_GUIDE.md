@@ -121,6 +121,15 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   future pick snaps back to today with a short note. It also undoes iOS's wide intrinsic width
   (`appearance: none; min-width: 0`), which pushed the picker off narrow dialogs. The primary
   button names a non-today date ("Log for Fri, Nov 20"), and a ghost "Today" button resets it.
+- **Exercise list** (`components/ExerciseBrowser.vue`, logic in `lib/exercise-list.ts`; Home and
+  the routine editor): search and equipment chips on top; Home's Recent; then **Your exercises**
+  (everything you've logged, most used first, minus what Recent shows) and every exercise in
+  collapsed muscle-group sections, native `<details>`/`<summary>` rows reading "Legs (26)" with a
+  › that turns down when open. Chips narrow the sections and their counts. Open sections are
+  remembered per list until a reload, and a closed section renders no rows. Typing switches to one
+  flat list of hits, ranked exact → starts with → contains → other matches, then ones you've
+  logged, capped at 50 with a "type more" note. Home rows open the exercise; the editor's rows
+  are buttons with a + and Enter adds the top hit.
 - **Custom exercises** show a small accent `.tag` ("Custom") before their detail line, a
   "Custom" filter chip appears first once you have one, and an empty search offers to add the
   query as a custom exercise.

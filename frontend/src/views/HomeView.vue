@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import DateField from "../components/DateField.vue";
+import ExerciseBrowser from "../components/ExerciseBrowser.vue";
 import ExerciseFormDialog from "../components/ExerciseFormDialog.vue";
 import PasskeyOffer from "../components/PasskeyOffer.vue";
 import RoutineProgress from "../components/RoutineProgress.vue";
@@ -14,7 +15,6 @@ import {
   formatDay,
   formatEntry,
   formatShort,
-  matches,
   relativeDay,
   shiftDay,
   today,
@@ -23,8 +23,6 @@ import {
 
 const router = useRouter();
 const route = useRoute();
-// The filter chip that shows only your own exercises (not an equipment type).
-const CUSTOM = "Custom";
 
 const exercises = ref<Exercise[]>([]);
 const recent = ref<RecentExercise[]>([]);
@@ -65,18 +63,6 @@ const unfinished = computed(() =>
     .filter((r) => r.next),
 );
 
-const equipmentTypes = computed(() => {
-  const types = [...new Set(exercises.value.map((e) => e.equipment))].sort();
-  return exercises.value.some((e) => e.custom) ? [CUSTOM, ...types] : types;
-});
-
-const results = computed(() =>
-  exercises.value.filter((e) => {
-    const filter = equipment.value;
-    const passes = !filter || (filter === CUSTOM ? e.custom : e.equipment === filter);
-    return passes && matches(query.value, e);
-  }),
-);
 
 // Day view: the Recent area can show everything logged on one day instead. The day lives in the
 // URL (?day=2026-11-20), so going into an exercise and back returns to the same day.
@@ -154,9 +140,10 @@ async function create(fields: ExerciseFields) {
 
 const searching = computed(() => query.value.trim() !== "" || equipment.value !== null);
 
-function toggleEquipment(type: string) {
-  equipment.value = equipment.value === type ? null : type;
-}
+// While Recent is on screen, Your exercises leaves its exercises out.
+const recentIds = computed(() =>
+  searching.value || viewDay.value ? [] : recent.value.map((r) => r.exercise.id),
+);
 </script>
 
 <template>
@@ -187,150 +174,128 @@ function toggleEquipment(type: string) {
 
     <PasskeyOffer />
 
-    <label class="label" for="search">Find an exercise</label>
-    <input
-      id="search"
-      v-model="query"
-      class="input"
-      type="search"
-      placeholder="Bench, squat, cable, legs…"
-      autocomplete="off"
-      enterkeyhint="search"
-    />
-    <div class="chips" role="group" aria-label="Filter by equipment" style="margin-top: 10px">
-      <button
-        v-for="type in equipmentTypes"
-        :key="type"
-        class="chip"
-        :aria-pressed="equipment === type"
-        @click="toggleEquipment(type)"
-      >
-        {{ type }}
+    <ExerciseBrowser
+      v-model:query="query"
+      v-model:chip="equipment"
+      :exercises="exercises"
+      mode="link"
+      list-key="home"
+      input-id="search"
+      label="Find an exercise"
+      :except="recentIds"
+    >
+      <button type="button" class="btn btn-ghost add" @click="openCreate">
+        + New custom exercise
       </button>
-    </div>
-    <button type="button" class="btn btn-ghost add" @click="openCreate">
-      + New custom exercise
-    </button>
 
-    <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <p v-else-if="loading" class="muted">Loading…</p>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-else-if="loading" class="muted">Loading…</p>
 
-    <template v-else-if="!searching && (recent.length || viewDay || unfinished.length)">
-      <div class="section-head">
-        <h2>{{ viewDay ? formatDay(viewDay) : "Recent" }}</h2>
-        <span v-if="!viewDay" class="links">
-          <RouterLink to="/summary" class="btn btn-ghost link">Weekly summary</RouterLink>
-          <button type="button" class="btn btn-ghost link" @click="openDay(today())">View a day</button>
-        </span>
-        <span v-else class="links">
-          <RouterLink v-if="dayHasEntries" :to="`/day/${viewDay}`" class="btn btn-ghost link">Daily summary</RouterLink>
-          <button v-else type="button" class="btn btn-ghost link" disabled>Daily summary</button>
-          <button type="button" class="btn btn-ghost link" @click="openDay(null)">Back to recent</button>
-        </span>
-      </div>
-
-      <template v-if="viewDay">
-        <DateField
-          id="view-day"
-          :model-value="viewDay"
-          label="Day to show"
-          hide-label
-          @update:model-value="openDay"
-        >
-          <button
-            type="button"
-            class="btn icon-btn"
-            aria-label="Previous day"
-            @click="openDay(shiftDay(viewDay, -1))"
-          >
-            ‹
-          </button>
-          <button
-            type="button"
-            class="btn icon-btn"
-            aria-label="Next day"
-            :disabled="viewDay >= today()"
-            @click="openDay(shiftDay(viewDay, 1))"
-          >
-            ›
-          </button>
-        </DateField>
-        <p v-if="dayError" class="error" role="alert">{{ dayError }}</p>
-        <p v-else-if="dayLoading && !dayEntries.length && !dayRuns.length" class="muted">Loading…</p>
-        <!-- Following a routine: its exercises in order, with what's next. -->
-        <div v-if="dayRuns.length" class="day-runs">
-          <RoutineProgress v-for="w in dayRuns" :key="w.id" :run="w" :day="viewDay" @deleted="runDeleted" />
-        </div>
-        <template v-if="dayRows.length">
-          <ul class="list day-list" :aria-label="`Logged on ${formatDay(viewDay)}`">
-            <li v-for="g in dayRows" :key="g.exercise.id">
-              <RouterLink :to="`/exercise/${g.exercise.id}`" class="list-row">
-                <span class="grow">
-                  {{ g.exercise.name }}
-                  <small>{{ g.entries.map(formatShort).join(", ") }}</small>
-                </span>
-                <span aria-hidden="true" class="muted">›</span>
-              </RouterLink>
-            </li>
-          </ul>
-        </template>
-        <p v-if="!dayLoading && !dayError && !dayEntries.length && dayRuns.length" class="muted">
-          Nothing logged yet. Start with the first exercise above.
-        </p>
-        <p v-else-if="!dayLoading && !dayError && !dayEntries.length" class="muted">
-          Nothing logged on {{ formatDay(viewDay) }}.
-        </p>
-      </template>
-
-      <template v-else>
-        <RouterLink
-          v-for="u in unfinished"
-          :key="u.run.id"
-          :to="`/?day=${today()}`"
-          class="card continue"
-          :aria-label="`Continue ${u.run.name}: ${u.done} of ${u.total} done, next ${u.next!.exercise.name}`"
-        >
-          <span class="grow">
-            <small class="muted">Continue today's routine</small>
-            <strong>{{ u.run.name }}</strong>
-            <small class="muted">{{ u.done }} of {{ u.total }} · next {{ u.next!.exercise.name }}</small>
+      <template v-else-if="!searching && (recent.length || viewDay || unfinished.length)">
+        <div class="section-head">
+          <h2>{{ viewDay ? formatDay(viewDay) : "Recent" }}</h2>
+          <span v-if="!viewDay" class="links">
+            <RouterLink to="/summary" class="btn btn-ghost link">Weekly summary</RouterLink>
+            <button type="button" class="btn btn-ghost link" @click="openDay(today())">View a day</button>
           </span>
-          <span aria-hidden="true" class="muted">›</span>
-        </RouterLink>
-      </template>
-      <ul v-if="!viewDay" class="list">
-        <li v-for="r in recent" :key="r.exercise.id">
-          <RouterLink :to="`/exercise/${r.exercise.id}`" class="list-row">
-            <span class="grow">
-              {{ r.exercise.name }}
-              <small>{{ formatEntry(r.last) }} · {{ relativeDay(r.last.performed_at) }}</small>
-            </span>
-            <span aria-hidden="true" class="muted">›</span>
-          </RouterLink>
-        </li>
-      </ul>
-    </template>
+          <span v-else class="links">
+            <RouterLink v-if="dayHasEntries" :to="`/day/${viewDay}`" class="btn btn-ghost link">Daily summary</RouterLink>
+            <button v-else type="button" class="btn btn-ghost link" disabled>Daily summary</button>
+            <button type="button" class="btn btn-ghost link" @click="openDay(null)">Back to recent</button>
+          </span>
+        </div>
 
-    <template v-if="!loading && !error">
-      <h2>{{ searching ? `${results.length} ${results.length === 1 ? "match" : "matches"}` : "All exercises" }}</h2>
-      <ul v-if="results.length" class="list">
-        <li v-for="e in results" :key="e.id">
-          <RouterLink :to="`/exercise/${e.id}`" class="list-row">
+        <template v-if="viewDay">
+          <DateField
+            id="view-day"
+            :model-value="viewDay"
+            label="Day to show"
+            hide-label
+            @update:model-value="openDay"
+          >
+            <button
+              type="button"
+              class="btn icon-btn"
+              aria-label="Previous day"
+              @click="openDay(shiftDay(viewDay, -1))"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              class="btn icon-btn"
+              aria-label="Next day"
+              :disabled="viewDay >= today()"
+              @click="openDay(shiftDay(viewDay, 1))"
+            >
+              ›
+            </button>
+          </DateField>
+          <p v-if="dayError" class="error" role="alert">{{ dayError }}</p>
+          <p v-else-if="dayLoading && !dayEntries.length && !dayRuns.length" class="muted">Loading…</p>
+          <!-- Following a routine: its exercises in order, with what's next. -->
+          <div v-if="dayRuns.length" class="day-runs">
+            <RoutineProgress v-for="w in dayRuns" :key="w.id" :run="w" :day="viewDay" @deleted="runDeleted" />
+          </div>
+          <template v-if="dayRows.length">
+            <ul class="list day-list" :aria-label="`Logged on ${formatDay(viewDay)}`">
+              <li v-for="g in dayRows" :key="g.exercise.id">
+                <RouterLink :to="`/exercise/${g.exercise.id}`" class="list-row">
+                  <span class="grow">
+                    {{ g.exercise.name }}
+                    <small>{{ g.entries.map(formatShort).join(", ") }}</small>
+                  </span>
+                  <span aria-hidden="true" class="muted">›</span>
+                </RouterLink>
+              </li>
+            </ul>
+          </template>
+          <p v-if="!dayLoading && !dayError && !dayEntries.length && dayRuns.length" class="muted">
+            Nothing logged yet. Start with the first exercise above.
+          </p>
+          <p v-else-if="!dayLoading && !dayError && !dayEntries.length" class="muted">
+            Nothing logged on {{ formatDay(viewDay) }}.
+          </p>
+        </template>
+
+        <template v-else>
+          <RouterLink
+            v-for="u in unfinished"
+            :key="u.run.id"
+            :to="`/?day=${today()}`"
+            class="card continue"
+            :aria-label="`Continue ${u.run.name}: ${u.done} of ${u.total} done, next ${u.next!.exercise.name}`"
+          >
             <span class="grow">
-              {{ e.name }}
-              <small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }} · {{ e.muscle_group }}</small>
+              <small class="muted">Continue today's routine</small>
+              <strong>{{ u.run.name }}</strong>
+              <small class="muted">{{ u.done }} of {{ u.total }} · next {{ u.next!.exercise.name }}</small>
             </span>
             <span aria-hidden="true" class="muted">›</span>
           </RouterLink>
-        </li>
-      </ul>
-      <div v-else class="empty">
-        <p class="muted">Nothing matches "{{ query }}". Try fewer words, or add it yourself.</p>
-        <button v-if="query.trim()" type="button" class="btn btn-block" @click="openCreate">
-          Add "{{ query.trim() }}" as a custom exercise
-        </button>
-      </div>
-    </template>
+        </template>
+        <ul v-if="!viewDay" class="list">
+          <li v-for="r in recent" :key="r.exercise.id">
+            <RouterLink :to="`/exercise/${r.exercise.id}`" class="list-row">
+              <span class="grow">
+                {{ r.exercise.name }}
+                <small>{{ formatEntry(r.last) }} · {{ relativeDay(r.last.performed_at) }}</small>
+              </span>
+              <span aria-hidden="true" class="muted">›</span>
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
+
+      <template #empty>
+        <div class="empty">
+          <p class="muted">Nothing matches "{{ query }}". Try fewer words, or add it yourself.</p>
+          <button type="button" class="btn btn-block" @click="openCreate">
+            Add "{{ query.trim() }}" as a custom exercise
+          </button>
+        </div>
+      </template>
+    </ExerciseBrowser>
 
     <ExerciseFormDialog
       :open="creating"

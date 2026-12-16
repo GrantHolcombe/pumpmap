@@ -20,6 +20,7 @@ PINNED = {
     "/api/exercises/recent": 4,
     "/api/logs": 4,
     "/api/routines": 4,
+    "/api/exercises": 3,
 }
 
 EXERCISES = ["Back Squat", "Bench Press", "Deadlift", "Overhead Press", "Barbell Row"]
@@ -72,6 +73,7 @@ def _urls():
         "/api/exercises/recent": "/api/exercises/recent",
         "/api/logs": f"/api/logs?{day}",
         "/api/routines": "/api/routines",
+        "/api/exercises": "/api/exercises",
     }
 
 

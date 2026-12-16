@@ -11,6 +11,31 @@ def test_catalog_is_seeded(client, signed_in):
     assert len(rows) > 50
 
 
+def test_exercise_list_counts_only_your_own_entries(client, signed_in):
+    """`logged` feeds Your exercises and search ranking; someone else's entries never count."""
+    me = signed_in()
+    bench = exercise_id(client, me, "Bench Press")
+    squat = exercise_id(client, me, "Back Squat")
+    other = signed_in("someone@example.com")
+
+    def log(headers, exercise, weight):
+        body = {"weight": weight, "reps": 5, "sets": 1}
+        res = client.post(f"/api/exercises/{exercise}/logs", json=body, headers=headers)
+        assert res.status_code == 201, res.text
+
+    for _ in range(3):
+        log(me, bench, 135)
+    log(me, squat, 185)
+    log(other, squat, 95)
+
+    def logged(headers):
+        rows = client.get("/api/exercises", headers=headers).json()
+        return {e["name"]: e["logged"] for e in rows if e["logged"]}
+
+    assert logged(me) == {"Bench Press": 3, "Back Squat": 1}
+    assert logged(other) == {"Back Squat": 1}
+
+
 def test_log_and_read_back(client, signed_in):
     headers = signed_in()
     bench = exercise_id(client, headers, "Bench Press")

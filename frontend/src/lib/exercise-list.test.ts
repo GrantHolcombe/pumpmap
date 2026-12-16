@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  CUSTOM,
+  chipsFor,
+  matchTier,
+  passesChip,
+  rankSearch,
+  sectionsOf,
+  yourExercises,
+  type ListExercise,
+} from "./exercise-list";
+
+let nextId = 1;
+const ex = (name: string, more: Partial<ListExercise> = {}): ListExercise => ({
+  id: nextId++,
+  name,
+  equipment: "Barbell",
+  muscle_group: "Chest",
+  custom: false,
+  logged: 0,
+  ...more,
+});
+
+describe("matchTier", () => {
+  const bench = ex("Bench Press");
+  it("ranks exact, starts with, contains, then other matches", () => {
+    expect(matchTier("bench press", bench)).toBe(0);
+    expect(matchTier("Bench", bench)).toBe(1);
+    expect(matchTier("press", bench)).toBe(2);
+    expect(matchTier("press bench", bench)).toBe(3); // words in any order
+    expect(matchTier("barbell", bench)).toBe(3); // equipment
+    expect(matchTier("squat", bench)).toBeNull();
+    expect(matchTier("  ", bench)).toBeNull();
+  });
+  it("treats hyphens as spaces", () => {
+    expect(matchTier("pull up", ex("Pull-Up"))).toBe(0);
+  });
+});
+
+describe("rankSearch", () => {
+  it("puts tier first, then logged, then A–Z", () => {
+    const list = [
+      ex("Incline Bench Press"),
+      ex("Bench Press Machine", { logged: 0 }),
+      ex("Bench Press"),
+      ex("Close-Grip Bench Press", { logged: 9 }),
+      ex("Bench Dip", { logged: 2 }),
+    ];
+    expect(rankSearch("bench", list).map((e) => e.name)).toEqual([
+      "Bench Dip", // starts with, logged
+      "Bench Press",
+      "Bench Press Machine",
+      "Close-Grip Bench Press", // contains, logged
+      "Incline Bench Press",
+    ]);
+  });
+  it("keeps an exact match first even over a much-used one", () => {
+    const list = [ex("Back Squat Pause", { logged: 50 }), ex("Back Squat")];
+    expect(rankSearch("back squat", list)[0]!.name).toBe("Back Squat");
+  });
+  it("applies extra keys after the tier and before logged", () => {
+    const ours = ex("Curl Ours");
+    const imported = ex("Curl Imported", { logged: 5 });
+    const isImported = (e: ListExercise) => (e === imported ? 1 : 0);
+    expect(rankSearch("curl", [imported, ours], [isImported]).map((e) => e.name)).toEqual([
+      "Curl Ours",
+      "Curl Imported",
+    ]);
+  });
+  it("finds nothing for an empty query", () => {
+    expect(rankSearch("", [ex("Bench Press")])).toEqual([]);
+  });
+});
+
+describe("yourExercises", () => {
+  it("lists only what you've logged, most used first, minus Recent", () => {
+    const a = ex("Row", { logged: 3 });
+    const b = ex("Squat", { logged: 7 });
+    const c = ex("Curl", { logged: 3 });
+    const d = ex("Never");
+    const e = ex("In Recent", { logged: 20 });
+    expect(yourExercises([a, b, c, d, e], new Set([e.id])).map((x) => x.name)).toEqual([
+      "Squat",
+      "Curl",
+      "Row",
+    ]);
+  });
+});
+
+describe("sectionsOf", () => {
+  it("groups by muscle in browsing order, each A–Z", () => {
+    const sections = sectionsOf([
+      ex("Treadmill", { muscle_group: "Cardio" }),
+      ex("Squat", { muscle_group: "Legs" }),
+      ex("Fly", { muscle_group: "Chest" }),
+      ex("Bench", { muscle_group: "Chest" }),
+      ex("Neck Curl", { muscle_group: "Neck" }),
+    ]);
+    expect(sections.map((s) => s.group)).toEqual(["Chest", "Legs", "Cardio", "Neck"]);
+    expect(sections[0]!.exercises.map((e) => e.name)).toEqual(["Bench", "Fly"]);
+  });
+  it("handles a catalog of ~800", () => {
+    const groups = ["Chest", "Back", "Legs", "Arms"];
+    const big = Array.from({ length: 800 }, (_, i) => ex(`Lift ${i}`, { muscle_group: groups[i % 4]! }));
+    const sections = sectionsOf(big);
+    expect(sections).toHaveLength(4);
+    expect(sections.reduce((n, s) => n + s.exercises.length, 0)).toBe(800);
+  });
+});
+
+describe("chips", () => {
+  it("offers Custom first once you have one", () => {
+    expect(chipsFor([ex("A", { equipment: "Cable" }), ex("B")])).toEqual(["Barbell", "Cable"]);
+    expect(chipsFor([ex("A", { custom: true, equipment: "Cable" })])).toEqual([CUSTOM, "Cable"]);
+  });
+  it("filters by equipment or Custom", () => {
+    const mine = ex("Mine", { custom: true, equipment: "Cable" });
+    expect(passesChip(mine, null)).toBe(true);
+    expect(passesChip(mine, CUSTOM)).toBe(true);
+    expect(passesChip(mine, "Cable")).toBe(true);
+    expect(passesChip(mine, "Barbell")).toBe(false);
+  });
+});

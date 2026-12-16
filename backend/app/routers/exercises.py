@@ -15,6 +15,7 @@ from app.schemas import (
     AMOUNT_FIELD,
     CARDIO,
     ExerciseIn,
+    ExerciseListOut,
     ExerciseOut,
     ExerciseUpdate,
     LogIn,
@@ -31,11 +32,19 @@ router = APIRouter(prefix="/api", tags=["exercises"])
 
 
 @router.get("/exercises")
-def list_exercises(user: CurrentUser, db: DB) -> list[ExerciseOut]:
-    """The catalog (minus retired exercises) plus this user's own custom ones. About 90 rows;
-    the app searches them on the device."""
-    rows = db.scalars(
-        select(Exercise)
+def list_exercises(user: CurrentUser, db: DB) -> list[ExerciseListOut]:
+    """The catalog (minus retired exercises) plus this user's own custom ones, each with how many
+    times this user logged it (Your exercises and search ranking). The app searches and groups
+    them on the device. One query."""
+    counts = (
+        select(LogEntry.exercise_id, func.count().label("n"))
+        .where(LogEntry.user_id == user.id)
+        .group_by(LogEntry.exercise_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Exercise, func.coalesce(counts.c.n, 0))
+        .outerjoin(counts, counts.c.exercise_id == Exercise.id)
         .where(
             or_(
                 and_(Exercise.user_id.is_(None), Exercise.retired_at.is_(None)),
@@ -44,7 +53,9 @@ def list_exercises(user: CurrentUser, db: DB) -> list[ExerciseOut]:
         )
         .order_by(func.lower(Exercise.name), Exercise.id)
     )
-    return [ExerciseOut.model_validate(e) for e in rows]
+    return [
+        ExerciseListOut(**ExerciseOut.model_validate(e).model_dump(), logged=n) for e, n in rows
+    ]
 
 
 def _name_taken(db: DB, user: User, name: str, except_id: int | None = None) -> bool:
