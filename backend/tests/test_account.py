@@ -83,7 +83,14 @@ def test_export_has_everything_in_order(client, lifter):
     assert data["account"]["body_shape"] == "shoulders"
     assert data["account"]["bar"] == "standard"
     assert data["custom_exercises"] == [
-        {"name": "Sled Push", "equipment": "Other", "muscle_group": "Legs", "measure": "reps"}
+        {
+            "name": "Sled Push",
+            "equipment": "Other",
+            "muscle_group": "Legs",
+            "primary_muscles": [],
+            "secondary_muscles": [],
+            "measure": "reps",
+        }
     ]
     assert data["routines"] == [
         {
@@ -103,6 +110,8 @@ def test_export_has_everything_in_order(client, lifter):
     ]
     quick, per_set, cardio, custom = entries
     assert (quick["weight"], quick["reps"], quick["sets"], quick["workout"]) == (135, 8, 3, "Day 1")
+    assert quick["primary_muscles"] == ["chest"]
+    assert quick["secondary_muscles"] == ["shoulders", "triceps"]
     assert quick["set_details"] == []
     assert per_set["set_details"] == [
         {"weight": 135, "reps": 5, "seconds": None, "distance": None, "kind": "warmup"}

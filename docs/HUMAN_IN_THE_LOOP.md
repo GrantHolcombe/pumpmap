@@ -13,6 +13,26 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-16: Muscle data before the import, and one "shoulders"
+
+**Situation:** The body map shades one coarse muscle group per exercise. I wanted primary and
+secondary muscles (bench press partly working the shoulders), and the next big card imports about
+800 exercises from free-exercise-db, which tags 17 muscles but has a single "shoulders": no
+front, side or rear delts.
+
+**Decision:**
+- **Data first, art later.** I split the old card: store the muscles now, so the import writes
+  them once, and redraw the body map only after the catalog has grown.
+- **Keep one "shoulders".** Splitting the delts would mean hand-sorting every imported shoulder
+  exercise. If the detailed body map needs delt heads, that card can split them for the lifts
+  that need it.
+
+**Why:** Matching the source's list lets 800 rows import as they are instead of being tagged
+twice. A test now checks each exercise has a primary muscle inside its old group, which caught
+one disagreement in the hand-tagging (Sumo Deadlift) before it shipped.
+
+---
+
 ## 2026-12-15: Features first, but measure before the catalog grows
 
 **Situation:** I reordered the board so every remaining feature comes before the speed work

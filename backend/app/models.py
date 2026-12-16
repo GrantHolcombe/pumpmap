@@ -19,7 +19,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -182,6 +182,14 @@ class Exercise(Base):
     # Migration 0020: what a set counts. reps, time (a hold, Plank) or distance (a carry,
     # Farmer's Carry). Cardio is always time, logged as one total (duration_seconds), no sets.
     measure: Mapped[str] = mapped_column(String(8), server_default="reps")
+    # Migration 0021: muscle names from MUSCLES in schemas.py (free-exercise-db's 17), the two
+    # lists apart. Catalog rows get them from exercises.csv; custom exercises have none yet.
+    primary_muscles: Mapped[list[str]] = mapped_column(
+        ARRAY(String(20)), server_default=text("'{}'"), default=list
+    )
+    secondary_muscles: Mapped[list[str]] = mapped_column(
+        ARRAY(String(20)), server_default=text("'{}'"), default=list
+    )
 
     __table_args__ = (
         CheckConstraint("measure IN ('reps', 'time', 'distance')", name="exercise_measure"),
@@ -199,6 +207,11 @@ class Exercise(Base):
         CheckConstraint(
             "NOT assisted OR body_weight_pct IS NOT NULL",
             name="exercise_assisted_needs_body_weight",
+        ),
+        # Plus exercise_primary_muscles / exercise_secondary_muscles: every name is on the list
+        # (written out in migration 0021).
+        CheckConstraint(
+            "NOT (primary_muscles && secondary_muscles)", name="exercise_muscles_apart"
         ),
         Index(
             "exercise_catalog_name",

@@ -123,6 +123,8 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "name": e.name,
                 "equipment": e.equipment,
                 "muscle_group": e.muscle_group,
+                "primary_muscles": e.primary_muscles,
+                "secondary_muscles": e.secondary_muscles,
                 "measure": e.measure,
             }
             for e in custom
@@ -142,6 +144,8 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "exercise": e.exercise.name,
                 "equipment": e.exercise.equipment,
                 "muscle_group": e.exercise.muscle_group,
+                "primary_muscles": e.exercise.primary_muscles,
+                "secondary_muscles": e.exercise.secondary_muscles,
                 "workout": workouts.get(e.workout_id),
                 "unit": e.unit,
                 "weight": _number(e.weight),
