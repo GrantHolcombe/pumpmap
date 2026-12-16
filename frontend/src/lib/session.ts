@@ -64,7 +64,8 @@ function save() {
 }
 
 // The service worker caches API reads (so the app opens with no signal). Those responses belong
-// to whoever was signed in, so they're dropped whenever that changes.
+// to whoever was signed in, so they're dropped whenever that changes. The catalog itself is the
+// same for everyone now, but older builds kept their per-user list in "catalog", so it goes too.
 const USER_CACHES = ["api", "catalog"];
 function clearUserCaches() {
   if (!("caches" in globalThis)) return;

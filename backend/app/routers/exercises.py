@@ -1,11 +1,12 @@
+import hashlib
 import json
 from datetime import timedelta
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from pydantic import AwareDatetime
-from sqlalchemy import and_, delete, func, or_, select
-from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy import and_, delete, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import aggregate_order_by, distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -24,6 +25,7 @@ from app.schemas import (
     LogOut,
     LogUpdate,
     LogWithExercise,
+    MyExercisesOut,
     RecentExercise,
     SetIn,
     check_load,
@@ -34,7 +36,10 @@ router = APIRouter(prefix="/api", tags=["exercises"])
 
 @router.get("/exercises", response_model=list[ExerciseListOut])
 def list_exercises(user: CurrentUser, db: DB) -> Response:
-    """The catalog (minus retired exercises) plus this user's own custom ones, each with how many
+    """Kept for app builds from before the catalog split (the update prompt lets an old build
+    run for a while); the app now asks GET /api/exercises/mine and GET /api/catalog/{version}.
+
+    The catalog (minus retired exercises) plus this user's own custom ones, each with how many
     times this user logged it (Your exercises and search ranking). The app searches and groups
     them on the device. One query.
 
@@ -74,14 +79,109 @@ def list_exercises(user: CurrentUser, db: DB) -> Response:
         .order_by(func.lower(Exercise.name), Exercise.id)
     )
     body = [dict(zip(LIST_FIELDS, row, strict=True)) for row in rows]
-    return Response(
-        json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(),
-        media_type="application/json",
-    )
+    return Response(_json(body), media_type="application/json")
 
 
 # The order of the columns list_exercises selects: ExerciseListOut's fields.
 LIST_FIELDS = tuple(ExerciseListOut.model_fields)
+# The same without `logged`: a catalog row, the same for everyone.
+CATALOG_FIELDS = tuple(ExerciseOut.model_fields)
+
+# The catalog's columns, in CATALOG_FIELDS order.
+_CATALOG_COLUMNS = (
+    Exercise.id,
+    Exercise.name,
+    Exercise.equipment,
+    Exercise.muscle_group,
+    Exercise.user_id.is_not(None),
+    Exercise.retired_at.is_not(None),
+    Exercise.body_weight_pct,
+    Exercise.assisted,
+    Exercise.measure,
+    Exercise.primary_muscles,
+    Exercise.secondary_muscles,
+    Exercise.imported,
+)
+_IN_CATALOG = and_(Exercise.user_id.is_(None), Exercise.retired_at.is_(None))
+
+
+def catalog_version(db: DB) -> str:
+    """A fingerprint of what GET /api/catalog/{version} would send: the rows and the fields they
+    have. Any change to the catalog (a sync, a rename, a retired exercise, a new field) gives a
+    new version, so a new URL; nothing at the edge ever needs purging. Computed in Postgres from
+    the rows themselves (~1 ms for 727), so no script that edits the catalog has to remember to
+    bump it."""
+    row_text = func.concat_ws("|", *_CATALOG_COLUMNS)
+    digest = db.scalar(
+        select(
+            func.md5(func.string_agg(row_text, aggregate_order_by(literal("\n"), Exercise.id)))
+        ).where(_IN_CATALOG)
+    )
+    shape = ",".join(CATALOG_FIELDS)
+    return hashlib.sha256(f"{shape}\n{digest}".encode()).hexdigest()[:16]
+
+
+def _json(body) -> bytes:
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
+
+
+@router.get("/exercises/mine", response_model=MyExercisesOut)
+def my_exercises(user: CurrentUser, db: DB) -> Response:
+    """What the exercise list needs that's this user's own: the catalog version to fetch from
+    GET /api/catalog/{version} (the same for everyone, cached at the edge), this user's custom
+    exercises (with `logged`) and how many entries they logged per catalog exercise. Small and
+    never cached at the edge."""
+    counts = dict(
+        db.execute(
+            select(LogEntry.exercise_id, func.count())
+            .where(LogEntry.user_id == user.id)
+            .group_by(LogEntry.exercise_id)
+        ).all()
+    )
+    custom = [
+        {**dict(zip(CATALOG_FIELDS, row, strict=True)), "logged": counts.pop(row[0], 0)}
+        for row in db.execute(
+            select(*_CATALOG_COLUMNS)
+            .where(Exercise.user_id == user.id)
+            .order_by(func.lower(Exercise.name), Exercise.id)
+        )
+    ]
+    # Left in counts: catalog exercises (retired ones too; the app only shows what's listed).
+    logged = {str(exercise_id): n for exercise_id, n in counts.items()}
+    return Response(
+        _json({"catalog": catalog_version(db), "custom": custom, "logged": logged}),
+        media_type="application/json",
+    )
+
+
+# A year: the URL changes whenever the content does, so a copy never goes stale.
+CATALOG_CACHE = "public, max-age=31536000, s-maxage=31536000, immutable"
+
+
+@router.get("/catalog/{version}", response_model=list[ExerciseOut])
+def catalog(version: str, request: Request, db: DB) -> Response:
+    """The shared exercise catalog (minus retired exercises), the same for everyone, so no
+    sign-in: Cloudflare keeps a copy per version (cloudflare/edge/worker.js) and the app's
+    service worker keeps it offline. ETag is the version, so a conditional request gets a 304.
+
+    An old version (an app that asked just before a sync) redirects to the current one, uncached,
+    rather than send the new rows under the old URL."""
+    current = catalog_version(db)
+    if version != current:
+        return Response(
+            status_code=status.HTTP_307_TEMPORARY_REDIRECT,
+            headers={"Location": f"/api/catalog/{current}", "Cache-Control": "no-store"},
+        )
+    headers = {"ETag": f'"{current}"', "Cache-Control": CATALOG_CACHE}
+    if current in request.headers.get("if-none-match", ""):
+        return Response(status_code=status.HTTP_304_NOT_MODIFIED, headers=headers)
+    rows = db.execute(
+        select(*_CATALOG_COLUMNS)
+        .where(_IN_CATALOG)
+        .order_by(func.lower(Exercise.name), Exercise.id)
+    )
+    body = [dict(zip(CATALOG_FIELDS, row, strict=True)) for row in rows]
+    return Response(_json(body), media_type="application/json", headers=headers)
 
 
 def _name_taken(db: DB, user: User, name: str, except_id: int | None = None) -> bool:

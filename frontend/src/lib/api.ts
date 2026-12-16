@@ -5,6 +5,7 @@ import type { AccountExport } from "./export";
 import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
 import { session, signOut, type BodyShape, type LogMode, type User } from "./session";
+import { mergeCatalog, type MyExercises } from "./catalog";
 
 // Empty in dev (Vite proxies /api to FastAPI). Set VITE_API_BASE when the API lives elsewhere.
 const BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -20,11 +21,12 @@ export class ApiError extends Error {
 
 async function request<T>(
   path: string,
-  init: { method?: string; body?: unknown; timeoutMs?: number } = {},
+  init: { method?: string; body?: unknown; timeoutMs?: number; signedOut?: boolean } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  if (session.token) headers.Authorization = `Bearer ${session.token}`;
+  // signedOut: a public, shared response (the catalog), so no token rides along with it.
+  if (session.token && !init.signedOut) headers.Authorization = `Bearer ${session.token}`;
 
   // A weak signal can leave a request hanging for a minute; give up sooner when asked to.
   const controller = new AbortController();
@@ -70,7 +72,7 @@ export interface Exercise {
   custom: boolean;
   /** Taken out of the catalog; still opens for anyone with history. */
   retired: boolean;
-  /** Entries this user logged against it; only GET /api/exercises sends it. */
+  /** Entries this user logged against it; only api.exercises() fills it in. */
   logged?: number;
   /** Share of body weight one rep moves (Pull-Up 100, Push-Up 64); null for weighted exercises. */
   body_weight_pct?: number | null;
@@ -238,7 +240,12 @@ export const api = {
   updateBodyStat: (id: number, body: { value?: number; unit?: BodyStatUnit; measured_at?: string }) =>
     request<BodyStat>(`/api/body-stats/${id}`, { method: "PATCH", body }),
   deleteBodyStat: (id: number) => request<void>(`/api/body-stats/${id}`, { method: "DELETE" }),
-  exercises: () => request<Exercise[]>("/api/exercises"),
+  /** The catalog plus your custom exercises, with your counts (lib/catalog.ts). */
+  exercises: async () => {
+    const mine = await request<MyExercises>("/api/exercises/mine");
+    const catalog = await request<Exercise[]>(`/api/catalog/${mine.catalog}`, { signedOut: true });
+    return mergeCatalog(catalog, mine);
+  },
   exercise: (id: number) => request<Exercise>(`/api/exercises/${id}`),
   createExercise: (body: ExerciseFields) =>
     request<Exercise>("/api/exercises", { method: "POST", body }),

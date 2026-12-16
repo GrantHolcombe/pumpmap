@@ -4,6 +4,7 @@ const mod = await import("./worker.js");
 const worker = mod.default;
 const env = { API_ORIGIN: "https://fn.lambda-url.us-west-2.on.aws/", SITE_ORIGIN: "http://bucket.s3-website-us-west-2.amazonaws.com", ORIGIN_SECRET: "s3cret" };
 const TOKEN = "abcdefghijklmnop_-1234";
+const CURRENT = "0123456789abcdef";
 const calls = [];
 const files = { "/index.html": "<div id=\"app\"></div>", "/assets/app-1.js": "js" };
 globalThis.fetch = async (url, init = {}) => {
@@ -13,6 +14,12 @@ globalThis.fetch = async (url, init = {}) => {
     return Response.json({ name: "Push <day>", exercises: ["A", "B", "C", "D", "E", "A"].map((name) => ({ name })) });
   }
   if (u.pathname.startsWith("/api/shared-routines/slow")) throw new Error("timed out");
+  if (u.pathname === "/api/catalog/" + CURRENT) {
+    return new Response('[{"id":1}]', { status: 200, headers: { "content-type": "application/json", etag: `"${CURRENT}"`, "server-timing": "app;dur=20", "cache-control": "public, max-age=31536000, s-maxage=31536000, immutable" } });
+  }
+  if (u.pathname.startsWith("/api/catalog/")) {
+    return new Response(null, { status: 307, headers: { location: "/api/catalog/" + CURRENT, "cache-control": "no-store" } });
+  }
   if (u.host.startsWith("fn.")) return new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } });
   const body = files[u.pathname];
   return body ? new Response(body, { status: 200 }) : new Response("NoSuchKey", { status: 404 });
@@ -132,3 +139,55 @@ r = await worker.fetch(from("DE", `/r/${TOKEN}`), env);
 assert.equal(r.status, 403); // North America only, like the app
 assert.equal(mod.previewText({ name: "X", exercises: [] }).description, "Add it to your routines, free.");
 console.log("worker shared routines: all checks pass");
+
+// The catalog: fetched from the API once, then answered from Cloudflare's cache (a Map here),
+// keyed by URL alone, never with anyone's sign-in. Only public 200s are stored.
+const store = new Map();
+globalThis.caches = {
+  default: {
+    match: async (key) => store.get(key.url)?.clone(),
+    put: async (key, res) => void store.set(key.url, res),
+  },
+};
+const waits = [];
+const ctx = { waitUntil: (p) => waits.push(p) };
+const catalog = (path, headers = {}) => worker.fetch(req(path, { headers }), env, ctx);
+let n = calls.length;
+r = await catalog(`/api/catalog/${CURRENT}?x=1`, { Authorization: "Bearer secret-token" });
+await Promise.all(waits);
+assert.equal(r.status, 200);
+assert.equal(r.headers.get("x-edge-cache"), "MISS");
+assert.equal(calls.length, n + 1);
+c = calls.at(-1);
+assert.equal(c.url, `https://fn.lambda-url.us-west-2.on.aws/api/catalog/${CURRENT}`); // no query
+assert.equal(c.init.headers.get("authorization"), null); // a shared copy carries no one's token
+assert.equal(c.init.headers.get("x-origin-verify"), "s3cret");
+assert.deepEqual([...store.keys()], [`https://pumpmap.app/api/catalog/${CURRENT}`]);
+r = await catalog(`/api/catalog/${CURRENT}`);
+assert.equal(r.status, 200);
+assert.equal(r.headers.get("x-edge-cache"), "HIT");
+assert.equal(r.headers.get("server-timing"), null); // the API did no work for this one
+assert.equal(await r.text(), '[{"id":1}]');
+assert.equal(calls.length, n + 1); // the Lambda wasn't asked again
+// A copy the app already has: 304 from the edge, with the same ETag and caching.
+r = await catalog(`/api/catalog/${CURRENT}`, { "If-None-Match": `"${CURRENT}"` });
+assert.equal(r.status, 304);
+assert.equal(r.headers.get("etag"), `"${CURRENT}"`);
+assert.match(r.headers.get("cache-control"), /immutable/);
+r = await catalog(`/api/catalog/${CURRENT}`, { "If-None-Match": '"ffffffffffffffff"' });
+assert.equal(r.status, 200);
+// An old version redirects to the current one, and the redirect is never stored.
+n = calls.length;
+r = await catalog("/api/catalog/aaaaaaaaaaaaaaaa");
+await Promise.all(waits);
+assert.equal(r.status, 307);
+assert.equal(r.headers.get("location"), `/api/catalog/${CURRENT}`);
+assert.equal(store.size, 1);
+r = await catalog("/api/catalog/aaaaaaaaaaaaaaaa");
+assert.equal(calls.length, n + 2); // asked again each time
+// Anything else under /api/catalog/ is an ordinary API call, never cached.
+await catalog("/api/catalog/not-a-version");
+assert.equal(store.size, 1);
+r = await worker.fetch(req(`/api/catalog/${CURRENT}`, { method: "POST", body: "{}" }), env, ctx);
+assert.equal(r.headers.get("x-edge-cache"), null);
+console.log("worker catalog cache: all checks pass");

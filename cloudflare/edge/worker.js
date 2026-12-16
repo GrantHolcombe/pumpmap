@@ -6,6 +6,8 @@
 //   /api/*   -> the API's Lambda Function URL, with the X-Origin-Verify secret (the API refuses
 //               requests without it) and the visitor's IP as X-Client-IP (for the sign-in rate
 //               limit; anything a browser sent under that name is overwritten).
+//               /api/catalog/<version> (the exercise catalog, the same for everyone) is kept in
+//               Cloudflare's cache, so most loads never reach the Lambda (see cachedCatalog).
 //   anything else -> the built PWA in S3 (the bucket only answers Cloudflare's addresses). App
 //               routes like /exercise/56 aren't files, so they get index.html and the Vue router
 //               takes over.
@@ -102,7 +104,7 @@ const BLOCKED_PAGE = `<!doctype html>
 </html>`;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.protocol === "http:") {
       url.protocol = "https:";
@@ -110,6 +112,9 @@ export default {
     }
     const blocked = geoBlock(request, url);
     if (blocked) return blocked;
+    if (CATALOG_PATH.test(url.pathname) && request.method === "GET") {
+      return cachedCatalog(request, url, env, ctx);
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
       return proxyApi(request, url, env);
     }
@@ -169,6 +174,47 @@ export function previewText({ name, exercises }) {
     title: `${name}: a workout routine on PumpMap`,
     description: `${list ? `${list}. ` : ""}Add it to your routines, free.`,
   };
+}
+
+// --- The exercise catalog at the edge ----------------------------------------------------------
+// GET /api/catalog/<version> is public and immutable: the API names the current version in
+// GET /api/exercises/mine and changes it whenever the catalog does, so a cached copy is never
+// wrong and nothing has to be purged. Kept in this data center's cache (the Cache API: a fetch to
+// the Lambda's own hostname isn't cached by Cloudflare by itself) for as long as the API's
+// Cache-Control allows. Only 200s with "public" are stored: an old version's redirect never is.
+const CATALOG_PATH = /^\/api\/catalog\/[0-9a-f]{16}$/;
+
+async function cachedCatalog(request, url, env, ctx) {
+  const cache = globalThis.caches && globalThis.caches.default;
+  // Keyed by the URL alone: no query string, and no sign-in rides along (the app sends none).
+  const key = new Request(url.origin + url.pathname);
+  let res = cache ? await cache.match(key) : undefined;
+  const hit = Boolean(res);
+  if (!res) {
+    const headers = new Headers(request.headers);
+    headers.delete("Authorization");
+    headers.delete("Cookie");
+    headers.delete("If-None-Match"); // fetch the whole body, so there's something to store
+    res = await proxyApi(new Request(key, { headers }), new URL(key.url), env);
+    const control = res.headers.get("Cache-Control") || "";
+    const cacheable = res.status === 200 && /\bpublic\b/.test(control);
+    if (cache && cacheable) {
+      const stored = cache.put(key, res.clone());
+      if (ctx) ctx.waitUntil(stored);
+      else await stored;
+    }
+  }
+  res = new Response(res.body, res);
+  res.headers.set("X-Edge-Cache", hit ? "HIT" : "MISS"); // for k6 and curl
+  // A stored copy's Server-Timing is from the request that filled the cache, not this one.
+  if (hit) res.headers.delete("Server-Timing");
+  // The app (or a browser) that already has this version gets a 304, from the edge.
+  const etag = res.headers.get("ETag");
+  const asked = request.headers.get("If-None-Match");
+  if (res.status === 200 && etag && asked && asked.includes(etag.replace(/^W\//, ""))) {
+    return new Response(null, { status: 304, headers: res.headers });
+  }
+  return res;
 }
 
 async function proxyApi(request, url, env) {
