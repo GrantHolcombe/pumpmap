@@ -13,6 +13,33 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-15: Features first, but measure before the catalog grows
+
+**Situation:** I reordered the board so every remaining feature comes before the speed work
+(benchmarks, edge caching, Redis). My reasoning: optimizing features that might still change is
+wasted effort. When I asked for a review of the new order, the agent pointed out a catch. The
+next feature, importing free-exercise-db, grows the catalog from about 90 exercises to about 900,
+and the app downloads the whole list on every visit. If the first measurement happens after that,
+there's nothing to compare it with.
+
+**Decision:**
+- **Benchmark first.** Per-route p50/p95 and a k6 baseline now come before the catalog expansion.
+  Measuring is cheap and doesn't break "features first", because it changes nothing.
+- **Then expand, then measure again**, to see what a 10× catalog costs.
+- **Optimize last**, against that number (edge-caching the catalog is on the board), and report
+  how much of the loss it wins back.
+- **Rate limiting moved ahead of the Pro launch.** It had been grouped with the speed work, but
+  it's a security control, and it should be in place before taking live payments.
+
+**Why:** "I made it faster" means little without numbers. Measuring before, after the expansion
+and after the fix gives a three-point story: the baseline, the cost of growth and what the
+optimization recovered.
+
+**Results (fill in as they land):** baseline p50/p95 for `/api/exercises` ___; after the
+expansion ___ (payload ___ KB); after edge caching ___.
+
+---
+
 ## 2026-12-10: A training trend that doesn't cry wolf
 
 **Situation:** Next for the body map was comparing each muscle group's recent work with its usual. My
