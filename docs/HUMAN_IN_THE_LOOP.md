@@ -87,16 +87,26 @@ there's nothing to compare it with.
   each k6 run measures exactly one change and the catalog's cost isn't mixed up with an unrelated
   speed-up. The fix ships with a test that pins each list route's query count and fails if it
   grows with the data; it failed against the old code (7 to 27 queries) before it passed.
+- **Fix the serializer before caching it** (2026-12-16). The run after the expansion showed the
+  database was only 9 of the list's 93 ms in the API; the rest was Python checking each of 727
+  rows twice against response models. Edge caching alone would have hidden that on most loads
+  and still paid it on every cache miss, so I put the cheap server fix first, as its own k6 run:
+  build the rows in one pass, with a test that the JSON stays byte for byte the same. Then the
+  edge caching run measured only what caching added.
 
 **Why:** "I made it faster" means little without numbers. Measuring before, after the expansion
 and after the fix gives a three-point story: the baseline, the cost of growth and what the
 optimization recovered. Measuring first also paid off before any of that: it found the N+1.
 
-**Results (fill in as they land):** baseline p50/p95 for `/api/exercises` 103.5/124.3 ms end to
-end, 15.4/23.2 ms in the API (payload 17.3 KB, 2026-12-16); N+1 fix: `/api/workouts` 21 to 8
-queries, API time p50 96 to 50 ms, 186 to 142 ms end to end, and `/api/exercises/recent` 11 to 4
-queries, 50 to 25 ms in the API (2026-12-16); after the expansion ___ (payload ___ KB); after
-edge caching ___. Details in `docs/PERFORMANCE.md`.
+**Results (all 2026-12-16):** baseline p50/p95 for `/api/exercises` 103.5/124.3 ms end to end,
+15.4/23.2 ms in the API (payload 17.3 KB); N+1 fix: `/api/workouts` 21 to 8 queries, API time
+p50 96 to 50 ms, 186 to 142 ms end to end, and `/api/exercises/recent` 11 to 4 queries, 50 to
+25 ms in the API; after the expansion to 727 exercises 225.5/359.6 ms end to end, 93.1/121.0 ms
+in the API (payload 198.6 KB), with the database only 6 to 9 ms of it; after building the rows
+in one pass 147.1/221.2 ms, 26.3/42.6 ms in the API; after edge caching the per-user part is
+110.5/128.3 ms, 18.4/26.9 ms in the API and 1.5 KB from the Lambda, and the shared catalog comes
+from Cloudflare in 44.7/64.7 ms (every request a cache hit). The optimization won back all of
+the growth's cost for a normal open, with 7.4x the exercises. Details in `docs/PERFORMANCE.md`.
 
 ---
 

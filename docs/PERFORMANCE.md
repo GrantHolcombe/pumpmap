@@ -127,7 +127,7 @@ Run it at a quiet time, and run it twice: the first minute includes cold starts.
 | baseline | 2026-12-16 | 103.5 / 124.3 ms | 15.4 / 23.2 ms | 17.3 KB | ~90 catalog exercises |
 | after free-exercise-db | 2026-12-16 | 225.5 / 359.6 ms | 93.1 / 121.0 ms | 198.6 KB | 727 catalog exercises (PR #71) |
 | after one-pass list rows | 2026-12-16 | 147.1 / 221.2 ms | 26.3 / 42.6 ms | 198.8 KB | no Pydantic model per row (PR #75) |
-| after edge caching | | | | | |
+| after edge caching | 2026-12-16 | 110.5 / 128.3 ms | 18.4 / 26.9 ms | 1.5 KB | `/api/exercises/mine`; catalog from the edge, 44.7 / 64.7 ms, 189.8 KB (PR #77) |
 
 ### Baseline, 2026-12-16
 
