@@ -126,6 +126,7 @@ Run it at a quiet time, and run it twice: the first minute includes cold starts.
 | --- | --- | --- | --- | --- | --- |
 | baseline | 2026-12-16 | 103.5 / 124.3 ms | 15.4 / 23.2 ms | 17.3 KB | ~90 catalog exercises |
 | after free-exercise-db | 2026-12-16 | 225.5 / 359.6 ms | 93.1 / 121.0 ms | 198.6 KB | 727 catalog exercises (PR #71) |
+| after one-pass list rows | 2026-12-16 | 147.1 / 221.2 ms | 26.3 / 42.6 ms | 198.8 KB | no Pydantic model per row (PR #75) |
 | after edge caching | | | | | |
 
 ### Baseline, 2026-12-16
@@ -206,3 +207,24 @@ Compared with the run after the N+1 fix; the other routes moved by a few ms, whi
   (a cheap server-side win), then cache the catalog part at the edge (the "after edge caching"
   row), since it's the same for everyone and only `logged` is per person.
 
+
+### After building the list rows in one pass, 2026-12-16 (PR #75)
+
+The same run, 4 virtual users for 5 minutes, right after the deploy: 3,321 requests, none failed
+(`bench/results/list-serialization-2026-12-16.json`). The only change was how `/api/exercises`
+builds its rows: it selects the list's columns and serializes plain rows once, instead of
+validating each row into `ExerciseOut` and again into `ExerciseListOut`. The JSON is byte-for-byte
+the same (`tests/test_exercise_list.py` pins it to the models). Compared with the run after the
+import; the other routes moved by up to 10 ms, which is noise.
+
+| Route | k6 p50 / p95 / p99 | server p50 / p95 | db p50 / p95 | KB |
+| --- | --- | --- | --- | --- |
+| `/api/exercises` | 225.5 → **147.1** / 359.6 → **221.2** / 517.5 → **317.9** | 93.1 → **26.3** / 121.0 → **42.6** | 9.3 → 7.8 / 15.6 → 16.0 | 198.6 → 198.8 |
+
+- **The API's own time fell 3.5×** (p50 93 → 26 ms). Outside the database it went from about
+  84 to 19 ms, so the double validation was about 65 ms of it on a 512 MB Lambda. Locally the
+  same change took the route's non-database time from 14.8 to 7.4 ms (median of 200 requests).
+- **End to end, p50 dropped 78 ms and p95 138 ms.** What's left (k6 minus server: about
+  121 ms) is mostly moving 200 KB through Lambda, Cloudflare and the network, which the edge
+  caching card goes after next.
+- Still 3 queries (`test_query_counts.py`).
