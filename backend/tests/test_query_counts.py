@@ -21,6 +21,7 @@ PINNED = {
     "/api/logs": 4,
     "/api/routines": 4,
     "/api/exercises": 3,
+    "/api/exercises/mine": 4,
 }
 
 EXERCISES = ["Back Squat", "Bench Press", "Deadlift", "Overhead Press", "Barbell Row"]
@@ -74,6 +75,7 @@ def _urls():
         "/api/logs": f"/api/logs?{day}",
         "/api/routines": "/api/routines",
         "/api/exercises": "/api/exercises",
+        "/api/exercises/mine": "/api/exercises/mine",
     }
 
 
@@ -92,6 +94,11 @@ def test_list_routes_do_not_grow_with_the_data(client, signed_in, queries):
     assert len(big["/api/workouts"][1]) == 5 > len(small["/api/workouts"][1])
     assert len(big["/api/exercises/recent"][1]) == 5 > len(small["/api/exercises/recent"][1])
     assert len(big["/api/logs"][1]) > len(small["/api/logs"][1])
+    assert (
+        len(big["/api/exercises/mine"][1]["logged"])
+        == 5
+        > len(small["/api/exercises/mine"][1]["logged"])
+    )
 
     for route, ceiling in PINNED.items():
         assert big[route][0] == small[route][0], f"{route}: {small[route][0]} -> {big[route][0]}"

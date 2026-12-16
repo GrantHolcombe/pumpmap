@@ -49,10 +49,15 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, STATIC_PAGES],
         runtimeCaching: [
           {
-            // The exercise catalog rarely changes, so it can load from cache in a dead-zone gym.
-            urlPattern: ({ url }) => url.pathname === "/api/exercises",
-            handler: "StaleWhileRevalidate",
-            options: { cacheName: "catalog" },
+            // The exercise catalog, by version (lib/catalog.ts): a version never changes, so a
+            // copy is used without asking. A new one is a new URL; the last two are kept.
+            urlPattern: ({ url }) => url.pathname.startsWith("/api/catalog/"),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "catalog",
+              expiration: { maxEntries: 2 },
+              cacheableResponse: { statuses: [200] },
+            },
           },
           {
             // Everything else the app reads (recent, an exercise and its history, a day): fresh

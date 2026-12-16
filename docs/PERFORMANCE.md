@@ -228,3 +228,34 @@ import; the other routes moved by up to 10 ms, which is noise.
   121 ms) is mostly moving 200 KB through Lambda, Cloudflare and the network, which the edge
   caching card goes after next.
 - Still 3 queries (`test_query_counts.py`).
+
+
+### Edge-cached catalog (results pending)
+
+The exercise list now comes in two parts, so the big, shared part can be cached:
+
+- `GET /api/exercises/mine` (signed in, never cached at the edge): the catalog's current version,
+  your custom exercises and how many entries you logged per catalog exercise. A few hundred
+  bytes for most people, 4 queries (`test_query_counts.py`).
+- `GET /api/catalog/{version}` (no sign-in, the same for everyone): the 727 catalog rows with
+  `Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable` and the version as its
+  `ETag` (a conditional request gets a 304). The `pumpmap-edge` Worker keeps it in Cloudflare's
+  cache (the Cache API, keyed by URL alone, never with a token) and marks responses
+  `X-Edge-Cache: HIT` or `MISS`; the app's service worker keeps it offline (`CacheFirst`).
+
+**Versioned URLs instead of purges.** The version is a hash of the catalog rows and the fields
+they're sent with, computed in Postgres on each request (`catalog_version` in
+`app/routers/exercises.py`, about 1 ms). Any change (a catalog sync, a rename, a retired exercise,
+a new field) gives a new URL, so no copy anywhere is ever wrong and nothing needs purging. It's
+computed from the rows rather than stored by the catalog sync, so a migration or a script that
+edits catalog rows can't forget to bump it. An old version (an app that asked just before a sync)
+gets a `307` to the current one, never cached.
+
+`GET /api/exercises` still answers for app builds from before the split (the update prompt lets
+an old build run for a while); it can go once those are gone.
+
+To measure (after deploying both the API and the Worker), the same run as before with
+`-e LABEL=edge-catalog`. k6 asks for the catalog every iteration (a phone usually doesn't), so its
+`/api/catalog/{version}` row is the edge's speed; `edge_cache_hit_rate` in the results file says
+how often Cloudflare answered. Compare `/api/exercises/mine` + `/api/catalog/{version}` with
+`/api/exercises` above (k6 p50 147.1 ms, server p50 26.3 ms).

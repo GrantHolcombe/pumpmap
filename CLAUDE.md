@@ -81,7 +81,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
 - The web app is served by the Cloudflare Worker `pumpmap-edge` (`cloudflare/edge/worker.js`,
   pasted into the dashboard) at pumpmap.app: `/api/*` goes to
   the Lambda Function URL with the origin secret and `X-Client-IP`, everything else to the S3
-  bucket from `infra/web.yaml`.
+  bucket from `infra/web.yaml`. `/api/catalog/<version>` (the shared exercise catalog) is kept
+  in Cloudflare's cache: a catalog change makes a new version, never a purge (docs/PERFORMANCE.md).
+  Per-user data never goes in that cache. Worker changes need Grant to paste and deploy them.
 - **Tests ship with the feature, not after it** (Grant, 2026-12-01). Every change adds or updates:
   - API behavior: pytest in `backend/tests/` (real Postgres).
   - Logic: `frontend/src/lib/*.test.ts` (vitest, Node).

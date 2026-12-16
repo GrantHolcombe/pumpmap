@@ -9,7 +9,7 @@
 
 import http from "k6/http";
 import { check, fail, sleep } from "k6";
-import { Trend } from "k6/metrics";
+import { Rate, Trend } from "k6/metrics";
 
 const BASE_URL = (__ENV.BASE_URL || "https://pumpmap.app").replace(/\/$/, "");
 const TOKEN = __ENV.PUMPMAP_TOKEN;
@@ -23,7 +23,8 @@ const PROD_MAX_VUS = 4;
 const ROUTES = [
   "/api/health",
   "/api/me",
-  "/api/exercises",
+  "/api/exercises/mine",
+  "/api/catalog/{version}",
   "/api/exercises/recent",
   "/api/logs",
   "/api/workouts",
@@ -36,6 +37,8 @@ const appMs = new Trend("server_app_ms", true);
 const dbMs = new Trend("server_db_ms", true);
 // Response size before compression (what the API builds; Cloudflare gzips it on the way out).
 const bodyBytes = new Trend("body_bytes");
+// Share of catalog requests Cloudflare answered from its cache (X-Edge-Cache, worker.js).
+const edgeHits = new Rate("edge_cache_hit");
 
 const thresholds = {};
 // An empty threshold per route makes k6 keep that route's numbers in the summary.
@@ -45,6 +48,7 @@ for (const route of ROUTES) {
   }
 }
 thresholds.checks = ["rate>0.99"];
+thresholds.edge_cache_hit = [];
 
 export const options = {
   scenarios: {
@@ -66,7 +70,8 @@ export function setup() {
   // The first exercise this account logged recently, else any catalog exercise.
   let exerciseId = recent.length ? recent[0].exercise.id : null;
   if (exerciseId === null) {
-    exerciseId = http.get(`${BASE_URL}/api/exercises`, { headers: auth() }).json()[0].id;
+    const { catalog } = http.get(`${BASE_URL}/api/exercises/mine`, { headers: auth() }).json();
+    exerciseId = http.get(`${BASE_URL}/api/catalog/${catalog}`).json()[0].id;
   }
   return { exerciseId };
 }
@@ -98,7 +103,11 @@ function range(days) {
 export default function (data) {
   get("/api/health", "/api/health", {});
   get("/api/me", "/api/me");
-  get("/api/exercises", "/api/exercises");
+  // The exercise list: your part, then the shared catalog it names (no sign-in, edge-cached).
+  // A phone keeps the catalog offline and skips this most times; k6 asks every time.
+  const { catalog } = get("/api/exercises/mine", "/api/exercises/mine").json();
+  const shared = get(`/api/catalog/${catalog}`, "/api/catalog/{version}", {});
+  edgeHits.add(shared.headers["X-Edge-Cache"] === "HIT");
   get("/api/exercises/recent", "/api/exercises/recent");
   get(`/api/logs?${range(1)}`, "/api/logs");
   get(`/api/workouts?${range(7)}`, "/api/workouts");
@@ -134,6 +143,7 @@ export function handleSummary(data) {
     duration: DURATION,
     requests: data.metrics.http_reqs.values.count,
     failed_rate: data.metrics.http_req_failed.values.rate,
+    edge_cache_hit_rate: data.metrics.edge_cache_hit ? data.metrics.edge_cache_hit.values.rate : null,
     routes: rows,
   };
   const day = report.at.slice(0, 10);

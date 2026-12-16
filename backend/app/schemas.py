@@ -229,6 +229,15 @@ class ExerciseListOut(ExerciseOut):
     logged: int = 0
 
 
+class MyExercisesOut(BaseModel):
+    """GET /api/exercises/mine: the catalog version to fetch, this user's custom exercises and
+    their entry counts for catalog exercises (exercise id as a string, the way JSON keys are)."""
+
+    catalog: str
+    custom: list[ExerciseListOut]
+    logged: dict[str, int]
+
+
 # Share of body weight one rep moves (Pull-Up 100, Push-Up 64), as in the catalog CSV.
 BodyWeightPct = Annotated[int, Field(ge=1, le=100)]
 
