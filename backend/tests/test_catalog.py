@@ -12,7 +12,7 @@ from app.models import Exercise
 from app.schemas import MUSCLE_GROUPS, MUSCLES
 
 
-def write_catalog(folder, rows, renames=()):
+def write_catalog(folder, rows, renames=(), merges=()):
     with open(folder / "exercises.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(
@@ -35,6 +35,10 @@ def write_catalog(folder, rows, renames=()):
         w = csv.writer(f)
         w.writerow(["old_name", "new_name"])
         w.writerows(renames)
+    with open(folder / "merges.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["old_name", "into_name"])
+        w.writerows(merges)
 
 
 @pytest.fixture
@@ -137,6 +141,95 @@ def test_rename_keeps_history(tmp_path, real_rows, client, signed_in):
     assert renamed["name"] == "Parallel Bar Dip"
     assert len(client.get(f"/api/exercises/{dip['id']}/logs", headers=headers).json()) == 1
     assert run(tmp_path).empty()  # the rename line is harmless once applied
+
+
+def exercise_id(client, headers, name):
+    return next(
+        e["id"] for e in client.get("/api/exercises", headers=headers).json() if e["name"] == name
+    )
+
+
+def log(client, headers, exercise_id, weight=10, reps=10):
+    body = {"weight": weight, "reps": reps, "sets": 3}
+    res = client.post(f"/api/exercises/{exercise_id}/logs", json=body, headers=headers)
+    assert res.status_code == 201
+
+
+def test_merge_moves_everyones_history(tmp_path, real_rows, client, signed_in):
+    alice = signed_in("alice@example.com")
+    bob = signed_in("bob@example.com")
+    extra = exercise_id(client, alice, "One-Arm Medicine Ball Slam")
+    kept = exercise_id(client, alice, "Medicine Ball Slam")
+    log(client, alice, extra, weight=8)
+    log(client, alice, kept, weight=10)
+    log(client, bob, extra, weight=12)
+    routine = client.post(
+        "/api/routines", json={"name": "Slams", "exercise_ids": [extra]}, headers=bob
+    ).json()
+
+    rows = [r for r in real_rows if r.name != "One-Arm Medicine Ball Slam"]
+    write_catalog(tmp_path, rows, merges=[("One-Arm Medicine Ball Slam", "Medicine Ball Slam")])
+    changes = run(tmp_path, write=False)
+    assert changes.lines()[0] == (
+        "> merge    One-Arm Medicine Ball Slam -> Medicine Ball Slam (2 logs, 1 in routines)"
+    )
+    assert changes.retire == ["One-Arm Medicine Ball Slam"]
+    assert len(client.get(f"/api/exercises/{extra}/logs", headers=alice).json()) == 1  # dry run
+
+    run(tmp_path)
+    mine = client.get(f"/api/exercises/{kept}/logs", headers=alice).json()
+    assert sorted(e["weight"] for e in mine) == [8, 10]
+    assert [e["weight"] for e in client.get(f"/api/exercises/{kept}/logs", headers=bob).json()] == [
+        12
+    ]
+    opened = client.get(f"/api/routines/{routine['id']}", headers=bob).json()
+    assert [e["id"] for e in opened["exercises"]] == [kept]
+    assert catalog_state()["One-Arm Medicine Ball Slam"][2]  # retired, not deleted
+    assert client.get(f"/api/exercises/{extra}/logs", headers=alice).json() == []
+
+    assert run(tmp_path).empty()  # harmless once applied
+    log(client, alice, extra, weight=9)  # an old screen logs against the retired one
+    assert [m.logs for m in run(tmp_path).merge] == [1]
+    assert client.get(f"/api/exercises/{extra}/logs", headers=alice).json() == []
+
+
+@pytest.mark.parametrize(
+    "old, into, message",
+    [
+        ("Bench Dip", "Dip", "body weight"),
+        ("Plank", "Bench Dip", "measure time vs reps"),
+        ("Wall Ball", "Back Squat", "equipment Medicine Ball vs Barbell"),
+    ],
+)
+def test_merge_refused_when_numbers_would_change_meaning(tmp_path, real_rows, old, into, message):
+    write_catalog(tmp_path, [r for r in real_rows if r.name != old], merges=[(old, into)])
+    before = catalog_state()
+    with pytest.raises(CatalogError, match=message):
+        run(tmp_path)
+    assert catalog_state() == before  # not even retired
+
+
+@pytest.mark.parametrize(
+    "keep_old, merges, message",
+    [
+        (False, [("Plank", "Plonk")], "isn't in exercises.csv"),
+        (True, [("Plank", "Side Plank")], "still in exercises.csv"),
+        (False, [("Plank", "plank")], "into itself"),
+        (False, [("Plank", "Side Plank"), ("Plank", "Dip")], "merged twice"),
+    ],
+)
+def test_bad_merges_csv(tmp_path, real_rows, keep_old, merges, message):
+    rows = [r for r in real_rows if keep_old or r.name != "Plank"]
+    write_catalog(tmp_path, rows, merges=merges)
+    with pytest.raises(CatalogError, match=message):
+        run(tmp_path, write=False)
+
+
+def test_merge_of_an_unknown_exercise_is_skipped(tmp_path, real_rows):
+    write_catalog(tmp_path, real_rows, merges=[("Never Existed", "Plank")])
+    changes = run(tmp_path, write=False)
+    assert changes.skipped == ["merge Never Existed -> Plank: Never Existed isn't in the catalog"]
+    assert changes.empty()
 
 
 def test_custom_exercises_untouched(tmp_path, real_rows, client, signed_in):

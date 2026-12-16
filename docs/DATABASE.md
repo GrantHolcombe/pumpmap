@@ -208,7 +208,8 @@ erDiagram
 - **exercise**: two kinds in one table so log entries point at either the same way.
   - *Catalog* (`user_id` NULL): the shared list, managed from `backend/catalog/exercises.csv` with
     `python -m app.catalog --apply` (see `backend/catalog/README.md`). Removing a row sets
-    `retired_at` instead of deleting, so history survives; renames go through `renames.csv`.
+    `retired_at` instead of deleting, so history survives; renames go through `renames.csv`, and
+    `merges.csv` moves an extra's `log_entry` and `routine_exercise` rows to the one kept.
     Migration `0001` seeded the first 86 rows.
   - *Custom* (`user_id` set): made by one user and visible only to them. Deleting one deletes
     its log entries too (the API does both in one transaction; the foreign key itself doesn't

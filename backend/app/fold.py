@@ -16,44 +16,17 @@ plurals (app.catalog.name_key), or equal once the equipment's own word is droppe
 equipment is the same. A fold is refused when the measure (reps, time, distance) or the body
 weight settings differ, since the logged numbers would then mean something else, unless forced.
 
-move_rows() is the shared step for the "Merge two catalog exercises" card.
+The move itself is app.catalog.move_rows, shared with the catalog sync's merges.csv.
 """
 
 import sys
-from dataclasses import dataclass
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.catalog import name_key
+from app.catalog import move_rows, name_key
 from app.db import get_engine
 from app.models import Exercise, LogEntry, RoutineExercise
-
-
-@dataclass
-class Moved:
-    logs: int
-    routine_rows: int
-
-
-def move_rows(db: Session, source: Exercise, target: Exercise) -> Moved:
-    """Points every log entry and routine row at `source` to `target` instead. Doesn't commit.
-    Everything that refers to an exercise is one of these two tables (exercise_id), so after
-    this the source exercise has nothing left pointing at it."""
-    logs = db.execute(
-        update(LogEntry)
-        .where(LogEntry.exercise_id == source.id)
-        .values(exercise_id=target.id)
-        .execution_options(synchronize_session=False)
-    ).rowcount
-    routine_rows = db.execute(
-        update(RoutineExercise)
-        .where(RoutineExercise.exercise_id == source.id)
-        .values(exercise_id=target.id)
-        .execution_options(synchronize_session=False)
-    ).rowcount
-    db.expire_all()
-    return Moved(logs, routine_rows)
 
 
 def catalog_match(catalog: list[Exercise], custom: Exercise) -> Exercise | None:
