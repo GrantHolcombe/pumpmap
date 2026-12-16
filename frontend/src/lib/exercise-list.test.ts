@@ -3,6 +3,7 @@ import {
   CUSTOM,
   chipsFor,
   matchTier,
+  oursFirst,
   passesChip,
   rankSearch,
   sectionsOf,
@@ -66,6 +67,12 @@ describe("rankSearch", () => {
       "Curl Ours",
       "Curl Imported",
     ]);
+  });
+  it("oursFirst puts our own (and custom) exercises before imported ones", () => {
+    const list = [ex("Zottman Curl", { imported: true, logged: 20 }), ex("Barbell Curl"), ex("My Curl", { custom: true })];
+    expect(rankSearch("curl", list, [oursFirst]).map((e) => e.name)).toEqual(["Barbell Curl", "My Curl", "Zottman Curl"]);
+    // An exact match still beats the tier.
+    expect(rankSearch("zottman curl", list, [oursFirst])[0]!.name).toBe("Zottman Curl");
   });
   it("finds nothing for an empty query", () => {
     expect(rankSearch("", [ex("Bench Press")])).toEqual([]);

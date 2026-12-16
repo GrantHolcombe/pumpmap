@@ -103,6 +103,8 @@ erDiagram
         varchar measure "reps | time | distance; Cardio is time"
         varchar[] primary_muscles "names from MUSCLES; catalog: at least one"
         varchar[] secondary_muscles "names from MUSCLES; none also primary"
+        varchar source_id "free-exercise-db id; unique when set"
+        boolean imported "added by the free-exercise-db import"
     }
     log_entry {
         int id PK
@@ -230,6 +232,12 @@ erDiagram
     (`exercise_primary_muscles`, `exercise_secondary_muscles`) and the two lists apart
     (`exercise_muscles_apart`). Set from the CSV for the catalog; custom exercises have none yet.
     `muscle_group` still drives the body map and summaries.
+  - *Source* (migration `0022`): `source_id` is the free-exercise-db id a catalog row came from
+    or was matched to, for aliases, instructions and demos to link back; a partial unique index
+    (`exercise_source_id`) keeps one dataset entry to one row. `imported` is true for the rows
+    the import added (not our own, matched or not), so search ranks our own first. Both come
+    from the CSV; custom exercises leave them unset. `python -m app.fold` folds a custom exercise
+    into the catalog one that now covers it, moving its `log_entry` and `routine_exercise` rows.
   - Unique names: partial indexes `exercise_catalog_name` on `lower(name)` for the catalog and
     `exercise_user_name` on `(user_id, lower(name))` for custom ones. A custom exercise may share
     a catalog name.

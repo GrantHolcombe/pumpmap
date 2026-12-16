@@ -139,7 +139,17 @@ class UserUpdate(BaseModel):
 
 # The choices for custom exercises and the values catalog/exercises.csv may use, so the app's
 # equipment filter stays a short, known list.
-EQUIPMENT = ("Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight", "Kettlebell", "Band", "Other")
+EQUIPMENT = (
+    "Barbell",
+    "Dumbbell",
+    "Machine",
+    "Cable",
+    "Bodyweight",
+    "Kettlebell",
+    "Band",
+    "Medicine Ball",
+    "Other",
+)
 MUSCLE_GROUPS = (
     "Chest",
     "Back",
@@ -209,6 +219,8 @@ class ExerciseOut(BaseModel):
     measure: Measure = "reps"
     primary_muscles: list[Muscle] = []
     secondary_muscles: list[Muscle] = []
+    # Added by the free-exercise-db import (search ranks our own first).
+    imported: bool = False
 
 
 class ExerciseListOut(ExerciseOut):

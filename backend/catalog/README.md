@@ -22,8 +22,13 @@ head`. The tests sync their own database from this file automatically.
 
 Rules the sync checks (it stops and changes nothing if a row breaks one):
 
-- `name`: 1–80 characters, each name once (ignoring case).
-- `equipment`: Barbell, Dumbbell, Machine, Cable, Bodyweight, Kettlebell, Band, Other.
+- `name`: 1–80 characters, each name once (ignoring case), and no near-duplicates: two
+  exercises with the same equipment whose names match once case, punctuation, plurals, the
+  equipment's own word and a trailing grip ("- Medium Grip") are dropped ("Barbell Bench Press -
+  Medium Grip" vs Bench Press) are refused. Merge them or rename one (`name_key` in
+  `app/catalog.py`).
+- `equipment`: Barbell, Dumbbell, Machine, Cable, Bodyweight, Kettlebell, Band, Medicine Ball,
+  Other.
 - `muscle_group`: Chest, Back, Legs, Shoulders, Arms, Core, Full body, Other.
 - `body_weight_pct`: blank, or a whole number 1–100: the share of the lifter's body weight one
   rep moves (Pull-Up and Dip 100, Push-Up 64, Inverted Row 50). Volume then counts that share of
@@ -42,9 +47,67 @@ Rules the sync checks (it stops and changes nothing if a row breaks one):
   checks every exercise has a primary muscle inside its group (Legs: quadriceps, hamstrings,
   glutes, calves, abductors or adductors, and so on; Full body and Cardio take any).
 
+- `source_id`: the [free-exercise-db](#free-exercise-db) id the row came from or was matched
+  to; blank for our own exercises without a match. Each id once.
+- `imported`: `yes` for rows the import added (they need a `source_id`), blank for our own.
+  Search lists our own first when both match equally.
+
 These lists live in `backend/app/schemas.py` (and `frontend/src/lib/api.ts` for the custom
 exercise form); change both together.
 
 Custom exercises that users make for themselves are separate and never touched by the sync.
 Merging two catalog exercises (moving everyone's logs from one to the other) isn't supported
-yet; it's a card on the board.
+yet; it's a card on the board (`move_rows` in `app/fold.py` is the step it will reuse).
+
+## free-exercise-db
+
+Most of the list (rows with `imported` = yes) comes from
+[yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db), pinned at commit
+`1970b4a8326c2e2f65d289aca7f9b7420fddf48e` (2026-12-14). Its data is public domain (Unlicense).
+Its **images are not** cleared for use, so none are used.
+
+`app/fedb.py` (a dev tool; deploys never run it) reads the dataset and adds what's new to
+`exercises.csv`:
+
+```powershell
+cd backend
+mkdir catalog\fedb-data
+curl.exe -L -o catalog\fedb-data\exercises.json https://raw.githubusercontent.com/yuhonas/free-exercise-db/1970b4a8326c2e2f65d289aca7f9b7420fddf48e/dist/exercises.json
+.venv\Scripts\python -m app.fedb           # report; writes nothing
+.venv\Scripts\python -m app.fedb --write   # update exercises.csv
+.venv\Scripts\python -m app.catalog        # then sync as usual
+```
+
+`catalog/fedb-data/` is git-ignored. What the script does with each entry:
+
+- **Drops** stretching, strongman, foam roll / SMR, and exercise ball, Bosu and balance board
+  entries: strength first, not stretching or balance, for now.
+- **Matches** an entry to one of our exercises when `fedb-matches.csv` lists it
+  (`source_id,name,note`). It never becomes a second row; the first match listed for a name puts
+  its id in that row's `source_id`. A match with no name leaves the entry out on purpose (the
+  note says why, e.g. the same lift as another entry). Our names win.
+- **Keeps** entries already in `exercises.csv` (by `source_id`) exactly as the CSV has them, so
+  tidy names and fix fields by editing `exercises.csv`; running the script again changes nothing.
+- **Adds** the rest with a tidied name (singular, no "- Medium Grip", "Band X" for band
+  exercises), mapped equipment (body only → Bodyweight, e-z curl bar → Barbell, medicine ball →
+  Medicine Ball), `muscle_group` from the primary muscle (olympic lifts Full body, cardio
+  Cardio), the dataset's muscles, and `time` for static holds.
+
+Its report lists near-duplicates (which the sync would refuse) and the new bodyweight, hold and
+carry rows to check by hand for `body_weight_pct` and `measure`.
+
+### Custom exercises the catalog now covers
+
+Someone may have made their own "Wall Ball" before the catalog had one. `app/fold.py` moves a
+custom exercise's logs and routine places to the catalog exercise and deletes the custom one:
+
+```powershell
+.venv\Scripts\python -m app.fold                # list customs that match (ids and names only)
+.venv\Scripts\python -m app.fold 12 34          # what folding 12 and 34 would move
+.venv\Scripts\python -m app.fold 12 34 --apply  # do it
+```
+
+It refuses a fold when the measure (reps, time, distance) or body weight settings differ, since
+the logged numbers would mean something else; add `--force` after a look. Ids go on the command
+line, never in a committed file (the repo is public). Run it against dev first, then production
+the same way as the catalog sync.

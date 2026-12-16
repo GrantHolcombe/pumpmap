@@ -29,3 +29,6 @@ Thumbs.db
 frontend/e2e/.codes/
 frontend/test-results/
 frontend/playwright-report/
+
+# free-exercise-db download (backend/catalog/README.md)
+backend/catalog/fedb-data/

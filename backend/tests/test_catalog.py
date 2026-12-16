@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.catalog import CatalogError, Row, read_catalog, sync
+from app.catalog import CatalogError, Row, name_key, read_catalog, sync
 from app.db import get_engine
 from app.models import Exercise
 from app.schemas import MUSCLE_GROUPS, MUSCLES
@@ -17,7 +17,7 @@ def write_catalog(folder, rows, renames=()):
         w = csv.writer(f)
         w.writerow(
             ["name", "equipment", "muscle_group", "body_weight_pct", "assisted", "measure"]
-            + ["primary_muscles", "secondary_muscles"]
+            + ["primary_muscles", "secondary_muscles", "source_id", "imported"]
         )
         for r in rows:
             r = Row(*r)
@@ -27,7 +27,10 @@ def write_catalog(folder, rows, renames=()):
             measure = "" if r.measure == "reps" or r.muscle_group == "Cardio" else r.measure
             assisted = "yes" if r.assisted else ""
             muscles = ["; ".join(r.primary_muscles), "; ".join(r.secondary_muscles)]
-            w.writerow([r.name, r.equipment, r.muscle_group, pct, assisted, measure, *muscles])
+            source = [r.source_id or "", "yes" if r.imported else ""]
+            w.writerow(
+                [r.name, r.equipment, r.muscle_group, pct, assisted, measure, *muscles, *source]
+            )
     with open(folder / "renames.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["old_name", "new_name"])
@@ -59,31 +62,35 @@ def test_real_csv_matches_database():
 
 
 def test_dry_run_writes_nothing(tmp_path, real_rows):
-    write_catalog(tmp_path, [*real_rows, ("Zercher Squat", "Barbell", "Legs")])
+    write_catalog(tmp_path, [*real_rows, ("Tempo Squat", "Barbell", "Legs")])
     before = catalog_state()
     changes = run(tmp_path, write=False)
-    assert [r.name for r in changes.add] == ["Zercher Squat"]
+    assert [r.name for r in changes.add] == ["Tempo Squat"]
     assert catalog_state() == before
 
 
 def test_add_update_retire_and_restore(tmp_path, real_rows):
     rows = [r for r in real_rows if r.name != "Good Morning"]
     rows = [r._replace(equipment="Barbell") if r.name == "T-Bar Row" else r for r in rows]
-    write_catalog(tmp_path, [*rows, ("Zercher Squat", "Barbell", "Legs")])
+    write_catalog(tmp_path, [*rows, ("Tempo Squat", "Barbell", "Legs")])
     changes = run(tmp_path)
-    assert [r.name for r in changes.add] == ["Zercher Squat"]
+    assert [r.name for r in changes.add] == ["Tempo Squat"]
     assert [(r.name, r.equipment) for r in changes.update] == [("T-Bar Row", "Barbell")]
     assert changes.retire == ["Good Morning"]
     state = catalog_state()
-    assert state["Zercher Squat"] == ("Barbell", "Legs", False, None)
+    assert state["Tempo Squat"] == ("Barbell", "Legs", False, None)
     assert state["T-Bar Row"] == ("Barbell", "Back", False, None)
     assert state["Good Morning"][2] is True  # retired, not deleted
 
     # Putting it back restores it; running again changes nothing.
-    write_catalog(tmp_path, [*real_rows, ("Zercher Squat", "Barbell", "Legs")])
+    write_catalog(tmp_path, [*real_rows, ("Tempo Squat", "Barbell", "Legs")])
     changes = run(tmp_path)
     assert changes.restore == ["Good Morning"]
-    assert [(r.name, r.equipment) for r in changes.update] == [("T-Bar Row", "Machine")]
+    # Retiring gave up Good Morning's dataset id; restoring puts it back.
+    assert [(r.name, r.equipment) for r in changes.update] == [
+        ("Good Morning", "Barbell"),
+        ("T-Bar Row", "Machine"),
+    ]
     assert run(tmp_path).empty()
 
 
@@ -154,6 +161,23 @@ def test_custom_exercises_untouched(tmp_path, real_rows, client, signed_in):
         ([("Pull-Up", "Bodyweight", "Back", 0)], "body_weight_pct"),
         ([("Pull-Up", "Bodyweight", "Back", 101)], "body_weight_pct"),
         ([("Assisted Dip", "Machine", "Chest", None, True)], "needs body_weight_pct"),
+        (
+            [("Bench Press", "Barbell", "Chest"), ("Barbell Bench Press", "Barbell", "Chest")],
+            "near-duplicate of 'Bench Press'",
+        ),
+        (
+            [("Hammer Curl", "Dumbbell", "Arms"), ("Hammer Curls", "Dumbbell", "Arms")],
+            "near-duplicate",
+        ),
+        ([("Squat", "Barbell", "Legs", None, False, "reps", (), (), "a b")], "isn't a dataset id"),
+        (
+            [
+                ("Squat", "Barbell", "Legs", None, False, "reps", (), (), "Squat"),
+                ("Lunge", "Barbell", "Legs", None, False, "reps", (), (), "Squat"),
+            ],
+            "used twice",
+        ),
+        ([("Squat", "Barbell", "Legs", None, False, "reps", (), (), None, True)], "source_id"),
     ],
 )
 def test_bad_csv_rejected(tmp_path, rows, message):
@@ -298,3 +322,63 @@ def test_database_refuses_bad_muscles():
             with pytest.raises(IntegrityError):
                 db.flush()
             db.rollback()
+
+
+def test_name_key():
+    assert name_key("Barbell Bench Press - Medium Grip", "Barbell") == name_key(
+        "Bench Press", "Barbell"
+    )
+    assert name_key("Pushups", "Bodyweight") == name_key("Push-Up", "Bodyweight")
+    assert name_key("Dumbbell Flyes", "Dumbbell") == name_key("Dumbbell Fly", "Dumbbell")
+    assert name_key("Front Squat (Clean Grip)", "Barbell") == name_key("Front Squat", "Barbell")
+    # A leading grip or a hyphenated word is a different lift, not a suffix to drop.
+    assert name_key("Close-Grip Bench Press", "Barbell") != name_key("Bench Press", "Barbell")
+    assert name_key("Incline Push-Up Close-Grip") != name_key("Incline Push-Up Reverse Grip")
+    # The equipment word only goes when it is the row's equipment.
+    assert name_key("Dumbbell Row", "Barbell") != name_key("Row", "Barbell")
+    assert name_key("Press") == "press" and name_key("Triceps Pushdown") == "tricepspushdown"
+
+
+def test_same_name_key_on_other_equipment_is_fine(tmp_path):
+    write_catalog(
+        tmp_path,
+        [("Goblet Squat", "Dumbbell", "Legs"), ("Kettlebell Goblet Squat", "Kettlebell", "Legs")],
+    )
+    assert len(read_catalog(tmp_path)[0]) == 2
+
+
+def test_source_and_imported_sync(tmp_path, real_rows, client, signed_in):
+    tempo = ("Tempo Squat", "Barbell", "Legs", None, False, "reps", ("quadriceps",), ())
+    write_catalog(tmp_path, [*real_rows, (*tempo, "Tempo_Squat", True)])
+    changes = run(tmp_path)
+    assert [r.name for r in changes.add] == ["Tempo Squat"] and not changes.update
+    with Session(get_engine()) as db:
+        row = db.scalar(select(Exercise).where(Exercise.name == "Tempo Squat"))
+        assert (row.source_id, row.imported) == ("Tempo_Squat", True)
+    listed = {e["name"]: e for e in client.get("/api/exercises", headers=signed_in()).json()}
+    assert listed["Tempo Squat"]["imported"] is True
+    assert listed["Bench Press"]["imported"] is False
+
+    # Retiring it frees its dataset id for another row in the same sync.
+    write_catalog(tmp_path, [*real_rows, ("Tempo Box Squat", *tempo[1:], "Tempo_Squat", True)])
+    changes = run(tmp_path)
+    assert changes.retire == ["Tempo Squat"] and [r.name for r in changes.add] == [
+        "Tempo Box Squat"
+    ]
+    assert run(tmp_path).empty()
+
+
+def test_real_csv_import(real_rows):
+    """The free-exercise-db import: our 98 plus Wall Ball first, dataset ids where they match,
+    and the imported rows marked."""
+    by_name = {r.name: r for r in real_rows}
+    ours = [r for r in real_rows if not r.imported]
+    assert len(ours) == 99 and len(real_rows) > 700
+    assert all(r.source_id for r in real_rows if r.imported)
+    assert by_name["Bench Press"].source_id == "Barbell_Bench_Press_-_Medium_Grip"
+    assert by_name["Back Squat"].source_id == "Barbell_Squat"
+    assert by_name["Wall Ball"].equipment == "Medicine Ball" and not by_name["Wall Ball"].imported
+    assert by_name["Zottman Curl"].imported
+    # Holds the hand review set.
+    assert by_name["Isometric Chest Squeeze"].measure == "time"
+    assert by_name["Wide Push-Up"].body_weight_pct == 64

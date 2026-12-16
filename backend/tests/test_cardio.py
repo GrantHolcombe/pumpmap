@@ -15,7 +15,8 @@ def exercise(client, headers, name):
 def test_cardio_machines_are_in_the_catalog(client, signed_in):
     headers = signed_in()
     rows = client.get("/api/exercises", headers=headers).json()
-    cardio = {e["name"] for e in rows if e["muscle_group"] == "Cardio"}
+    # Our own; the free-exercise-db import adds more (swimming, jump rope, ...).
+    cardio = {e["name"] for e in rows if e["muscle_group"] == "Cardio" and not e["imported"]}
     assert cardio == {
         "Treadmill",
         "Stationary Bike",

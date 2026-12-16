@@ -11,7 +11,13 @@ export interface ListExercise {
   custom: boolean;
   /** Entries this user has logged against it (GET /api/exercises). */
   logged?: number;
+  /** Added by the free-exercise-db import. */
+  imported?: boolean;
 }
+
+/** Ranking key: our own exercises (and your custom ones) before imported ones on the same match,
+ * so "curl" offers Barbell Curl before the dataset's long tail. */
+export const oursFirst: RankKey = (e) => (e.imported ? 1 : 0);
 
 /** The filter chip that shows only your own exercises (not an equipment type). */
 export const CUSTOM = "Custom";

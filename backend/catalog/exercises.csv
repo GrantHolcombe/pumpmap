@@ -1,99 +1,728 @@
-name,equipment,muscle_group,body_weight_pct,assisted,measure,primary_muscles,secondary_muscles
-Back Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back
-Front Squat,Barbell,Legs,,,,quadriceps,abdominals; glutes; hamstrings
-Deadlift,Barbell,Back,,,,lower back,calves; forearms; glutes; hamstrings; lats; middle back; quadriceps; traps
-Sumo Deadlift,Barbell,Back,,,,hamstrings; lower back,adductors; forearms; glutes; middle back; quadriceps; traps
-Romanian Deadlift,Barbell,Legs,,,,hamstrings,calves; glutes; lower back
-Bench Press,Barbell,Chest,,,,chest,shoulders; triceps
-Incline Bench Press,Barbell,Chest,,,,chest,shoulders; triceps
-Decline Bench Press,Barbell,Chest,,,,chest,shoulders; triceps
-Close-Grip Bench Press,Barbell,Arms,,,,triceps,chest; shoulders
-Overhead Press,Barbell,Shoulders,,,,shoulders,triceps
-Barbell Row,Barbell,Back,,,,middle back,biceps; lats; shoulders
-Hip Thrust,Barbell,Legs,,,,glutes,calves; hamstrings
-Barbell Curl,Barbell,Arms,,,,biceps,forearms
-Barbell Shrug,Barbell,Back,,,,traps,
-Barbell Lunge,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings
-Good Morning,Barbell,Legs,,,,hamstrings,abdominals; glutes; lower back
-EZ-Bar Curl,Barbell,Arms,,,,biceps,
-Skull Crusher,Barbell,Arms,,,,triceps,forearms
-Trap Bar Deadlift,Barbell,Legs,,,,quadriceps,glutes; hamstrings
-Dumbbell Bench Press,Dumbbell,Chest,,,,chest,shoulders; triceps
-Incline Dumbbell Press,Dumbbell,Chest,,,,chest,shoulders; triceps
-Dumbbell Fly,Dumbbell,Chest,,,,chest,
-Dumbbell Shoulder Press,Dumbbell,Shoulders,,,,shoulders,triceps
-Arnold Press,Dumbbell,Shoulders,,,,shoulders,triceps
-Lateral Raise,Dumbbell,Shoulders,,,,shoulders,
-Front Raise,Dumbbell,Shoulders,,,,shoulders,
-Rear Delt Fly,Dumbbell,Shoulders,,,,shoulders,
-Dumbbell Row,Dumbbell,Back,,,,middle back,biceps; lats; shoulders
-Dumbbell Curl,Dumbbell,Arms,,,,biceps,forearms
-Hammer Curl,Dumbbell,Arms,,,,biceps,forearms
-Concentration Curl,Dumbbell,Arms,,,,biceps,forearms
-Overhead Triceps Extension,Dumbbell,Arms,,,,triceps,
-Triceps Kickback,Dumbbell,Arms,,,,triceps,
-Goblet Squat,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders
-Dumbbell Lunge,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings
-Bulgarian Split Squat,Dumbbell,Legs,,,,quadriceps,glutes; hamstrings
-Dumbbell Romanian Deadlift,Dumbbell,Legs,,,,hamstrings,glutes; lower back
-Dumbbell Shrug,Dumbbell,Back,,,,traps,
-Dumbbell Pullover,Dumbbell,Chest,,,,chest,lats; shoulders; triceps
-Leg Press,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings
-Hack Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings
-Smith Machine Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back
-Leg Extension,Machine,Legs,,,,quadriceps,
-Seated Leg Curl,Machine,Legs,,,,hamstrings,
-Lying Leg Curl,Machine,Legs,,,,hamstrings,
-Standing Calf Raise,Machine,Legs,,,,calves,
-Seated Calf Raise,Machine,Legs,,,,calves,
-Hip Abductor,Machine,Legs,,,,abductors,glutes
-Hip Adductor,Machine,Legs,,,,adductors,glutes; hamstrings
-Glute Kickback Machine,Machine,Legs,,,,glutes,hamstrings
-Chest Press Machine,Machine,Chest,,,,chest,shoulders; triceps
-Smith Machine Bench Press,Machine,Chest,,,,chest,shoulders; triceps
-Pec Deck,Machine,Chest,,,,chest,
-Shoulder Press Machine,Machine,Shoulders,,,,shoulders,triceps
-Reverse Pec Deck,Machine,Shoulders,,,,shoulders,
-Lat Pulldown,Machine,Back,,,,lats,biceps; middle back; shoulders
-Seated Row Machine,Machine,Back,,,,middle back,biceps; lats; shoulders
-T-Bar Row,Machine,Back,,,,middle back,biceps; lats
-Assisted Pull-Up,Machine,Back,100,yes,,lats,biceps; middle back
-Back Extension,Machine,Back,,,,lower back,glutes; hamstrings
-Preacher Curl Machine,Machine,Arms,,,,biceps,
-Triceps Dip Machine,Machine,Arms,,,,triceps,chest; shoulders
-Ab Crunch Machine,Machine,Core,,,,abdominals,
-Seated Cable Row,Cable,Back,,,,middle back,biceps; lats; shoulders
-Straight-Arm Pulldown,Cable,Back,,,,lats,
-Face Pull,Cable,Shoulders,,,,shoulders,middle back
-Cable Lateral Raise,Cable,Shoulders,,,,shoulders,middle back; traps
-Cable Fly,Cable,Chest,,,,chest,
-Cable Crossover,Cable,Chest,,,,chest,shoulders
-Triceps Pushdown,Cable,Arms,,,,triceps,
-Overhead Cable Triceps Extension,Cable,Arms,,,,triceps,
-Cable Curl,Cable,Arms,,,,biceps,
-Cable Crunch,Cable,Core,,,,abdominals,
-Cable Woodchopper,Cable,Core,,,,abdominals,shoulders
-Cable Pull-Through,Cable,Legs,,,,glutes,hamstrings; lower back
-Pull-Up,Bodyweight,Back,100,,,lats,biceps; middle back
-Chin-Up,Bodyweight,Back,100,,,lats,biceps; forearms; middle back
-Inverted Row,Bodyweight,Back,50,,,middle back,lats
-Dip,Bodyweight,Chest,100,,,chest,shoulders; triceps
-Push-Up,Bodyweight,Chest,64,,,chest,shoulders; triceps
-Hanging Leg Raise,Bodyweight,Core,,,,abdominals,
-Sit-Up,Bodyweight,Core,,,,abdominals,
-Kettlebell Swing,Kettlebell,Legs,,,,hamstrings,calves; glutes; lower back; shoulders
-Kettlebell Goblet Squat,Kettlebell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders
-Kettlebell Press,Kettlebell,Shoulders,,,,shoulders,triceps
-Turkish Get-Up,Kettlebell,Core,,,,abdominals; shoulders,calves; hamstrings; quadriceps; triceps
-Treadmill,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings
-Stationary Bike,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings
-Elliptical,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings
-Rowing Machine,Machine,Cardio,,,,quadriceps,biceps; calves; glutes; hamstrings; lower back; middle back
-Stair Climber,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings
-Ski Erg,Machine,Cardio,,,,lats,abdominals; shoulders; triceps
-Plank,Bodyweight,Core,,,time,abdominals,
-Side Plank,Bodyweight,Core,,,time,abdominals,shoulders
-Dead Hang,Bodyweight,Back,,,time,forearms; lats,shoulders
-Wall Sit,Bodyweight,Legs,,,time,quadriceps,glutes
-Farmer's Carry,Dumbbell,Full body,,,distance,forearms,abdominals; glutes; hamstrings; lower back; quadriceps; traps
-Suitcase Carry,Kettlebell,Core,,,distance,abdominals,forearms; lower back; traps
+name,equipment,muscle_group,body_weight_pct,assisted,measure,primary_muscles,secondary_muscles,source_id,imported
+Back Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Barbell_Squat,
+Front Squat,Barbell,Legs,,,,quadriceps,abdominals; glutes; hamstrings,Front_Barbell_Squat,
+Deadlift,Barbell,Back,,,,lower back,calves; forearms; glutes; hamstrings; lats; middle back; quadriceps; traps,Barbell_Deadlift,
+Sumo Deadlift,Barbell,Back,,,,hamstrings; lower back,adductors; forearms; glutes; middle back; quadriceps; traps,Sumo_Deadlift,
+Romanian Deadlift,Barbell,Legs,,,,hamstrings,calves; glutes; lower back,Romanian_Deadlift,
+Bench Press,Barbell,Chest,,,,chest,shoulders; triceps,Barbell_Bench_Press_-_Medium_Grip,
+Incline Bench Press,Barbell,Chest,,,,chest,shoulders; triceps,Barbell_Incline_Bench_Press_-_Medium_Grip,
+Decline Bench Press,Barbell,Chest,,,,chest,shoulders; triceps,Decline_Barbell_Bench_Press,
+Close-Grip Bench Press,Barbell,Arms,,,,triceps,chest; shoulders,Close-Grip_Barbell_Bench_Press,
+Overhead Press,Barbell,Shoulders,,,,shoulders,triceps,Standing_Military_Press,
+Barbell Row,Barbell,Back,,,,middle back,biceps; lats; shoulders,Bent_Over_Barbell_Row,
+Hip Thrust,Barbell,Legs,,,,glutes,calves; hamstrings,Barbell_Hip_Thrust,
+Barbell Curl,Barbell,Arms,,,,biceps,forearms,Barbell_Curl,
+Barbell Shrug,Barbell,Back,,,,traps,,Barbell_Shrug,
+Barbell Lunge,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Barbell_Lunge,
+Good Morning,Barbell,Legs,,,,hamstrings,abdominals; glutes; lower back,Good_Morning,
+EZ-Bar Curl,Barbell,Arms,,,,biceps,,EZ-Bar_Curl,
+Skull Crusher,Barbell,Arms,,,,triceps,forearms,EZ-Bar_Skullcrusher,
+Trap Bar Deadlift,Barbell,Legs,,,,quadriceps,glutes; hamstrings,Trap_Bar_Deadlift,
+Dumbbell Bench Press,Dumbbell,Chest,,,,chest,shoulders; triceps,Dumbbell_Bench_Press,
+Incline Dumbbell Press,Dumbbell,Chest,,,,chest,shoulders; triceps,Incline_Dumbbell_Press,
+Dumbbell Fly,Dumbbell,Chest,,,,chest,,Dumbbell_Flyes,
+Dumbbell Shoulder Press,Dumbbell,Shoulders,,,,shoulders,triceps,Dumbbell_Shoulder_Press,
+Arnold Press,Dumbbell,Shoulders,,,,shoulders,triceps,Arnold_Dumbbell_Press,
+Lateral Raise,Dumbbell,Shoulders,,,,shoulders,,Side_Lateral_Raise,
+Front Raise,Dumbbell,Shoulders,,,,shoulders,,Front_Dumbbell_Raise,
+Rear Delt Fly,Dumbbell,Shoulders,,,,shoulders,,Reverse_Flyes,
+Dumbbell Row,Dumbbell,Back,,,,middle back,biceps; lats; shoulders,One-Arm_Dumbbell_Row,
+Dumbbell Curl,Dumbbell,Arms,,,,biceps,forearms,Dumbbell_Bicep_Curl,
+Hammer Curl,Dumbbell,Arms,,,,biceps,forearms,Hammer_Curls,
+Concentration Curl,Dumbbell,Arms,,,,biceps,forearms,Concentration_Curls,
+Overhead Triceps Extension,Dumbbell,Arms,,,,triceps,,Standing_Dumbbell_Triceps_Extension,
+Triceps Kickback,Dumbbell,Arms,,,,triceps,,Tricep_Dumbbell_Kickback,
+Goblet Squat,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders,,
+Dumbbell Lunge,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Dumbbell_Lunges,
+Bulgarian Split Squat,Dumbbell,Legs,,,,quadriceps,glutes; hamstrings,Split_Squat_with_Dumbbells,
+Dumbbell Romanian Deadlift,Dumbbell,Legs,,,,hamstrings,glutes; lower back,,
+Dumbbell Shrug,Dumbbell,Back,,,,traps,,Dumbbell_Shrug,
+Dumbbell Pullover,Dumbbell,Chest,,,,chest,lats; shoulders; triceps,Straight-Arm_Dumbbell_Pullover,
+Leg Press,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Leg_Press,
+Hack Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Hack_Squat,
+Smith Machine Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Smith_Machine_Squat,
+Leg Extension,Machine,Legs,,,,quadriceps,,Leg_Extensions,
+Seated Leg Curl,Machine,Legs,,,,hamstrings,,Seated_Leg_Curl,
+Lying Leg Curl,Machine,Legs,,,,hamstrings,,Lying_Leg_Curls,
+Standing Calf Raise,Machine,Legs,,,,calves,,Standing_Calf_Raises,
+Seated Calf Raise,Machine,Legs,,,,calves,,Seated_Calf_Raise,
+Hip Abductor,Machine,Legs,,,,abductors,glutes,Thigh_Abductor,
+Hip Adductor,Machine,Legs,,,,adductors,glutes; hamstrings,Thigh_Adductor,
+Glute Kickback Machine,Machine,Legs,,,,glutes,hamstrings,,
+Chest Press Machine,Machine,Chest,,,,chest,shoulders; triceps,Machine_Bench_Press,
+Smith Machine Bench Press,Machine,Chest,,,,chest,shoulders; triceps,Smith_Machine_Bench_Press,
+Pec Deck,Machine,Chest,,,,chest,,Butterfly,
+Shoulder Press Machine,Machine,Shoulders,,,,shoulders,triceps,Machine_Shoulder_Military_Press,
+Reverse Pec Deck,Machine,Shoulders,,,,shoulders,,Reverse_Machine_Flyes,
+Lat Pulldown,Machine,Back,,,,lats,biceps; middle back; shoulders,Wide-Grip_Lat_Pulldown,
+Seated Row Machine,Machine,Back,,,,middle back,biceps; lats; shoulders,,
+T-Bar Row,Machine,Back,,,,middle back,biceps; lats,T-Bar_Row_with_Handle,
+Assisted Pull-Up,Machine,Back,100,yes,,lats,biceps; middle back,,
+Back Extension,Machine,Back,,,,lower back,glutes; hamstrings,Hyperextensions_Back_Extensions,
+Preacher Curl Machine,Machine,Arms,,,,biceps,,Machine_Preacher_Curls,
+Triceps Dip Machine,Machine,Arms,,,,triceps,chest; shoulders,Dip_Machine,
+Ab Crunch Machine,Machine,Core,,,,abdominals,,Ab_Crunch_Machine,
+Seated Cable Row,Cable,Back,,,,middle back,biceps; lats; shoulders,Seated_Cable_Rows,
+Straight-Arm Pulldown,Cable,Back,,,,lats,,Straight-Arm_Pulldown,
+Face Pull,Cable,Shoulders,,,,shoulders,middle back,Face_Pull,
+Cable Lateral Raise,Cable,Shoulders,,,,shoulders,middle back; traps,Standing_Low-Pulley_Deltoid_Raise,
+Cable Fly,Cable,Chest,,,,chest,,,
+Cable Crossover,Cable,Chest,,,,chest,shoulders,Cable_Crossover,
+Triceps Pushdown,Cable,Arms,,,,triceps,,Triceps_Pushdown,
+Overhead Cable Triceps Extension,Cable,Arms,,,,triceps,,Cable_Rope_Overhead_Triceps_Extension,
+Cable Curl,Cable,Arms,,,,biceps,,Standing_Biceps_Cable_Curl,
+Cable Crunch,Cable,Core,,,,abdominals,,Cable_Crunch,
+Cable Woodchopper,Cable,Core,,,,abdominals,shoulders,Standing_Cable_Wood_Chop,
+Cable Pull-Through,Cable,Legs,,,,glutes,hamstrings; lower back,Pull_Through,
+Pull-Up,Bodyweight,Back,100,,,lats,biceps; middle back,Pullups,
+Chin-Up,Bodyweight,Back,100,,,lats,biceps; forearms; middle back,Chin-Up,
+Inverted Row,Bodyweight,Back,50,,,middle back,lats,Inverted_Row,
+Dip,Bodyweight,Chest,100,,,chest,shoulders; triceps,Dips_-_Chest_Version,
+Push-Up,Bodyweight,Chest,64,,,chest,shoulders; triceps,Pushups,
+Hanging Leg Raise,Bodyweight,Core,,,,abdominals,,Hanging_Leg_Raise,
+Sit-Up,Bodyweight,Core,,,,abdominals,,Sit-Up,
+Kettlebell Swing,Kettlebell,Legs,,,,hamstrings,calves; glutes; lower back; shoulders,,
+Kettlebell Goblet Squat,Kettlebell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders,Goblet_Squat,
+Kettlebell Press,Kettlebell,Shoulders,,,,shoulders,triceps,,
+Turkish Get-Up,Kettlebell,Core,,,,abdominals; shoulders,calves; hamstrings; quadriceps; triceps,Kettlebell_Turkish_Get-Up_Lunge_style,
+Treadmill,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings,Running_Treadmill,
+Stationary Bike,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings,Bicycling_Stationary,
+Elliptical,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings,Elliptical_Trainer,
+Rowing Machine,Machine,Cardio,,,,quadriceps,biceps; calves; glutes; hamstrings; lower back; middle back,Rowing_Stationary,
+Stair Climber,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings,Stairmaster,
+Ski Erg,Machine,Cardio,,,,lats,abdominals; shoulders; triceps,,
+Plank,Bodyweight,Core,,,time,abdominals,,Plank,
+Side Plank,Bodyweight,Core,,,time,abdominals,shoulders,Side_Bridge,
+Dead Hang,Bodyweight,Back,,,time,forearms; lats,shoulders,,
+Wall Sit,Bodyweight,Legs,,,time,quadriceps,glutes,,
+Farmer's Carry,Dumbbell,Full body,,,distance,forearms,abdominals; glutes; hamstrings; lower back; quadriceps; traps,,
+Suitcase Carry,Kettlebell,Core,,,distance,abdominals,forearms; lower back; traps,,
+Wall Ball,Medicine Ball,Full body,,,,quadriceps,glutes; hamstrings; shoulders; triceps,,
+3/4 Sit-Up,Bodyweight,Core,,,,abdominals,,3_4_Sit-Up,yes
+Ab Roller,Other,Core,,,,abdominals,shoulders,Ab_Roller,yes
+Advanced Kettlebell Windmill,Kettlebell,Core,,,,abdominals,glutes; hamstrings; shoulders,Advanced_Kettlebell_Windmill,yes
+Bicycle Crunch,Bodyweight,Core,,,,abdominals,,Air_Bike,yes
+Alternating Hammer Curl,Dumbbell,Arms,,,,biceps,forearms,Alternate_Hammer_Curl,yes
+Alternating Heel Touch,Bodyweight,Core,,,,abdominals,,Alternate_Heel_Touchers,yes
+Alternating Incline Dumbbell Curl,Dumbbell,Arms,,,,biceps,forearms,Alternate_Incline_Dumbbell_Curl,yes
+Alternate Leg Diagonal Bound,Bodyweight,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Alternate_Leg_Diagonal_Bound,yes
+Alternating Cable Shoulder Press,Cable,Shoulders,,,,shoulders,triceps,Alternating_Cable_Shoulder_Press,yes
+Alternating Deltoid Raise,Dumbbell,Shoulders,,,,shoulders,,Alternating_Deltoid_Raise,yes
+Alternating Floor Press,Kettlebell,Chest,,,,chest,abdominals; shoulders; triceps,Alternating_Floor_Press,yes
+Alternating Hang Clean,Kettlebell,Legs,,,,hamstrings,biceps; calves; forearms; glutes; lower back; traps,Alternating_Hang_Clean,yes
+Alternating Kettlebell Press,Kettlebell,Shoulders,,,,shoulders,triceps,Alternating_Kettlebell_Press,yes
+Alternating Kettlebell Row,Kettlebell,Back,,,,middle back,biceps; lats,Alternating_Kettlebell_Row,yes
+Alternating Renegade Row,Kettlebell,Back,,,,middle back,abdominals; biceps; chest; lats; triceps,Alternating_Renegade_Row,yes
+Anti-Gravity Press,Barbell,Shoulders,,,,shoulders,middle back; traps; triceps,Anti-Gravity_Press,yes
+Aqua Jogging,Other,Cardio,,,,quadriceps,calves; hamstrings,Aqua_Jogging,yes
+Around the Worlds,Dumbbell,Chest,,,,chest,shoulders,Around_The_Worlds,yes
+Backward Medicine Ball Throw,Medicine Ball,Shoulders,,,,shoulders,,Backward_Medicine_Ball_Throw,yes
+Band-Assisted Pull-Up,Band,Back,,,,lats,abdominals; forearms; middle back,Band_Assisted_Pull-Up,yes
+Band Back Fly,Band,Shoulders,,,,shoulders,middle back; triceps,Back_Flyes_-_With_Bands,yes
+Band Bench Press,Band,Chest,,,,chest,shoulders; triceps,Bench_Press_-_With_Bands,yes
+Band Calf Raise,Band,Legs,,,,calves,,Calf_Raises_-_With_Bands,yes
+Band Crossover,Band,Chest,,,,chest,biceps; shoulders,Cross_Over_-_With_Bands,yes
+Band External Rotation,Band,Shoulders,,,,shoulders,,External_Rotation_with_Band,yes
+Band Good Morning,Band,Legs,,,,hamstrings,glutes; lower back,Band_Good_Morning,yes
+Band Pull-Through,Band,Legs,,,,hamstrings,glutes; lower back,Band_Good_Morning_Pull_Through,yes
+Band Hip Adduction,Band,Legs,,,,adductors,,Band_Hip_Adductions,yes
+Band Hip Extension,Band,Legs,,,,glutes,hamstrings,Hip_Extension_with_Bands,yes
+Band Hip Flexion,Band,Legs,,,,quadriceps,,Hip_Flexion_with_Band,yes
+Band Hip Lift,Band,Legs,,,,glutes,calves; hamstrings,Hip_Lift_with_Band,yes
+Band Internal Rotation,Band,Shoulders,,,,shoulders,,Internal_Rotation_with_Band,yes
+Band Lateral Raise,Band,Shoulders,,,,shoulders,,Lateral_Raise_-_With_Bands,yes
+Band Monster Walk,Band,Legs,,,,abductors,,Monster_Walk,yes
+Band Pull Apart,Band,Shoulders,,,,shoulders,middle back; traps,Band_Pull_Apart,yes
+Band Shoulder Press,Band,Shoulders,,,,shoulders,triceps,Shoulder_Press_-_With_Bands,yes
+Band Skull Crusher,Band,Arms,,,,triceps,,Band_Skull_Crusher,yes
+Band Squat,Band,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Squats_-_With_Bands,yes
+Band Upright Row,Band,Back,,,,traps,shoulders,Upright_Row_-_With_Bands,yes
+Barbell Rollout,Barbell,Core,,,,abdominals,lower back; shoulders,Barbell_Ab_Rollout,yes
+Kneeling Barbell Rollout,Barbell,Core,,,,abdominals,lower back; shoulders,Barbell_Ab_Rollout_-_On_Knees,yes
+Lying Incline Barbell Curl,Barbell,Arms,,,,biceps,,Barbell_Curls_Lying_Against_An_Incline,yes
+Barbell Glute Bridge,Barbell,Legs,,,,glutes,calves; hamstrings,Barbell_Glute_Bridge,yes
+Barbell Guillotine Bench Press,Barbell,Chest,,,,chest,shoulders; triceps,Barbell_Guillotine_Bench_Press,yes
+Barbell Hack Squat,Barbell,Legs,,,,quadriceps,calves; forearms; hamstrings,Barbell_Hack_Squat,yes
+Barbell Incline Shoulder Raise,Barbell,Shoulders,,,,shoulders,chest,Barbell_Incline_Shoulder_Raise,yes
+Barbell Rear Delt Row,Barbell,Shoulders,,,,shoulders,biceps; lats; middle back,Barbell_Rear_Delt_Row,yes
+Barbell Rollout from Bench,Barbell,Core,,,,abdominals,glutes; hamstrings; lats; shoulders,Barbell_Rollout_from_Bench,yes
+Barbell Seated Calf Raise,Barbell,Legs,,,,calves,,Barbell_Seated_Calf_Raise,yes
+Behind-the-Back Barbell Shrug,Barbell,Back,,,,traps,forearms; middle back,Barbell_Shrug_Behind_The_Back,yes
+Barbell Side Bend,Barbell,Core,,,,abdominals,lower back,Barbell_Side_Bend,yes
+Barbell Side Split Squat,Barbell,Legs,,,,quadriceps,calves; hamstrings; lower back,Barbell_Side_Split_Squat,yes
+Barbell Squat to a Bench,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Barbell_Squat_To_A_Bench,yes
+Barbell Step-Up,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Barbell_Step_Ups,yes
+Barbell Walking Lunge,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Barbell_Walking_Lunge,yes
+Battling Ropes,Other,Shoulders,,,,shoulders,chest; forearms,Battling_Ropes,yes
+Bench Dip,Bodyweight,Arms,,,,triceps,chest; shoulders,Bench_Dips,yes
+Bench Jump,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings,Bench_Jump,yes
+Bench Press with Chains,Barbell,Arms,,,,triceps,chest; lats; shoulders,Bench_Press_with_Chains,yes
+Bench Sprint,Other,Legs,,,,quadriceps,calves; glutes; hamstrings,Bench_Sprint,yes
+Bent Press,Kettlebell,Core,,,,abdominals,glutes; hamstrings; lower back; quadriceps; shoulders; triceps,Bent_Press,yes
+Bent-Arm Barbell Pullover,Barbell,Back,,,,lats,chest; shoulders; triceps,Bent-Arm_Barbell_Pullover,yes
+Bent-Arm Dumbbell Pullover,Dumbbell,Chest,,,,chest,lats; shoulders; triceps,Bent-Arm_Dumbbell_Pullover,yes
+Bent-Knee Hip Raise,Bodyweight,Core,,,,abdominals,,Bent-Knee_Hip_Raise,yes
+Bent-Over Dumbbell Rear Delt Raise with Head on Bench,Dumbbell,Shoulders,,,,shoulders,,Bent_Over_Dumbbell_Rear_Delt_Raise_With_Head_On_Bench,yes
+Bent-Over Cable Lateral Raise,Cable,Shoulders,,,,shoulders,lower back; middle back; traps,Bent_Over_Low-Pulley_Side_Lateral,yes
+Bent-Over One-Arm Long Bar Row,Barbell,Back,,,,middle back,biceps; lats; lower back; traps,Bent_Over_One-Arm_Long_Bar_Row,yes
+Bent-Over Two-Arm Long Bar Row,Barbell,Back,,,,middle back,biceps; lats,Bent_Over_Two-Arm_Long_Bar_Row,yes
+Bent-Over Dumbbell Row,Dumbbell,Back,,,,middle back,biceps; lats; shoulders,Bent_Over_Two-Dumbbell_Row,yes
+Bent-Over Dumbbell Row (Palms In),Dumbbell,Back,,,,middle back,biceps; lats,Bent_Over_Two-Dumbbell_Row_With_Palms_In,yes
+Cycling,Other,Cardio,,,,quadriceps,calves; glutes; hamstrings,Bicycling,yes
+Board Press,Barbell,Arms,,,,triceps,chest; forearms; lats; shoulders,Board_Press,yes
+Body Triceps Press,Bodyweight,Arms,,,,triceps,,Body_Tricep_Press,yes
+Body-Up,Bodyweight,Arms,,,,triceps,abdominals; forearms,Body-Up,yes
+Bodyweight Fly,Other,Chest,,,,chest,abdominals; shoulders; triceps,Bodyweight_Flyes,yes
+Bodyweight Mid Row,Other,Back,,,,middle back,biceps; lats,Bodyweight_Mid_Row,yes
+Bodyweight Squat,Bodyweight,Legs,,,,quadriceps,glutes; hamstrings,Bodyweight_Squat,yes
+Bodyweight Walking Lunge,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings,Bodyweight_Walking_Lunge,yes
+Bottoms-Up,Bodyweight,Core,,,,abdominals,,Bottoms_Up,yes
+Bottoms-Up Kettlebell Clean,Kettlebell,Arms,,,,forearms,biceps; shoulders,Bottoms-Up_Clean_From_The_Hang_Position,yes
+Box Jump (Multiple Response),Other,Legs,,,,hamstrings,abductors; adductors; calves; glutes; quadriceps,Box_Jump_Multiple_Response,yes
+Box Skip,Other,Legs,,,,hamstrings,abductors; adductors; calves; glutes; quadriceps,Box_Skip,yes
+Box Squat,Barbell,Legs,,,,quadriceps,adductors; calves; glutes; hamstrings; lower back,Box_Squat,yes
+Box Squat with Bands,Barbell,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings; lower back,Box_Squat_with_Bands,yes
+Box Squat with Chains,Barbell,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings; lower back,Box_Squat_with_Chains,yes
+Bradford Press,Barbell,Shoulders,,,,shoulders,triceps,Bradford_Rocky_Presses,yes
+Burpee,Bodyweight,Full body,,,,quadriceps,abdominals; calves; chest; hamstrings; shoulders,Burpees,yes
+Glute Bridge,Bodyweight,Legs,,,,glutes,hamstrings,Butt_Lift_Bridge,yes
+Butt-Up,Bodyweight,Core,,,,abdominals,,Butt-Ups,yes
+Cable Chest Press,Cable,Chest,,,,chest,shoulders; triceps,Cable_Chest_Press,yes
+Cable Deadlift,Cable,Legs,,,,quadriceps,forearms; glutes; hamstrings; lower back,Cable_Deadlifts,yes
+Cable Rope Hammer Curl,Cable,Arms,,,,biceps,,Cable_Hammer_Curls_-_Rope_Attachment,yes
+Cable Hip Adduction,Cable,Legs,,,,quadriceps,,Cable_Hip_Adduction,yes
+Cable Incline Pushdown,Cable,Back,,,,lats,,Cable_Incline_Pushdown,yes
+Cable Incline Triceps Extension,Cable,Arms,,,,triceps,,Cable_Incline_Triceps_Extension,yes
+Cable Internal Rotation,Cable,Shoulders,,,,shoulders,,Cable_Internal_Rotation,yes
+Cable Iron Cross,Cable,Chest,,,,chest,,Cable_Iron_Cross,yes
+Cable Judo Flip,Cable,Core,,,,abdominals,,Cable_Judo_Flip,yes
+Cable Lying Triceps Extension,Cable,Arms,,,,triceps,,Cable_Lying_Triceps_Extension,yes
+One-Arm Cable Triceps Extension,Cable,Arms,,,,triceps,,Cable_One_Arm_Tricep_Extension,yes
+Cable Preacher Curl,Cable,Arms,,,,biceps,forearms,Cable_Preacher_Curl,yes
+Cable Rear Delt Fly,Cable,Shoulders,,,,shoulders,,Cable_Rear_Delt_Fly,yes
+Cable Reverse Crunch,Cable,Core,,,,abdominals,,Cable_Reverse_Crunch,yes
+Cable Rope Rear Delt Row,Cable,Shoulders,,,,shoulders,biceps; middle back,Cable_Rope_Rear-Delt_Rows,yes
+Cable Russian Twist,Cable,Core,,,,abdominals,,Cable_Russian_Twists,yes
+Cable Seated Crunch,Cable,Core,,,,abdominals,,Cable_Seated_Crunch,yes
+Cable Seated Lateral Raise,Cable,Shoulders,,,,shoulders,middle back; traps,Cable_Seated_Lateral_Raise,yes
+Cable Shoulder Press,Cable,Shoulders,,,,shoulders,triceps,Cable_Shoulder_Press,yes
+Cable Shrug,Cable,Back,,,,traps,,Cable_Shrugs,yes
+Cable Wrist Curl,Cable,Arms,,,,forearms,,Cable_Wrist_Curl,yes
+Calf Press,Machine,Legs,,,,calves,,Calf_Press,yes
+Leg Press Calf Raise,Machine,Legs,,,,calves,,Calf_Press_On_The_Leg_Press_Machine,yes
+Calf Raise on a Dumbbell,Dumbbell,Legs,,,,calves,,Calf_Raise_On_A_Dumbbell,yes
+Calf-Machine Shoulder Shrug,Machine,Back,,,,traps,,Calf-Machine_Shoulder_Shrug,yes
+Plate Car Driver,Other,Shoulders,,,,shoulders,forearms,Car_Drivers,yes
+Carioca Quick Step,Bodyweight,Legs,,,,adductors,abdominals; abductors; calves; glutes; hamstrings; quadriceps,Carioca_Quick_Step,yes
+Medicine Ball Catch and Overhead Throw,Medicine Ball,Back,,,,lats,abdominals; chest; shoulders,Catch_and_Overhead_Throw,yes
+Chain Handle Extension,Other,Arms,,,,triceps,,Chain_Handle_Extension,yes
+Chain Press,Other,Chest,,,,chest,shoulders; triceps,Chain_Press,yes
+Chair Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Chair_Squat,yes
+Medicine Ball Chest Push (Multiple Response),Medicine Ball,Chest,,,,chest,abdominals; shoulders; triceps,Chest_Push_multiple_response,yes
+Medicine Ball Chest Push (Single Response),Medicine Ball,Chest,,,,chest,abdominals; shoulders; triceps,Chest_Push_single_response,yes
+Medicine Ball Chest Push from 3-Point Stance,Medicine Ball,Chest,,,,chest,abdominals; shoulders; triceps,Chest_Push_from_3_point_stance,yes
+Medicine Ball Chest Push with Run Release,Medicine Ball,Chest,,,,chest,abdominals; shoulders; triceps,Chest_Push_with_Run_Release,yes
+Clean,Barbell,Full body,,,,hamstrings,calves; forearms; glutes; lower back; quadriceps; shoulders; traps,Clean,yes
+Clean and Jerk,Barbell,Full body,,,,shoulders,abdominals; glutes; hamstrings; lower back; quadriceps; traps; triceps,Clean_and_Jerk,yes
+Clean and Press,Barbell,Full body,,,,shoulders,abdominals; calves; glutes; hamstrings; lower back; middle back; quadriceps; traps; triceps,Clean_and_Press,yes
+Clean Deadlift,Barbell,Full body,,,,hamstrings,forearms; glutes; lower back; middle back; quadriceps; traps,Clean_Deadlift,yes
+Clean from Blocks,Barbell,Full body,,,,quadriceps,calves; glutes; hamstrings; shoulders; traps,Clean_from_Blocks,yes
+Clean Pull,Barbell,Full body,,,,quadriceps,forearms; glutes; hamstrings; lower back; traps,Clean_Pull,yes
+Clean Shrug,Barbell,Full body,,,,traps,forearms; shoulders,Clean_Shrug,yes
+Clock Push-Up,Bodyweight,Chest,,,,chest,shoulders; triceps,Clock_Push-Up,yes
+Close-Grip Dumbbell Press,Dumbbell,Arms,,,,triceps,chest; shoulders,Close-Grip_Dumbbell_Press,yes
+Close-Grip EZ-Bar Curl,Barbell,Arms,,,,biceps,forearms,Close-Grip_EZ_Bar_Curl,yes
+Close-Grip EZ-Bar Curl with Band,Barbell,Arms,,,,biceps,forearms,Close-Grip_EZ-Bar_Curl_with_Band,yes
+Close-Grip EZ-Bar Press,Barbell,Arms,,,,triceps,chest; shoulders,Close-Grip_EZ-Bar_Press,yes
+Close-Grip Lat Pulldown,Cable,Back,,,,lats,biceps; middle back; shoulders,Close-Grip_Front_Lat_Pulldown,yes
+Close-Grip Push-Up Off of a Dumbbell,Bodyweight,Arms,,,,triceps,abdominals; chest; shoulders,Close-Grip_Push-Up_off_of_a_Dumbbell,yes
+Close-Grip Standing Barbell Curl,Barbell,Arms,,,,biceps,forearms,Close-Grip_Standing_Barbell_Curl,yes
+Cocoon,Bodyweight,Core,,,,abdominals,,Cocoons,yes
+Cross-Body Hammer Curl,Dumbbell,Arms,,,,biceps,forearms,Cross_Body_Hammer_Curl,yes
+Cross-Body Crunch,Bodyweight,Core,,,,abdominals,,Cross-Body_Crunch,yes
+Crunch,Bodyweight,Core,,,,abdominals,,Crunches,yes
+Crunch with Hands Overhead,Bodyweight,Core,,,,abdominals,,Crunch_-_Hands_Overhead,yes
+Cuban Press,Dumbbell,Shoulders,,,,shoulders,traps,Cuban_Press,yes
+Dead Bug,Bodyweight,Core,,,,abdominals,,Dead_Bug,yes
+Deadlift with Bands,Barbell,Back,,,,lower back,forearms; glutes; hamstrings; middle back; quadriceps; traps,Deadlift_with_Bands,yes
+Deadlift with Chains,Barbell,Back,,,,lower back,forearms; glutes; hamstrings; middle back; quadriceps; traps,Deadlift_with_Chains,yes
+Decline Close-Grip Bench to Skull Crusher,Barbell,Arms,,,,triceps,chest; shoulders,Decline_Close-Grip_Bench_To_Skull_Crusher,yes
+Decline Crunch,Bodyweight,Core,,,,abdominals,,Decline_Crunch,yes
+Decline Dumbbell Bench Press,Dumbbell,Chest,,,,chest,shoulders; triceps,Decline_Dumbbell_Bench_Press,yes
+Decline Dumbbell Fly,Dumbbell,Chest,,,,chest,,Decline_Dumbbell_Flyes,yes
+Decline Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,Decline_Dumbbell_Triceps_Extension,yes
+Decline EZ-Bar Triceps Extension,Barbell,Arms,,,,triceps,,Decline_EZ_Bar_Triceps_Extension,yes
+Decline Oblique Crunch,Bodyweight,Core,,,,abdominals,,Decline_Oblique_Crunch,yes
+Decline Push-Up,Bodyweight,Chest,70,,,chest,shoulders; triceps,Decline_Push-Up,yes
+Decline Reverse Crunch,Bodyweight,Core,,,,abdominals,,Decline_Reverse_Crunch,yes
+Decline Smith Press,Machine,Chest,,,,chest,shoulders; triceps,Decline_Smith_Press,yes
+Deficit Deadlift,Barbell,Back,,,,lower back,forearms; glutes; hamstrings; middle back; quadriceps; traps,Deficit_Deadlift,yes
+Depth Jump Leap,Other,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Depth_Jump_Leap,yes
+Triceps Dip,Bodyweight,Arms,100,,,triceps,chest; shoulders,Dips_-_Triceps_Version,yes
+Donkey Calf Raise,Other,Legs,,,,calves,,Donkey_Calf_Raises,yes
+Double Kettlebell Alternating Hang Clean,Kettlebell,Legs,,,,hamstrings,biceps; calves; forearms; glutes; lower back; quadriceps; traps,Double_Kettlebell_Alternating_Hang_Clean,yes
+Double Kettlebell Jerk,Kettlebell,Shoulders,,,,shoulders,calves; quadriceps; triceps,Double_Kettlebell_Jerk,yes
+Double Kettlebell Push Press,Kettlebell,Shoulders,,,,shoulders,calves; quadriceps; triceps,Double_Kettlebell_Push_Press,yes
+Double Kettlebell Snatch,Kettlebell,Shoulders,,,,shoulders,glutes; hamstrings; quadriceps,Double_Kettlebell_Snatch,yes
+Double Kettlebell Windmill,Kettlebell,Core,,,,abdominals,glutes; hamstrings; shoulders; triceps,Double_Kettlebell_Windmill,yes
+Double-Leg Butt Kick,Bodyweight,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Double_Leg_Butt_Kick,yes
+Drag Curl,Barbell,Arms,,,,biceps,forearms,Drag_Curl,yes
+Drop Push,Other,Chest,,,,chest,shoulders; triceps,Drop_Push,yes
+Alternating Dumbbell Curl,Dumbbell,Arms,,,,biceps,forearms,Dumbbell_Alternate_Bicep_Curl,yes
+Neutral-Grip Dumbbell Bench Press,Dumbbell,Chest,,,,chest,shoulders; triceps,Dumbbell_Bench_Press_with_Neutral_Grip,yes
+Dumbbell Clean,Dumbbell,Full body,,,,hamstrings,calves; forearms; glutes; lower back; quadriceps; shoulders; traps,Dumbbell_Clean,yes
+Dumbbell Floor Press,Dumbbell,Arms,,,,triceps,chest; shoulders,Dumbbell_Floor_Press,yes
+Dumbbell Incline Row,Dumbbell,Back,,,,middle back,biceps; forearms; lats; shoulders,Dumbbell_Incline_Row,yes
+Dumbbell Incline Shoulder Raise,Dumbbell,Shoulders,,,,shoulders,triceps,Dumbbell_Incline_Shoulder_Raise,yes
+Dumbbell Lying One-Arm Rear Lateral Raise,Dumbbell,Shoulders,,,,shoulders,middle back,Dumbbell_Lying_One-Arm_Rear_Lateral_Raise,yes
+Dumbbell Lying Pronation,Dumbbell,Arms,,,,forearms,,Dumbbell_Lying_Pronation,yes
+Dumbbell Lying Rear Lateral Raise,Dumbbell,Shoulders,,,,shoulders,,Dumbbell_Lying_Rear_Lateral_Raise,yes
+Dumbbell Lying Supination,Dumbbell,Arms,,,,forearms,,Dumbbell_Lying_Supination,yes
+Dumbbell One-Arm Shoulder Press,Dumbbell,Shoulders,,,,shoulders,triceps,Dumbbell_One-Arm_Shoulder_Press,yes
+Dumbbell One-Arm Triceps Extension,Dumbbell,Arms,,,,triceps,,Dumbbell_One-Arm_Triceps_Extension,yes
+Dumbbell One-Arm Upright Row,Dumbbell,Shoulders,,,,shoulders,biceps; traps,Dumbbell_One-Arm_Upright_Row,yes
+Dumbbell Prone Incline Curl,Dumbbell,Arms,,,,biceps,,Dumbbell_Prone_Incline_Curl,yes
+Dumbbell Raise,Dumbbell,Shoulders,,,,shoulders,biceps,Dumbbell_Raise,yes
+Dumbbell Rear Lunge,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Dumbbell_Rear_Lunge,yes
+Dumbbell Scaption,Dumbbell,Shoulders,,,,shoulders,traps,Dumbbell_Scaption,yes
+Dumbbell Seated Box Jump,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Dumbbell_Seated_Box_Jump,yes
+Dumbbell Seated One-Leg Calf Raise,Dumbbell,Legs,,,,calves,,Dumbbell_Seated_One-Leg_Calf_Raise,yes
+Dumbbell Side Bend,Dumbbell,Core,,,,abdominals,,Dumbbell_Side_Bend,yes
+Dumbbell Squat,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Dumbbell_Squat,yes
+Dumbbell Squat to a Bench,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Dumbbell_Squat_To_A_Bench,yes
+Dumbbell Step-Up,Dumbbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Dumbbell_Step_Ups,yes
+Pronated-Grip Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,Dumbbell_Tricep_Extension_-Pronated_Grip,yes
+Elbow to Knee,Bodyweight,Core,,,,abdominals,,Elbow_to_Knee,yes
+Elevated Back Lunge,Barbell,Legs,,,,quadriceps,glutes; hamstrings,Elevated_Back_Lunge,yes
+Elevated Cable Row,Cable,Back,,,,lats,middle back; traps,Elevated_Cable_Rows,yes
+Extended Range One-Arm Kettlebell Floor Press,Kettlebell,Chest,,,,chest,shoulders; triceps,Extended_Range_One-Arm_Kettlebell_Floor_Press,yes
+Dumbbell External Rotation,Dumbbell,Shoulders,,,,shoulders,,External_Rotation,yes
+Cable External Rotation,Cable,Shoulders,,,,shoulders,,External_Rotation_with_Cable,yes
+Air Bike,Machine,Cardio,,,,quadriceps,calves; chest; hamstrings; shoulders,Fan_Bike,yes
+Fast Skipping,Bodyweight,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Fast_Skipping,yes
+Finger Curl,Barbell,Arms,,,,forearms,,Finger_Curls,yes
+Flat Bench Cable Fly,Cable,Chest,,,,chest,,Flat_Bench_Cable_Flyes,yes
+Flat Bench Leg Pull-In,Bodyweight,Core,,,,abdominals,,Flat_Bench_Leg_Pull-In,yes
+Flat Bench Lying Leg Raise,Bodyweight,Core,,,,abdominals,,Flat_Bench_Lying_Leg_Raise,yes
+Flexor Incline Dumbbell Curl,Dumbbell,Arms,,,,biceps,,Flexor_Incline_Dumbbell_Curls,yes
+Floor Glute-Ham Raise,Bodyweight,Legs,,,,hamstrings,calves; glutes,Floor_Glute-Ham_Raise,yes
+Floor Press,Barbell,Arms,,,,triceps,chest; shoulders,Floor_Press,yes
+Floor Press with Chains,Barbell,Arms,,,,triceps,chest; shoulders,Floor_Press_with_Chains,yes
+Flutter Kick,Bodyweight,Legs,,,,glutes,hamstrings,Flutter_Kicks,yes
+Frankenstein Squat,Barbell,Legs,,,,quadriceps,abdominals; calves; glutes; hamstrings,Frankenstein_Squat,yes
+Freehand Jump Squat,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings,Freehand_Jump_Squat,yes
+Frog Sit-Up,Bodyweight,Core,,,,abdominals,,Frog_Sit-Ups,yes
+Front Barbell Squat to a Bench,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Front_Barbell_Squat_To_A_Bench,yes
+Front Box Jump,Other,Legs,,,,hamstrings,abductors; adductors; calves; glutes; quadriceps,Front_Box_Jump,yes
+Cable Front Raise,Cable,Shoulders,,,,shoulders,,Front_Cable_Raise,yes
+Front Cone Hop,Other,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Front_Cone_Hops_or_hurdle_hops,yes
+Front Incline Dumbbell Raise,Dumbbell,Shoulders,,,,shoulders,,Front_Incline_Dumbbell_Raise,yes
+Plate Front Raise,Other,Shoulders,,,,shoulders,,Front_Plate_Raise,yes
+Front Raise and Pullover,Barbell,Chest,,,,chest,lats; shoulders; triceps,Front_Raise_And_Pullover,yes
+Double Kettlebell Front Squat,Kettlebell,Legs,,,,quadriceps,calves; glutes,Front_Squats_With_Two_Kettlebells,yes
+Two-Dumbbell Front Raise,Dumbbell,Shoulders,,,,shoulders,,Front_Two-Dumbbell_Raise,yes
+Full-Range Lat Pulldown,Cable,Back,,,,lats,biceps; middle back; shoulders,Full_Range-Of-Motion_Lat_Pulldown,yes
+Gironda Sternum Chin-Up,Bodyweight,Back,100,,,lats,biceps; middle back,Gironda_Sternum_Chins,yes
+Glute-Ham Raise,Machine,Legs,,,,hamstrings,calves; glutes,Glute_Ham_Raise,yes
+Glute Kickback,Bodyweight,Legs,,,,glutes,hamstrings,Glute_Kickback,yes
+Good Morning Off Pins,Barbell,Legs,,,,hamstrings,abdominals; glutes; lower back,Good_Morning_off_Pins,yes
+Gorilla Chin-Up Crunch,Bodyweight,Core,,,,abdominals,biceps; lats,Gorilla_Chin_Crunch,yes
+Neutral-Grip Incline Dumbbell Press,Dumbbell,Chest,,,,chest,shoulders; triceps,Hammer_Grip_Incline_DB_Bench_Press,yes
+Handstand Push-Up,Bodyweight,Shoulders,,,,shoulders,triceps,Handstand_Push-Ups,yes
+Hang Clean,Barbell,Full body,,,,quadriceps,calves; forearms; glutes; hamstrings; lower back; shoulders; traps,Hang_Clean,yes
+Hang Clean Below the Knees,Barbell,Full body,,,,quadriceps,calves; forearms; glutes; hamstrings; lower back; shoulders; traps,Hang_Clean_-_Below_the_Knees,yes
+Hang Snatch,Barbell,Full body,,,,hamstrings,abdominals; calves; forearms; glutes; lower back; quadriceps; shoulders; traps,Hang_Snatch,yes
+Hang Snatch Below the Knees,Barbell,Full body,,,,hamstrings,abdominals; calves; forearms; glutes; lower back; quadriceps; shoulders; traps,Hang_Snatch_-_Below_Knees,yes
+Hanging Bar Good Morning,Barbell,Legs,,,,hamstrings,abdominals; glutes; lower back,Hanging_Bar_Good_Morning,yes
+Hanging Pike,Bodyweight,Core,,,,abdominals,,Hanging_Pike,yes
+Heaving Snatch Balance,Barbell,Full body,,,,quadriceps,abdominals; forearms; glutes; hamstrings; shoulders; triceps,Heaving_Snatch_Balance,yes
+Heavy Bag Thrust,Other,Chest,,,,chest,abdominals; shoulders; triceps,Heavy_Bag_Thrust,yes
+High Cable Curl,Cable,Arms,,,,biceps,,High_Cable_Curls,yes
+Hurdle Hop,Other,Legs,,,,hamstrings,abductors; adductors; calves; glutes,Hurdle_Hops,yes
+Partner Back Extension,Bodyweight,Back,,,,lower back,glutes; hamstrings,Hyperextensions_With_No_Hyperextension_Bench,yes
+Incline Barbell Triceps Extension,Barbell,Arms,,,,triceps,forearms,Incline_Barbell_Triceps_Extension,yes
+Incline Bench Pull,Barbell,Back,,,,middle back,lats; shoulders,Incline_Bench_Pull,yes
+Incline Cable Chest Press,Cable,Chest,,,,chest,shoulders; triceps,Incline_Cable_Chest_Press,yes
+Incline Cable Fly,Cable,Chest,,,,chest,shoulders,Incline_Cable_Flye,yes
+Incline Dumbbell Curl,Dumbbell,Arms,,,,biceps,,Incline_Dumbbell_Curl,yes
+Incline Dumbbell Fly,Dumbbell,Chest,,,,chest,shoulders,Incline_Dumbbell_Flyes,yes
+Incline Dumbbell Twist Fly,Dumbbell,Chest,,,,chest,shoulders,Incline_Dumbbell_Flyes_-_With_A_Twist,yes
+Incline Hammer Curl,Dumbbell,Arms,,,,biceps,,Incline_Hammer_Curls,yes
+Incline Inner Biceps Curl,Dumbbell,Arms,,,,biceps,,Incline_Inner_Biceps_Curl,yes
+Incline Push-Up,Bodyweight,Chest,,,,chest,shoulders; triceps,Incline_Push-Up,yes
+Close-Grip Incline Push-Up,Bodyweight,Arms,,,,triceps,chest; shoulders,Incline_Push-Up_Close-Grip,yes
+Incline Push-Up Depth Jump,Other,Chest,,,,chest,shoulders; triceps,Incline_Push-Up_Depth_Jump,yes
+Reverse-Grip Incline Push-Up,Bodyweight,Chest,,,,chest,abdominals; shoulders; triceps,Incline_Push-Up_Reverse_Grip,yes
+Wide Incline Push-Up,Bodyweight,Chest,,,,chest,abdominals; shoulders; triceps,Incline_Push-Up_Wide,yes
+Inverted Row with Straps,Other,Back,50,,,middle back,biceps; lats,Inverted_Row_with_Straps,yes
+Iron Cross,Dumbbell,Shoulders,,,,shoulders,chest; glutes; hamstrings; lower back; quadriceps; traps,Iron_Cross,yes
+Isometric Chest Squeeze,Bodyweight,Chest,,,time,chest,shoulders; triceps,Isometric_Chest_Squeezes,yes
+Isometric Neck Hold (Front and Back),Bodyweight,Other,,,time,neck,,Isometric_Neck_Exercise_-_Front_And_Back,yes
+Isometric Neck Hold (Sides),Bodyweight,Other,,,time,neck,,Isometric_Neck_Exercise_-_Sides,yes
+Isometric Wipers,Bodyweight,Chest,,,,chest,abdominals; shoulders; triceps,Isometric_Wipers,yes
+Jackknife Sit-Up,Bodyweight,Core,,,,abdominals,,Jackknife_Sit-Up,yes
+Janda Sit-Up,Bodyweight,Core,,,,abdominals,,Janda_Sit-Up,yes
+Jefferson Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back; traps,Jefferson_Squats,yes
+Jerk Balance,Barbell,Full body,,,,shoulders,glutes; hamstrings; quadriceps; triceps,Jerk_Balance,yes
+Jerk Dip Squat,Barbell,Full body,,,,quadriceps,abdominals; calves,Jerk_Dip_Squat,yes
+JM Press,Barbell,Arms,,,,triceps,chest; shoulders,JM_Press,yes
+Jumping Jacks,Bodyweight,Cardio,,,,quadriceps,calves; shoulders,Jumping_Jacks,yes
+Kettlebell Arnold Press,Kettlebell,Shoulders,,,,shoulders,triceps,Kettlebell_Arnold_Press,yes
+Kettlebell Dead Clean,Kettlebell,Legs,,,,hamstrings,calves; glutes; lower back; quadriceps; traps,Kettlebell_Dead_Clean,yes
+Kettlebell Figure 8,Kettlebell,Core,,,,abdominals,hamstrings; shoulders,Kettlebell_Figure_8,yes
+Kettlebell Halo,Kettlebell,Shoulders,,,,shoulders,abdominals; middle back; traps; triceps,Kettlebell_Halo,yes
+Kettlebell Halo with Overhead Extension,Kettlebell,Shoulders,,,,shoulders; triceps,abdominals; middle back; traps,Kettlebell_Halo_With_Overhead_Extension,yes
+Kettlebell Hang Clean,Kettlebell,Legs,,,,hamstrings,calves; glutes; lower back; shoulders; traps,Kettlebell_Hang_Clean,yes
+Kettlebell One-Legged Deadlift,Kettlebell,Legs,,,,hamstrings,glutes; lower back,Kettlebell_One-Legged_Deadlift,yes
+Kettlebell Overhead Triceps Extension,Kettlebell,Arms,,,,triceps,abdominals; shoulders,Kettlebell_Overhead_Triceps_Extension,yes
+Kettlebell Pass Between the Legs,Kettlebell,Core,,,,abdominals,glutes; hamstrings; shoulders,Kettlebell_Pass_Between_The_Legs,yes
+Kettlebell Pirate Ship,Kettlebell,Shoulders,,,,shoulders,abdominals,Kettlebell_Pirate_Ships,yes
+Kettlebell Pistol Squat,Kettlebell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders,Kettlebell_Pistol_Squat,yes
+Kettlebell Seated Press,Kettlebell,Shoulders,,,,shoulders,triceps,Kettlebell_Seated_Press,yes
+Kettlebell Seesaw Press,Kettlebell,Shoulders,,,,shoulders,triceps,Kettlebell_Seesaw_Press,yes
+Kettlebell Sumo High Pull,Kettlebell,Back,,,,traps,adductors; glutes; hamstrings; quadriceps; shoulders,Kettlebell_Sumo_High_Pull,yes
+Kettlebell Thruster,Kettlebell,Shoulders,,,,shoulders,quadriceps; triceps,Kettlebell_Thruster,yes
+Turkish Get-Up (Squat Style),Kettlebell,Shoulders,,,,shoulders,abdominals; calves; hamstrings; quadriceps; triceps,Kettlebell_Turkish_Get-Up_Squat_style,yes
+Kettlebell Windmill,Kettlebell,Core,,,,abdominals,glutes; hamstrings; shoulders; triceps,Kettlebell_Windmill,yes
+Kickboard Swimming,Other,Cardio,,,,quadriceps,calves; glutes,Kickboard_Swimming,yes
+Kipping Muscle-Up,Bodyweight,Back,100,,,lats,abdominals; biceps; forearms; middle back; shoulders; traps; triceps,Kipping_Muscle_Up,yes
+Knee Tuck Jump,Bodyweight,Legs,,,,hamstrings,abductors; adductors; calves; glutes; quadriceps,Knee_Tuck_Jump,yes
+Captain's Chair Knee Raise,Bodyweight,Core,,,,abdominals,,Knee_Hip_Raise_On_Parallel_Bars,yes
+Kneeling Arm Drill,Bodyweight,Shoulders,,,,shoulders,abdominals,Kneeling_Arm_Drill,yes
+Kneeling Cable Crunch with Alternating Oblique Twists,Cable,Core,,,,abdominals,,Kneeling_Cable_Crunch_With_Alternating_Oblique_Twists,yes
+Kneeling Cable Triceps Extension,Cable,Arms,,,,triceps,,Kneeling_Cable_Triceps_Extension,yes
+Kneeling High Pulley Row,Cable,Back,,,,lats,biceps; middle back,Kneeling_High_Pulley_Row,yes
+Kneeling Jump Squat,Barbell,Full body,,,,glutes,calves; hamstrings; quadriceps,Kneeling_Jump_Squat,yes
+Kneeling Single-Arm High Pulley Row,Cable,Back,,,,lats,biceps; middle back,Kneeling_Single-Arm_High_Pulley_Row,yes
+Kneeling Squat,Barbell,Legs,,,,glutes,abdominals; hamstrings; lower back,Kneeling_Squat,yes
+Landmine 180,Barbell,Core,,,,abdominals,glutes; lower back; shoulders,Landmine_180s,yes
+Landmine Linear Jammer,Barbell,Shoulders,,,,shoulders,abdominals; calves; chest; hamstrings; quadriceps; triceps,Landmine_Linear_Jammer,yes
+Lateral Bound,Bodyweight,Legs,,,,adductors,abductors; calves; glutes; hamstrings; quadriceps,Lateral_Bound,yes
+Lateral Box Jump,Other,Legs,,,,adductors,abductors; calves; glutes; hamstrings; quadriceps,Lateral_Box_Jump,yes
+Lateral Cone Hop,Other,Legs,,,,adductors,abductors; calves; glutes; hamstrings; quadriceps,Lateral_Cone_Hops,yes
+Leg Lift,Bodyweight,Legs,,,,glutes,hamstrings,Leg_Lift,yes
+Leg Pull-In,Bodyweight,Core,,,,abdominals,,Leg_Pull-In,yes
+Leg-Over Floor Press,Kettlebell,Chest,,,,chest,shoulders; triceps,Leg-Over_Floor_Press,yes
+Leverage Deadlift,Machine,Legs,,,,quadriceps,glutes; hamstrings,Leverage_Deadlift,yes
+Leverage Decline Chest Press,Machine,Chest,,,,chest,shoulders; triceps,Leverage_Decline_Chest_Press,yes
+Leverage High Row,Machine,Back,,,,middle back,lats,Leverage_High_Row,yes
+Leverage Incline Chest Press,Machine,Chest,,,,chest,shoulders; triceps,Leverage_Incline_Chest_Press,yes
+Leverage Iso Row,Machine,Back,,,,lats,biceps; middle back,Leverage_Iso_Row,yes
+Leverage Shrug,Machine,Back,,,,traps,forearms,Leverage_Shrug,yes
+Linear 3-Part Start Technique,Bodyweight,Legs,,,,hamstrings,calves; quadriceps,Linear_3-Part_Start_Technique,yes
+Linear Acceleration Wall Drill,Bodyweight,Legs,,,,hamstrings,calves; glutes; quadriceps,Linear_Acceleration_Wall_Drill,yes
+Linear Depth Jump,Other,Legs,,,,quadriceps,calves; glutes; hamstrings,Linear_Depth_Jump,yes
+London Bridges,Other,Back,,,,lats,biceps; forearms; middle back,London_Bridges,yes
+Low Cable Crossover,Cable,Chest,,,,chest,shoulders,Low_Cable_Crossover,yes
+Low Cable Triceps Extension,Cable,Arms,,,,triceps,,Low_Cable_Triceps_Extension,yes
+Low Pulley Row to Neck,Cable,Shoulders,,,,shoulders,biceps; middle back; traps,Low_Pulley_Row_To_Neck,yes
+Kettlebell Lunge Pass-Through,Kettlebell,Legs,,,,hamstrings,calves; glutes; quadriceps,Lunge_Pass_Through,yes
+Lunge Sprint,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Lunge_Sprint,yes
+Lying Cable Curl,Cable,Arms,,,,biceps,,Lying_Cable_Curl,yes
+Lying Cambered Barbell Row,Barbell,Back,,,,middle back,biceps; lats; traps,Lying_Cambered_Barbell_Row,yes
+Lying Close-Grip Bar Curl on High Pulley,Cable,Arms,,,,biceps,,Lying_Close-Grip_Bar_Curl_On_High_Pulley,yes
+Lying Barbell Triceps Extension Behind the Head,Barbell,Arms,,,,triceps,,Lying_Close-Grip_Barbell_Triceps_Extension_Behind_The_Head,yes
+Lying Close-Grip Barbell Triceps Press to Chin,Barbell,Arms,,,,triceps,,Lying_Close-Grip_Barbell_Triceps_Press_To_Chin,yes
+Lying Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,chest; shoulders,Lying_Dumbbell_Tricep_Extension,yes
+Lying Face-Down Plate Neck Resistance,Other,Other,,,,neck,,Lying_Face_Down_Plate_Neck_Resistance,yes
+Lying Face-Up Plate Neck Resistance,Other,Other,,,,neck,,Lying_Face_Up_Plate_Neck_Resistance,yes
+Lying High Bench Barbell Curl,Barbell,Arms,,,,biceps,,Lying_High_Bench_Barbell_Curl,yes
+Lying Machine Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Lying_Machine_Squat,yes
+Lying One-Arm Lateral Raise,Dumbbell,Shoulders,,,,shoulders,,Lying_One-Arm_Lateral_Raise,yes
+Lying Rear Delt Raise,Dumbbell,Shoulders,,,,shoulders,,Lying_Rear_Delt_Raise,yes
+Lying Supine Dumbbell Curl,Dumbbell,Arms,,,,biceps,,Lying_Supine_Dumbbell_Curl,yes
+Lying T-Bar Row,Machine,Back,,,,middle back,biceps; lats,Lying_T-Bar_Row,yes
+Machine Biceps Curl,Machine,Arms,,,,biceps,,Machine_Bicep_Curl,yes
+Machine Triceps Extension,Machine,Arms,,,,triceps,,Machine_Triceps_Extension,yes
+Medicine Ball Chest Pass,Medicine Ball,Chest,,,,chest,shoulders; triceps,Medicine_Ball_Chest_Pass,yes
+Medicine Ball Full Twist,Medicine Ball,Core,,,,abdominals,shoulders,Medicine_Ball_Full_Twist,yes
+Medicine Ball Scoop Throw,Medicine Ball,Shoulders,,,,shoulders,abdominals; hamstrings; quadriceps,Medicine_Ball_Scoop_Throw,yes
+Middle Back Shrug,Dumbbell,Back,,,,middle back,,Middle_Back_Shrug,yes
+Mixed-Grip Chin-Up,Bodyweight,Back,100,,,middle back,biceps; lats,Mixed_Grip_Chin,yes
+Mountain Climber,Bodyweight,Legs,,,,quadriceps,chest; hamstrings; shoulders,Mountain_Climbers,yes
+Moving Claw Series,Bodyweight,Legs,,,,hamstrings,calves; quadriceps,Moving_Claw_Series,yes
+Muscle Snatch,Barbell,Full body,,,,hamstrings,glutes; lower back; quadriceps; shoulders; triceps,Muscle_Snatch,yes
+Muscle-Up,Bodyweight,Back,100,,,lats,abdominals; biceps; forearms; middle back; shoulders; traps; triceps,Muscle_Up,yes
+Narrow Stance Hack Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Narrow_Stance_Hack_Squats,yes
+Narrow Stance Leg Press,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Narrow_Stance_Leg_Press,yes
+Narrow Stance Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Narrow_Stance_Squats,yes
+Natural Glute-Ham Raise,Bodyweight,Legs,,,,hamstrings,calves; glutes; lower back,Natural_Glute_Ham_Raise,yes
+Neck Press,Barbell,Chest,,,,chest,shoulders; triceps,Neck_Press,yes
+Oblique Crunch,Bodyweight,Core,,,,abdominals,,Oblique_Crunches,yes
+Floor Oblique Crunch,Bodyweight,Core,,,,abdominals,,Oblique_Crunches_-_On_The_Floor,yes
+Olympic Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Olympic_Squat,yes
+One-Arm Chin-Up,Bodyweight,Back,100,,,middle back,biceps; forearms; lats,One_Arm_Chin-Up,yes
+One-Arm Dumbbell Bench Press,Dumbbell,Chest,,,,chest,shoulders; triceps,One_Arm_Dumbbell_Bench_Press,yes
+One-Arm Dumbbell Preacher Curl,Dumbbell,Arms,,,,biceps,,One_Arm_Dumbbell_Preacher_Curl,yes
+One-Arm Flat Bench Dumbbell Fly,Dumbbell,Chest,,,,chest,,One-Arm_Flat_Bench_Dumbbell_Flye,yes
+One-Arm Floor Press,Barbell,Arms,,,,triceps,chest; shoulders,One_Arm_Floor_Press,yes
+One-Arm High-Pulley Cable Side Bend,Cable,Core,,,,abdominals,,One-Arm_High-Pulley_Cable_Side_Bends,yes
+One-Arm Incline Lateral Raise,Dumbbell,Shoulders,,,,shoulders,,One-Arm_Incline_Lateral_Raise,yes
+One-Arm Kettlebell Clean,Kettlebell,Legs,,,,hamstrings,glutes; lower back; shoulders; traps,One-Arm_Kettlebell_Clean,yes
+One-Arm Kettlebell Clean and Jerk,Kettlebell,Shoulders,,,,shoulders,,One-Arm_Kettlebell_Clean_and_Jerk,yes
+One-Arm Kettlebell Floor Press,Kettlebell,Chest,,,,chest,triceps,One-Arm_Kettlebell_Floor_Press,yes
+One-Arm Kettlebell Jerk,Kettlebell,Shoulders,,,,shoulders,calves; quadriceps; triceps,One-Arm_Kettlebell_Jerk,yes
+One-Arm Kettlebell Military Press to the Side,Kettlebell,Shoulders,,,,shoulders,triceps,One-Arm_Kettlebell_Military_Press_To_The_Side,yes
+One-Arm Kettlebell Para Press,Kettlebell,Shoulders,,,,shoulders,triceps,One-Arm_Kettlebell_Para_Press,yes
+One-Arm Kettlebell Push Press,Kettlebell,Shoulders,,,,shoulders,calves; quadriceps; triceps,One-Arm_Kettlebell_Push_Press,yes
+One-Arm Kettlebell Row,Kettlebell,Back,,,,middle back,biceps; lats,One-Arm_Kettlebell_Row,yes
+One-Arm Kettlebell Snatch,Kettlebell,Shoulders,,,,shoulders,calves; glutes; hamstrings; lower back; traps; triceps,One-Arm_Kettlebell_Snatch,yes
+One-Arm Kettlebell Split Jerk,Kettlebell,Shoulders,,,,shoulders,glutes; hamstrings; quadriceps; triceps,One-Arm_Kettlebell_Split_Jerk,yes
+One-Arm Kettlebell Split Snatch,Kettlebell,Shoulders,,,,shoulders,hamstrings; quadriceps,One-Arm_Kettlebell_Split_Snatch,yes
+One-Arm Kettlebell Swing,Kettlebell,Legs,,,,hamstrings,calves; glutes; lower back; shoulders,One-Arm_Kettlebell_Swings,yes
+One-Arm Lat Pulldown,Cable,Back,,,,lats,biceps; middle back,One_Arm_Lat_Pulldown,yes
+One-Arm Long Bar Row,Barbell,Back,,,,middle back,biceps; lats,One-Arm_Long_Bar_Row,yes
+One-Arm Medicine Ball Slam,Medicine Ball,Core,,,,abdominals,lats; shoulders,One-Arm_Medicine_Ball_Slam,yes
+One-Arm Open Palm Kettlebell Clean,Kettlebell,Legs,,,,hamstrings,forearms; glutes; lower back; quadriceps; shoulders,One-Arm_Open_Palm_Kettlebell_Clean,yes
+One-Arm Overhead Kettlebell Squat,Kettlebell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders,One-Arm_Overhead_Kettlebell_Squats,yes
+One-Arm Pronated Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,One_Arm_Pronated_Dumbbell_Triceps_Extension,yes
+One-Arm Side Deadlift,Barbell,Legs,,,,quadriceps,abdominals; calves; glutes; hamstrings; lower back; traps,One-Arm_Side_Deadlift,yes
+One-Arm Lateral Raise,Dumbbell,Shoulders,,,,shoulders,,One-Arm_Side_Laterals,yes
+One-Arm Supinated Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,One_Arm_Supinated_Dumbbell_Triceps_Extension,yes
+Single-Leg Barbell Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,One_Leg_Barbell_Squat,yes
+Cable Glute Kickback,Cable,Legs,,,,glutes,hamstrings,One-Legged_Cable_Kickback,yes
+Open Palm Kettlebell Clean,Kettlebell,Legs,,,,hamstrings,glutes; lower back; quadriceps; shoulders,Open_Palm_Kettlebell_Clean,yes
+Otis-Up,Other,Core,,,,abdominals,chest; shoulders; triceps,Otis-Up,yes
+Overhead Cable Curl,Cable,Arms,,,,biceps,,Overhead_Cable_Curl,yes
+Medicine Ball Slam,Medicine Ball,Back,,,,lats,,Overhead_Slam,yes
+Overhead Squat,Barbell,Full body,,,,quadriceps,abdominals; calves; glutes; hamstrings; lower back; shoulders; triceps,Overhead_Squat,yes
+Pallof Press,Cable,Core,,,,abdominals,chest; shoulders; triceps,Pallof_Press,yes
+Pallof Press with Rotation,Cable,Core,,,,abdominals,chest; shoulders; triceps,Pallof_Press_With_Rotation,yes
+Palms-Down Dumbbell Wrist Curl Over a Bench,Dumbbell,Arms,,,,forearms,,Palms-Down_Dumbbell_Wrist_Curl_Over_A_Bench,yes
+Palms-Down Wrist Curl Over a Bench,Barbell,Arms,,,,forearms,,Palms-Down_Wrist_Curl_Over_A_Bench,yes
+Palms-Up Barbell Wrist Curl Over a Bench,Barbell,Arms,,,,forearms,,Palms-Up_Barbell_Wrist_Curl_Over_A_Bench,yes
+Palms-Up Dumbbell Wrist Curl Over a Bench,Dumbbell,Arms,,,,forearms,,Palms-Up_Dumbbell_Wrist_Curl_Over_A_Bench,yes
+Pin Press,Barbell,Arms,,,,triceps,chest; forearms; lats; middle back; shoulders,Pin_Presses,yes
+Plate Pinch,Other,Arms,,,time,forearms,,Plate_Pinch,yes
+Plate Twist,Other,Core,,,,abdominals,,Plate_Twist,yes
+Platform Hamstring Slides,Other,Legs,,,,hamstrings,glutes,Platform_Hamstring_Slides,yes
+Dumbbell Plie Squat,Dumbbell,Legs,,,,quadriceps,abdominals; calves; glutes; hamstrings,Plie_Dumbbell_Squat,yes
+Plyo Kettlebell Push-Up,Kettlebell,Chest,,,,chest,shoulders; triceps,Plyo_Kettlebell_Pushups,yes
+Plyo Push-Up,Bodyweight,Chest,,,,chest,shoulders; triceps,Plyo_Push-up,yes
+Power Clean,Barbell,Full body,,,,hamstrings,calves; forearms; glutes; lower back; middle back; quadriceps; shoulders; traps; triceps,Power_Clean,yes
+Power Clean from Blocks,Barbell,Full body,,,,hamstrings,quadriceps,Power_Clean_from_Blocks,yes
+Power Jerk,Barbell,Full body,,,,quadriceps,abdominals; calves; glutes; hamstrings; shoulders; triceps,Power_Jerk,yes
+Dumbbell Power Partial,Dumbbell,Shoulders,,,,shoulders,,Power_Partials,yes
+Power Snatch,Barbell,Full body,,,,hamstrings,calves; glutes; lower back; quadriceps; shoulders; traps; triceps,Power_Snatch,yes
+Power Snatch from Blocks,Barbell,Full body,,,,quadriceps,calves; forearms; glutes; hamstrings; lower back; shoulders; traps; triceps,Power_Snatch_from_Blocks,yes
+Preacher Curl,Barbell,Arms,,,,biceps,,Preacher_Curl,yes
+Preacher Hammer Dumbbell Curl,Dumbbell,Arms,,,,biceps,forearms,Preacher_Hammer_Dumbbell_Curl,yes
+Press Sit-Up,Barbell,Core,,,,abdominals,chest; shoulders; triceps,Press_Sit-Up,yes
+Partner Hamstring Curl,Bodyweight,Legs,,,,hamstrings,,Prone_Manual_Hamstring,yes
+Prowler Sprint,Other,Cardio,,,,hamstrings,calves; chest; glutes; quadriceps; shoulders,Prowler_Sprint,yes
+Push Press,Barbell,Full body,,,,shoulders,quadriceps; triceps,Push_Press,yes
+Behind-the-Neck Push Press,Barbell,Full body,,,,shoulders,calves; quadriceps; triceps,Push_Press_-_Behind_the_Neck,yes
+Close-Grip Push-Up,Bodyweight,Arms,64,,,triceps,chest; shoulders,Push-Ups_-_Close_Triceps_Position,yes
+Push-Up to Side Plank,Bodyweight,Chest,,,,chest,abdominals; shoulders; triceps,Push_Up_to_Side_Plank,yes
+Wide Push-Up,Bodyweight,Chest,64,,,chest,abdominals; shoulders; triceps,Push-Up_Wide,yes
+Quick Leap,Other,Legs,,,,quadriceps,calves; hamstrings,Quick_Leap,yes
+Rack Delivery,Barbell,Full body,,,,shoulders,forearms; traps,Rack_Delivery,yes
+Rack Pull with Bands,Barbell,Back,,,,lower back,forearms; glutes; hamstrings; quadriceps; traps,Rack_Pull_with_Bands,yes
+Rack Pull,Barbell,Back,,,,lower back,forearms; glutes; hamstrings; traps,Rack_Pulls,yes
+Recumbent Bike,Machine,Cardio,,,,quadriceps,calves; glutes; hamstrings,Recumbent_Bike,yes
+Medicine Ball Return Push,Medicine Ball,Shoulders,,,,shoulders,chest; triceps,Return_Push_from_Stance,yes
+Reverse Band Bench Press,Barbell,Arms,,,,triceps,chest; forearms; lats; middle back; shoulders,Reverse_Band_Bench_Press,yes
+Reverse Band Box Squat,Barbell,Legs,,,,quadriceps,abductors; adductors; calves; forearms; glutes; hamstrings; lower back,Reverse_Band_Box_Squat,yes
+Reverse Band Deadlift,Barbell,Back,,,,lower back,abductors; adductors; calves; glutes; hamstrings; quadriceps,Reverse_Band_Deadlift,yes
+Reverse Band Power Squat,Barbell,Legs,,,,quadriceps,adductors; calves; glutes; hamstrings; lower back,Reverse_Band_Power_Squat,yes
+Reverse Band Sumo Deadlift,Barbell,Legs,,,,hamstrings,abductors; adductors; calves; forearms; glutes; lower back; quadriceps; traps,Reverse_Band_Sumo_Deadlift,yes
+Reverse Barbell Curl,Barbell,Arms,,,,biceps,forearms,Reverse_Barbell_Curl,yes
+Reverse EZ-Bar Preacher Curl,Barbell,Arms,,,,biceps,forearms,Reverse_Barbell_Preacher_Curls,yes
+Reverse Cable Curl,Cable,Arms,,,,biceps,forearms,Reverse_Cable_Curl,yes
+Reverse Crunch,Bodyweight,Core,,,,abdominals,,Reverse_Crunch,yes
+Reverse Fly with External Rotation,Dumbbell,Shoulders,,,,shoulders,,Reverse_Flyes_With_External_Rotation,yes
+Reverse Hyperextension,Machine,Legs,,,,hamstrings,calves; glutes,Reverse_Hyperextension,yes
+Reverse Plate Curl,Other,Arms,,,,biceps,forearms,Reverse_Plate_Curls,yes
+Reverse Triceps Bench Press,Barbell,Arms,,,,triceps,chest; shoulders,Reverse_Triceps_Bench_Press,yes
+Reverse-Grip Barbell Row,Barbell,Back,,,,middle back,biceps; lats; shoulders,Reverse_Grip_Bent-Over_Rows,yes
+Reverse-Grip Triceps Pushdown,Cable,Arms,,,,triceps,,Reverse_Grip_Triceps_Pushdown,yes
+Ring Dip,Bodyweight,Arms,100,,,triceps,chest; shoulders,Ring_Dips,yes
+Rocket Jump,Bodyweight,Legs,,,,quadriceps,calves; hamstrings,Rocket_Jump,yes
+Rocking Standing Calf Raise,Barbell,Legs,,,,calves,,Rocking_Standing_Calf_Raise,yes
+Rocky Pull-Up/Pulldown,Other,Back,,,,lats,biceps; middle back; shoulders,Rocky_Pull-Ups_Pulldowns,yes
+Deficit Romanian Deadlift,Barbell,Legs,,,,hamstrings,forearms; glutes; lower back; traps,Romanian_Deadlift_from_Deficit,yes
+Rope Climb,Bodyweight,Back,,,,lats,biceps; forearms; middle back; shoulders,Rope_Climb,yes
+Rope Crunch,Cable,Core,,,,abdominals,,Rope_Crunch,yes
+Jump Rope,Other,Cardio,,,,quadriceps,calves; hamstrings,Rope_Jumping,yes
+Rope Straight-Arm Pulldown,Cable,Back,,,,lats,,Rope_Straight-Arm_Pulldown,yes
+Rowing (On Water),Other,Cardio,,,,lats,abdominals; biceps; shoulders,Rowing_On_Water,yes
+Russian Twist,Bodyweight,Core,,,,abdominals,lower back,Russian_Twist,yes
+Scapular Pull-Up,Bodyweight,Back,,,,traps,lats; middle back,Scapular_Pull-Up,yes
+Scissors Jump,Bodyweight,Legs,,,,quadriceps,glutes; hamstrings,Scissors_Jump,yes
+Seated Band Hamstring Curl,Other,Legs,,,,hamstrings,,Seated_Band_Hamstring_Curl,yes
+Seated Barbell Military Press,Barbell,Shoulders,,,,shoulders,triceps,Seated_Barbell_Military_Press,yes
+Seated Barbell Twist,Barbell,Core,,,,abdominals,,Seated_Barbell_Twist,yes
+Seated Bent-Over One-Arm Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,Seated_Bent-Over_One-Arm_Dumbbell_Triceps_Extension,yes
+Seated Bent-Over Rear Delt Raise,Dumbbell,Shoulders,,,,shoulders,,Seated_Bent-Over_Rear_Delt_Raise,yes
+Seated Bent-Over Two-Arm Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,Seated_Bent-Over_Two-Arm_Dumbbell_Triceps_Extension,yes
+Seated Cable Shoulder Press,Cable,Shoulders,,,,shoulders,triceps,Seated_Cable_Shoulder_Press,yes
+Seated Close-Grip Concentration Barbell Curl,Barbell,Arms,,,,biceps,,Seated_Close-Grip_Concentration_Barbell_Curl,yes
+Seated Dumbbell Curl,Dumbbell,Arms,,,,biceps,,Seated_Dumbbell_Curl,yes
+Seated Dumbbell Inner Biceps Curl,Dumbbell,Arms,,,,biceps,,Seated_Dumbbell_Inner_Biceps_Curl,yes
+Seated Dumbbell Palms-Down Wrist Curl,Dumbbell,Arms,,,,forearms,,Seated_Dumbbell_Palms-Down_Wrist_Curl,yes
+Seated Dumbbell Palms-Up Wrist Curl,Dumbbell,Arms,,,,forearms,,Seated_Dumbbell_Palms-Up_Wrist_Curl,yes
+Seated Flat Bench Leg Pull-In,Bodyweight,Core,,,,abdominals,,Seated_Flat_Bench_Leg_Pull-In,yes
+Seated Good Morning,Barbell,Back,,,,lower back,glutes,Seated_Good_Mornings,yes
+Seated Head Harness Neck Resistance,Other,Other,,,,neck,,Seated_Head_Harness_Neck_Resistance,yes
+Seated Leg Tuck,Bodyweight,Core,,,,abdominals,,Seated_Leg_Tucks,yes
+Seated One-Arm Cable Row,Cable,Back,,,,middle back,biceps; lats; traps,Seated_One-arm_Cable_Pulley_Rows,yes
+Seated One-Arm Dumbbell Palms-Down Wrist Curl,Dumbbell,Arms,,,,forearms,,Seated_One-Arm_Dumbbell_Palms-Down_Wrist_Curl,yes
+Seated One-Arm Dumbbell Palms-Up Wrist Curl,Dumbbell,Arms,,,,forearms,,Seated_One-Arm_Dumbbell_Palms-Up_Wrist_Curl,yes
+Seated Palms-Up Barbell Wrist Curl,Barbell,Arms,,,,forearms,,Seated_Palm-Up_Barbell_Wrist_Curl,yes
+Seated Palms-Down Barbell Wrist Curl,Barbell,Arms,,,,forearms,,Seated_Palms-Down_Barbell_Wrist_Curl,yes
+Seated Side Lateral Raise,Dumbbell,Shoulders,,,,shoulders,,Seated_Side_Lateral_Raise,yes
+Seated Triceps Press,Dumbbell,Arms,,,,triceps,,Seated_Triceps_Press,yes
+Seated Two-Arm Palms-Up Low-Pulley Wrist Curl,Cable,Arms,,,,forearms,,Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl,yes
+Dumbbell See-Saw Press,Dumbbell,Shoulders,,,,shoulders,abdominals; triceps,See-Saw_Press_Alternating_Side_Press,yes
+Shadow Boxing,Bodyweight,Cardio,,,,shoulders,abdominals; calves; triceps,Shadow_Boxing,yes
+Shotgun Row,Cable,Back,,,,lats,biceps; middle back,Shotgun_Row,yes
+Side Hop-Sprint,Other,Legs,,,,quadriceps,abductors; adductors; calves; hamstrings,Side_Hop-Sprint,yes
+Side Jackknife,Bodyweight,Core,,,,abdominals,,Side_Jackknife,yes
+Lateral to Front Raise,Dumbbell,Shoulders,,,,shoulders,traps,Side_Laterals_to_Front_Raise,yes
+Side Standing Long Jump,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings,Side_Standing_Long_Jump,yes
+Side-to-Side Box Shuffle,Other,Legs,,,,quadriceps,abductors; adductors; calves; hamstrings,Side_to_Side_Box_Shuffle,yes
+Side-to-Side Chin-Up,Bodyweight,Back,100,,,lats,biceps; forearms; middle back; shoulders,Side_To_Side_Chins,yes
+Single Dumbbell Raise,Dumbbell,Shoulders,,,,shoulders,forearms; traps,Single_Dumbbell_Raise,yes
+Single-Arm Cable Crossover,Cable,Chest,,,,chest,,Single-Arm_Cable_Crossover,yes
+Single-Arm Linear Jammer,Barbell,Shoulders,,,,shoulders,chest; triceps,Single-Arm_Linear_Jammer,yes
+Single-Arm Push-Up,Bodyweight,Chest,,,,chest,shoulders; triceps,Single-Arm_Push-Up,yes
+Single-Cone Sprint Drill,Other,Legs,,,,quadriceps,calves; glutes; hamstrings,Single-Cone_Sprint_Drill,yes
+Single-Leg Butt Kick,Bodyweight,Legs,,,,quadriceps,calves; hamstrings,Single_Leg_Butt_Kick,yes
+Single-Leg Glute Bridge,Bodyweight,Legs,,,,glutes,hamstrings,Single_Leg_Glute_Bridge,yes
+Single-Leg High Box Squat,Other,Legs,,,,quadriceps,glutes; hamstrings,Single-Leg_High_Box_Squat,yes
+Single-Leg Hop Progression,Other,Legs,,,,quadriceps,abductors; adductors; calves; hamstrings,Single-Leg_Hop_Progression,yes
+Single-Leg Lateral Hop,Other,Legs,,,,quadriceps,abductors; adductors; calves; hamstrings,Single-Leg_Lateral_Hop,yes
+Single-Leg Leg Extension,Machine,Legs,,,,quadriceps,,Single-Leg_Leg_Extension,yes
+Single-Leg Push-Off,Other,Legs,,,,quadriceps,calves; hamstrings,Single_Leg_Push-off,yes
+Single-Leg Stride Jump,Other,Legs,,,,quadriceps,abductors; adductors; calves; hamstrings,Single-Leg_Stride_Jump,yes
+Skating,Other,Cardio,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Skating,yes
+Sled Overhead Backward Walk,Other,Shoulders,,,distance,shoulders,calves; middle back; quadriceps,Sled_Overhead_Backward_Walk,yes
+Sled Overhead Triceps Extension,Other,Arms,,,,triceps,,Sled_Overhead_Triceps_Extension,yes
+Sled Reverse Fly,Other,Shoulders,,,,shoulders,,Sled_Reverse_Flye,yes
+Sled Row,Other,Back,,,,middle back,biceps; lats,Sled_Row,yes
+Sledgehammer Swing,Other,Core,,,,abdominals,calves; forearms; lats; middle back; shoulders,Sledgehammer_Swings,yes
+Smith Machine Incline Shoulder Raise,Machine,Shoulders,,,,shoulders,chest,Smith_Incline_Shoulder_Raise,yes
+Smith Machine Behind-the-Back Shrug,Machine,Back,,,,traps,shoulders,Smith_Machine_Behind_the_Back_Shrug,yes
+Smith Machine Bent-Over Row,Machine,Back,,,,middle back,biceps; lats; shoulders,Smith_Machine_Bent_Over_Row,yes
+Smith Machine Calf Raise,Machine,Legs,,,,calves,,Smith_Machine_Calf_Raise,yes
+Smith Machine Close-Grip Bench Press,Machine,Arms,,,,triceps,chest; shoulders,Smith_Machine_Close-Grip_Bench_Press,yes
+Smith Machine Decline Press,Machine,Chest,,,,chest,shoulders; triceps,Smith_Machine_Decline_Press,yes
+Smith Machine Hang Power Clean,Machine,Legs,,,,hamstrings,glutes; lower back; quadriceps; shoulders; traps,Smith_Machine_Hang_Power_Clean,yes
+Smith Machine Hip Raise,Machine,Core,,,,abdominals,,Smith_Machine_Hip_Raise,yes
+Smith Machine Incline Bench Press,Machine,Chest,,,,chest,shoulders; triceps,Smith_Machine_Incline_Bench_Press,yes
+Smith Machine Leg Press,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Smith_Machine_Leg_Press,yes
+Smith Machine One-Arm Upright Row,Machine,Shoulders,,,,shoulders,biceps; traps,Smith_Machine_One-Arm_Upright_Row,yes
+Smith Machine Overhead Shoulder Press,Machine,Shoulders,,,,shoulders,triceps,Smith_Machine_Overhead_Shoulder_Press,yes
+Smith Machine Pistol Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Smith_Machine_Pistol_Squat,yes
+Smith Machine Reverse Calf Raise,Machine,Legs,,,,calves,,Smith_Machine_Reverse_Calf_Raises,yes
+Smith Machine Stiff-Legged Deadlift,Machine,Legs,,,,hamstrings,glutes; lower back,Smith_Machine_Stiff-Legged_Deadlift,yes
+Smith Machine Upright Row,Machine,Back,,,,traps,biceps; middle back; shoulders,Smith_Machine_Upright_Row,yes
+Smith Machine Split Squat,Machine,Legs,,,,quadriceps,calves; glutes; hamstrings,Smith_Single-Leg_Split_Squat,yes
+Snatch,Barbell,Full body,,,,quadriceps,biceps; glutes; hamstrings; lower back; shoulders; traps; triceps,Snatch,yes
+Snatch Balance,Barbell,Full body,,,,quadriceps,calves; glutes; hamstrings; shoulders; triceps,Snatch_Balance,yes
+Snatch Deadlift,Barbell,Full body,,,,hamstrings,forearms; glutes; lower back; quadriceps; traps,Snatch_Deadlift,yes
+Snatch from Blocks,Barbell,Full body,,,,quadriceps,calves; forearms; glutes; hamstrings; lower back; shoulders; traps; triceps,Snatch_from_Blocks,yes
+Snatch Pull,Barbell,Legs,,,,hamstrings,calves; glutes; lower back; quadriceps; traps,Snatch_Pull,yes
+Snatch Shrug,Barbell,Full body,,,,traps,forearms; shoulders,Snatch_Shrug,yes
+Band Overhead Triceps Extension,Band,Arms,,,,triceps,,Speed_Band_Overhead_Triceps,yes
+Speed Box Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Speed_Box_Squat,yes
+Speed Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Speed_Squats,yes
+Spell Caster,Dumbbell,Core,,,,abdominals,glutes; shoulders,Spell_Caster,yes
+Spider Crawl,Bodyweight,Core,,,,abdominals,chest; shoulders; triceps,Spider_Crawl,yes
+Spider Curl,Barbell,Arms,,,,biceps,,Spider_Curl,yes
+Split Clean,Barbell,Full body,,,,quadriceps,calves; forearms; glutes; hamstrings; lower back; shoulders; traps,Split_Clean,yes
+Split Jerk,Barbell,Full body,,,,quadriceps,glutes; hamstrings; shoulders; triceps,Split_Jerk,yes
+Split Jump,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings,Split_Jump,yes
+Split Snatch,Barbell,Full body,,,,hamstrings,calves; forearms; glutes; lower back; quadriceps; shoulders; traps; triceps,Split_Snatch,yes
+Squat Jerk,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders; triceps,Squat_Jerk,yes
+Squat with Bands,Barbell,Legs,,,,quadriceps,adductors; calves; glutes; hamstrings; lower back,Squat_with_Bands,yes
+Squat with Chains,Barbell,Legs,,,,quadriceps,adductors; calves; glutes; hamstrings; lower back,Squat_with_Chains,yes
+Squat with Plate Movers,Barbell,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Squat_with_Plate_Movers,yes
+Standing Alternating Dumbbell Press,Dumbbell,Shoulders,,,,shoulders,triceps,Standing_Alternating_Dumbbell_Press,yes
+Standing Barbell Calf Raise,Barbell,Legs,,,,calves,,Standing_Barbell_Calf_Raise,yes
+Behind-the-Neck Press,Barbell,Shoulders,,,,shoulders,triceps,Standing_Barbell_Press_Behind_Neck,yes
+Standing Bent-Over One-Arm Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,shoulders,Standing_Bent-Over_One-Arm_Dumbbell_Triceps_Extension,yes
+Standing Bent-Over Two-Arm Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,,Standing_Bent-Over_Two-Arm_Dumbbell_Triceps_Extension,yes
+Standing Bradford Press,Barbell,Shoulders,,,,shoulders,triceps,Standing_Bradford_Press,yes
+Standing Cable Chest Press,Cable,Chest,,,,chest,shoulders; triceps,Standing_Cable_Chest_Press,yes
+Standing Cable Lift,Cable,Core,,,,abdominals,shoulders,Standing_Cable_Lift,yes
+Standing Concentration Curl,Dumbbell,Arms,,,,biceps,forearms,Standing_Concentration_Curl,yes
+Standing Dumbbell Calf Raise,Dumbbell,Legs,,,,calves,,Standing_Dumbbell_Calf_Raise,yes
+Standing Dumbbell Press,Dumbbell,Shoulders,,,,shoulders,triceps,Standing_Dumbbell_Press,yes
+Standing Dumbbell Reverse Curl,Dumbbell,Arms,,,,biceps,forearms,Standing_Dumbbell_Reverse_Curl,yes
+Dumbbell Front Raise to Overhead,Dumbbell,Shoulders,,,,shoulders,,Standing_Dumbbell_Straight-Arm_Front_Delt_Raise_Above_Head,yes
+Standing Dumbbell Upright Row,Dumbbell,Back,,,,traps,biceps; shoulders,Standing_Dumbbell_Upright_Row,yes
+Barbell Front Raise to Overhead,Barbell,Shoulders,,,,shoulders,,Standing_Front_Barbell_Raise_Over_Head,yes
+Standing Inner-Biceps Curl,Dumbbell,Arms,,,,biceps,,Standing_Inner-Biceps_Curl,yes
+Standing Leg Curl,Machine,Legs,,,,hamstrings,,Standing_Leg_Curl,yes
+Standing Long Jump,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings,Standing_Long_Jump,yes
+Standing Low-Pulley One-Arm Triceps Extension,Cable,Arms,,,,triceps,chest; shoulders,Standing_Low-Pulley_One-Arm_Triceps_Extension,yes
+Standing Olympic Plate Hand Squeeze,Other,Arms,,,time,forearms,biceps,Standing_Olympic_Plate_Hand_Squeeze,yes
+Standing One-Arm Cable Curl,Cable,Arms,,,,biceps,,Standing_One-Arm_Cable_Curl,yes
+Standing One-Arm Dumbbell Curl Over Incline Bench,Dumbbell,Arms,,,,biceps,,Standing_One-Arm_Dumbbell_Curl_Over_Incline_Bench,yes
+Standing One-Arm Dumbbell Triceps Extension,Dumbbell,Arms,,,,triceps,chest; shoulders,Standing_One-Arm_Dumbbell_Triceps_Extension,yes
+Standing Overhead Barbell Triceps Extension,Barbell,Arms,,,,triceps,shoulders,Standing_Overhead_Barbell_Triceps_Extension,yes
+Standing Palm-In One-Arm Dumbbell Press,Dumbbell,Shoulders,,,,shoulders,triceps,Standing_Palm-In_One-Arm_Dumbbell_Press,yes
+Standing Palms-In Dumbbell Press,Dumbbell,Shoulders,,,,shoulders,triceps,Standing_Palms-In_Dumbbell_Press,yes
+Behind-the-Back Barbell Wrist Curl,Barbell,Arms,,,,forearms,,Standing_Palms-Up_Barbell_Behind_The_Back_Wrist_Curl,yes
+Standing Rope Crunch,Cable,Core,,,,abdominals,,Standing_Rope_Crunch,yes
+Standing Towel Triceps Extension,Bodyweight,Arms,,,,triceps,,Standing_Towel_Triceps_Extension,yes
+Standing Two-Arm Overhead Throw,Medicine Ball,Shoulders,,,,shoulders,chest; lats,Standing_Two-Arm_Overhead_Throw,yes
+Star Jump,Bodyweight,Legs,,,,quadriceps,calves; glutes; hamstrings; shoulders,Star_Jump,yes
+Step-Up with Knee Raise,Bodyweight,Legs,,,,glutes,hamstrings; quadriceps,Step-up_with_Knee_Raise,yes
+Stiff-Legged Good Morning,Barbell,Back,,,,lower back,glutes; hamstrings,Stiff_Leg_Barbell_Good_Morning,yes
+Stiff-Legged Barbell Deadlift,Barbell,Legs,,,,hamstrings,glutes; lower back,Stiff-Legged_Barbell_Deadlift,yes
+Stiff-Legged Dumbbell Deadlift,Dumbbell,Legs,,,,hamstrings,glutes; lower back,Stiff-Legged_Dumbbell_Deadlift,yes
+Straight-Bar Bench Mid Row,Barbell,Back,,,,middle back,biceps; lats,Straight_Bar_Bench_Mid_Rows,yes
+Straight Raise on Incline Bench,Barbell,Shoulders,,,,shoulders,traps,Straight_Raises_on_Incline_Bench,yes
+Stride Jump Crossover,Other,Legs,,,,quadriceps,abductors; adductors; calves; hamstrings,Stride_Jump_Crossover,yes
+Sumo Deadlift with Bands,Barbell,Legs,,,,hamstrings,adductors; forearms; glutes; lower back; middle back; quadriceps; traps,Sumo_Deadlift_with_Bands,yes
+Sumo Deadlift with Chains,Barbell,Legs,,,,hamstrings,abductors; adductors; forearms; glutes; lower back; middle back; quadriceps; traps,Sumo_Deadlift_with_Chains,yes
+Supine Chest Throw,Medicine Ball,Arms,,,,triceps,chest; shoulders,Supine_Chest_Throw,yes
+Supine One-Arm Overhead Throw,Medicine Ball,Core,,,,abdominals,chest; lats; shoulders,Supine_One-Arm_Overhead_Throw,yes
+Supine Two-Arm Overhead Throw,Medicine Ball,Core,,,,abdominals,chest; lats; shoulders,Supine_Two-Arm_Overhead_Throw,yes
+Suspended Fallout,Other,Core,,,,abdominals,chest; lower back; shoulders,Suspended_Fallout,yes
+Suspended Push-Up,Other,Chest,,,,chest,shoulders; triceps,Suspended_Push-Up,yes
+Suspended Reverse Crunch,Other,Core,,,,abdominals,,Suspended_Reverse_Crunch,yes
+Suspended Row,Other,Back,,,,middle back,biceps; lats,Suspended_Row,yes
+Suspended Split Squat,Other,Legs,,,,quadriceps,abductors; adductors; calves; glutes; hamstrings,Suspended_Split_Squat,yes
+Svend Press,Other,Chest,,,,chest,forearms; shoulders; triceps,Svend_Press,yes
+Swimming (Backstroke),Other,Cardio,,,,lats,calves; shoulders; triceps,Swimming_Backstroke,yes
+Swimming (Breaststroke),Other,Cardio,,,,chest,calves; quadriceps; shoulders,Swimming_Breaststroke,yes
+Swimming (Butterfly),Other,Cardio,,,,lats,abdominals; chest; shoulders,Swimming_Butterfly,yes
+Swimming (Freestyle),Other,Cardio,,,,lats,calves; shoulders; triceps,Swimming_Freestyle,yes
+Tate Press,Dumbbell,Arms,,,,triceps,chest; shoulders,Tate_Press,yes
+Trail Running / Walking,Bodyweight,Cardio,,,,quadriceps,calves; glutes; hamstrings,Trail_Running_Walking,yes
+Rope Triceps Pushdown,Cable,Arms,,,,triceps,,Triceps_Pushdown_-_Rope_Attachment,yes
+V-Bar Triceps Pushdown,Cable,Arms,,,,triceps,,Triceps_Pushdown_-_V-Bar_Attachment,yes
+Tuck Crunch,Bodyweight,Core,,,,abdominals,,Tuck_Crunch,yes
+Dumbbell Preacher Curl,Dumbbell,Arms,,,,biceps,,Two-Arm_Dumbbell_Preacher_Curl,yes
+Two-Arm Kettlebell Clean,Kettlebell,Shoulders,,,,shoulders,calves; glutes; hamstrings; lower back; traps,Two-Arm_Kettlebell_Clean,yes
+Two-Arm Kettlebell Jerk,Kettlebell,Shoulders,,,,shoulders,calves; quadriceps; triceps,Two-Arm_Kettlebell_Jerk,yes
+Two-Arm Kettlebell Military Press,Kettlebell,Shoulders,,,,shoulders,triceps,Two-Arm_Kettlebell_Military_Press,yes
+Two-Arm Kettlebell Row,Kettlebell,Back,,,,middle back,biceps; lats,Two-Arm_Kettlebell_Row,yes
+Underhand Cable Pulldown,Cable,Back,,,,lats,biceps; middle back; shoulders,Underhand_Cable_Pulldowns,yes
+Barbell Upright Row,Barbell,Shoulders,,,,shoulders,traps,Upright_Barbell_Row,yes
+Cable Upright Row,Cable,Back,,,,traps,shoulders,Upright_Cable_Row,yes
+V-Bar Pull-Up,Bodyweight,Back,100,,,lats,biceps; middle back; shoulders,V-Bar_Pullup,yes
+V-Bar Pulldown,Cable,Back,,,,lats,biceps; middle back; shoulders,V-Bar_Pulldown,yes
+Dumbbell Swing,Dumbbell,Legs,,,,hamstrings,glutes; quadriceps; shoulders,Vertical_Swing,yes
+Medicine Ball Crunch,Medicine Ball,Core,,,,abdominals,,Weighted_Crunches,yes
+Barbell Jump Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Weighted_Jump_Squat,yes
+Weighted Sissy Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Weighted_Sissy_Squat,yes
+Weighted Sit-Up with Band,Other,Core,,,,abdominals,,Weighted_Sit-Ups_-_With_Bands,yes
+Belt Squat,Other,Legs,,,,quadriceps,calves; glutes; hamstrings,Weighted_Squat,yes
+Wide Stance Barbell Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings; lower back,Wide_Stance_Barbell_Squat,yes
+Wide-Stance Stiff-Legged Deadlift,Barbell,Legs,,,,hamstrings,adductors; glutes; lower back,Wide_Stance_Stiff_Legs,yes
+Wide-Grip Barbell Bench Press,Barbell,Chest,,,,chest,shoulders; triceps,Wide-Grip_Barbell_Bench_Press,yes
+Wide-Grip Decline Barbell Bench Press,Barbell,Chest,,,,chest,shoulders; triceps,Wide-Grip_Decline_Barbell_Bench_Press,yes
+Wide-Grip Decline Barbell Pullover,Barbell,Chest,,,,chest,shoulders; triceps,Wide-Grip_Decline_Barbell_Pullover,yes
+Behind-the-Neck Lat Pulldown,Cable,Back,,,,lats,biceps; middle back; shoulders,Wide-Grip_Pulldown_Behind_The_Neck,yes
+Behind-the-Neck Pull-Up,Bodyweight,Back,100,,,lats,biceps; middle back; shoulders,Wide-Grip_Rear_Pull-Up,yes
+Wide-Grip Standing Barbell Curl,Barbell,Arms,,,,biceps,,Wide-Grip_Standing_Barbell_Curl,yes
+Wind Sprints,Bodyweight,Core,,,,abdominals,,Wind_Sprints,yes
+Wrist Roller,Other,Arms,,,,forearms,shoulders,Wrist_Roller,yes
+Barbell Wrist Rotation,Barbell,Arms,,,,forearms,,Wrist_Rotations_with_Straight_Bar,yes
+Zercher Squat,Barbell,Legs,,,,quadriceps,calves; glutes; hamstrings,Zercher_Squats,yes
+Zottman Curl,Dumbbell,Arms,,,,biceps,forearms,Zottman_Curl,yes
+Zottman Preacher Curl,Dumbbell,Arms,,,,biceps,forearms,Zottman_Preacher_Curl,yes

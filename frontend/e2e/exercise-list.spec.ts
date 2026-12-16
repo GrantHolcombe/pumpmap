@@ -35,6 +35,21 @@ test("search finds an exercise in a closed section, ranked first", async ({ page
   await expect(page.getByRole("heading", { name: "Romanian Deadlift" })).toBeVisible();
 });
 
+test("search finds an imported exercise, after our own on the same match", async ({ page, signIn }) => {
+  await signIn();
+  const search = page.getByLabel("Find an exercise");
+  const results = page.getByRole("list", { name: "Search results" });
+  // "curl" is in Barbell Curl (ours) and Zottman Curl (imported from free-exercise-db).
+  await search.fill("curl");
+  await expect(results.getByRole("link").first()).toHaveAccessibleName(/^Barbell Curl/);
+  await search.fill("zottman");
+  await results.getByRole("link", { name: /^Zottman Curl/ }).click();
+  await expect(page.getByRole("heading", { name: "Zottman Curl" })).toBeVisible();
+  await page.getByLabel("Weight (lb)", { exact: true }).fill("25");
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByRole("status")).toHaveText("Logged");
+});
+
 test("the routine editor picks from the same sections", async ({ page, signIn }) => {
   await signIn();
   await page.goto("/routines/new");

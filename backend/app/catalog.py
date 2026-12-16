@@ -9,7 +9,13 @@ for weights only); assisted is "yes" for machines where the logged weight is hel
 measure is what a set counts: blank for reps, "time" for a hold (Plank) or "distance" for a
 carry (Farmer's Carry). Cardio is always time (one total, no sets), so it leaves it blank.
 primary_muscles and secondary_muscles name the muscles it works, separated by semicolons, from
-MUSCLES in schemas.py; every exercise but cardio needs at least one primary.
+MUSCLES in schemas.py; every exercise but cardio needs at least one primary. source_id is the
+free-exercise-db id the row came from or was matched to, and imported is "yes" for rows that
+import added (app/fedb.py writes both; see catalog/README.md).
+
+Two names that are the same after name_key() (same equipment, ignoring case, punctuation,
+plurals, the equipment's own word and a trailing grip such as "- Medium Grip") are refused as
+near-duplicates: merge them or rename one.
 
 To rename one, change its name in exercises.csv *and* add a line to catalog/renames.csv
 (old_name,new_name), so everyone's history moves with it instead of the old one being retired
@@ -21,6 +27,7 @@ Custom exercises (user_id set) are never touched.
 """
 
 import csv
+import re
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -49,6 +56,8 @@ class Row(NamedTuple):
     measure: str = "reps"
     primary_muscles: tuple[str, ...] = ()
     secondary_muscles: tuple[str, ...] = ()
+    source_id: str | None = None
+    imported: bool = False
 
     def describe(self) -> str:
         load = ""
@@ -62,7 +71,10 @@ class Row(NamedTuple):
             muscles = "; " + ", ".join(self.primary_muscles)
             if self.secondary_muscles:
                 muscles += " (+ " + ", ".join(self.secondary_muscles) + ")"
-        return f"{self.equipment}, {self.muscle_group}{load}{muscles}"
+        source = (
+            f" [{self.source_id}{', imported' if self.imported else ''}]" if self.source_id else ""
+        )
+        return f"{self.equipment}, {self.muscle_group}{load}{muscles}{source}"
 
 
 @dataclass
@@ -93,6 +105,8 @@ def read_catalog(
     """Reads and checks both CSVs. Raises CatalogError naming the bad line."""
     rows: list[Row] = []
     seen: set[str] = set()
+    keys: dict[tuple[str, str], str] = {}
+    sources: set[str] = set()
     with open(directory / "exercises.csv", newline="", encoding="utf-8") as f:
         for line, row in enumerate(csv.DictReader(f), start=2):
             name = " ".join((row.get("name") or "").split())
@@ -101,6 +115,8 @@ def read_catalog(
             pct_text = (row.get("body_weight_pct") or "").strip()
             assisted_text = (row.get("assisted") or "").strip().lower()
             measure = (row.get("measure") or "").strip().lower()
+            source_id = (row.get("source_id") or "").strip() or None
+            imported_text = (row.get("imported") or "").strip().lower()
             where = f"exercises.csv line {line}"
             if not name or len(name) > 80:
                 raise CatalogError(f"{where}: name must be 1-80 characters")
@@ -110,6 +126,22 @@ def read_catalog(
                 raise CatalogError(f"{where}: muscle_group {muscle!r} isn't one of {MUSCLE_GROUPS}")
             if name.lower() in seen:
                 raise CatalogError(f"{where}: {name!r} is listed twice")
+            key = (equipment, name_key(name, equipment))
+            if key in keys:
+                raise CatalogError(
+                    f"{where}: {name!r} is a near-duplicate of {keys[key]!r} "
+                    "(merge them or rename one)"
+                )
+            if source_id is not None:
+                if not re.fullmatch(r"[A-Za-z0-9_\-.,'()/]{1,80}", source_id):
+                    raise CatalogError(f"{where}: source_id {source_id!r} isn't a dataset id")
+                if source_id in sources:
+                    raise CatalogError(f"{where}: source_id {source_id!r} is used twice")
+                sources.add(source_id)
+            if imported_text not in ("", "yes"):
+                raise CatalogError(f"{where}: imported must be yes or blank")
+            if imported_text and source_id is None:
+                raise CatalogError(f"{where}: an imported exercise needs its source_id")
             pct = None
             if pct_text:
                 if not pct_text.isdigit() or not 1 <= int(pct_text) <= 100:
@@ -135,8 +167,22 @@ def read_catalog(
             if problem := check_load(muscle, pct, assisted_text == "yes", measure):
                 raise CatalogError(f"{where}: {problem}")
             seen.add(name.lower())
+            keys[key] = name
             assisted = assisted_text == "yes"
-            rows.append(Row(name, equipment, muscle, pct, assisted, measure, primary, secondary))
+            rows.append(
+                Row(
+                    name,
+                    equipment,
+                    muscle,
+                    pct,
+                    assisted,
+                    measure,
+                    primary,
+                    secondary,
+                    source_id,
+                    imported_text == "yes",
+                )
+            )
 
     renames: list[tuple[str, str]] = []
     path = directory / "renames.csv"
@@ -149,6 +195,45 @@ def read_catalog(
                     raise CatalogError(f"renames.csv line {line}: needs old_name and new_name")
                 renames.append((old, new))
     return rows, renames
+
+
+# Words naming the equipment itself, dropped from a name when they match its equipment column:
+# "Barbell Bench Press" (Barbell) is the same lift as "Bench Press" (Barbell).
+EQUIPMENT_WORDS = {
+    "Barbell": ("barbell",),
+    "Dumbbell": ("dumbbell", "db"),
+    "Machine": ("machine",),
+    "Cable": ("cable",),
+    "Bodyweight": ("bodyweight",),
+    "Kettlebell": ("kettlebell",),
+    "Band": ("band",),
+    "Medicine Ball": ("medicine", "ball"),
+}
+# A trailing grip or width note: "- Medium Grip", "(Wide Grip)".
+_GRIP_SUFFIX = re.compile(r"(?:\s+-\s+[\w\s-]*\bgrip|\s*\([\w\s-]*\bgrip\))\s*$")
+
+
+def _singular(word: str) -> str:
+    if word in ("biceps", "triceps") or len(word) <= 2:
+        return word
+    if word.endswith("sses"):
+        return word[:-2]
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith("s") and not word.endswith(("ss", "us")):
+        word = word[:-1]
+    return word[:-1] if word.endswith("flye") else word
+
+
+def name_key(name: str, equipment: str | None = None) -> str:
+    """A name reduced for spotting near-duplicates: lowercase letters and digits only, each word
+    singular, without a trailing grip note or the equipment's own word. "Barbell Bench Press -
+    Medium Grip" and "Bench Press" (both Barbell) give the same key; "Close-Grip Bench Press"
+    doesn't (a leading grip is a different lift)."""
+    text = _GRIP_SUFFIX.sub("", name.lower())
+    drop = EQUIPMENT_WORDS.get(equipment or "", ())
+    words = [_singular(w) for w in re.findall(r"[a-z0-9]+", text) if w not in drop]
+    return "".join(words)
 
 
 def _muscles(text: str | None, where: str) -> tuple[str, ...]:
@@ -201,6 +286,8 @@ def plan(db: Session, rows: list[Row], renames) -> Plan:
             existing.measure,
             tuple(existing.primary_muscles),
             tuple(existing.secondary_muscles),
+            existing.source_id,
+            bool(existing.imported),
         )
         if current != row:
             result.update.append(row)
@@ -222,6 +309,10 @@ def apply(db: Session, changes: Plan) -> None:
     )
     for old, new in changes.rename:
         by_name(old).name = new
+    # Retire first, giving up the dataset id, so a row updated below may take it over.
+    for name in changes.retire:
+        e = by_name(name)
+        e.retired_at, e.source_id = now, None
     db.flush()
     for row in changes.update:
         e = by_name(row.name)
@@ -230,10 +321,10 @@ def apply(db: Session, changes: Plan) -> None:
         e.measure = row.measure
         e.primary_muscles = list(row.primary_muscles)
         e.secondary_muscles = list(row.secondary_muscles)
+        e.source_id, e.imported = row.source_id, row.imported
+    db.flush()  # a source_id moving between rows is free before any add takes it
     for name in changes.restore:
         by_name(name).retired_at = None
-    for name in changes.retire:
-        by_name(name).retired_at = now
     for row in changes.add:
         db.add(
             Exercise(
@@ -245,6 +336,8 @@ def apply(db: Session, changes: Plan) -> None:
                 measure=row.measure,
                 primary_muscles=list(row.primary_muscles),
                 secondary_muscles=list(row.secondary_muscles),
+                source_id=row.source_id,
+                imported=row.imported,
             )
         )
     db.commit()

@@ -81,6 +81,8 @@ export interface Exercise {
   /** Muscles it works most and also works (catalog exercises; custom ones have none yet). */
   primary_muscles?: Muscle[];
   secondary_muscles?: Muscle[];
+  /** Added by the free-exercise-db import; search ranks our own first on the same match. */
+  imported?: boolean;
 }
 
 // Must match EQUIPMENT, MUSCLE_GROUPS and MUSCLES in backend/app/schemas.py.
@@ -105,7 +107,17 @@ export const MUSCLES = [
   "triceps",
 ] as const;
 export type Muscle = (typeof MUSCLES)[number];
-export const EQUIPMENT = ["Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight", "Kettlebell", "Band", "Other"] as const;
+export const EQUIPMENT = [
+  "Barbell",
+  "Dumbbell",
+  "Machine",
+  "Cable",
+  "Bodyweight",
+  "Kettlebell",
+  "Band",
+  "Medicine Ball",
+  "Other",
+] as const;
 export const MUSCLE_GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core", "Full body", "Cardio", "Other"] as const;
 
 export interface ExerciseFields {
