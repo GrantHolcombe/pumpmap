@@ -35,8 +35,9 @@ there's nothing to compare it with.
 and after the fix gives a three-point story: the baseline, the cost of growth and what the
 optimization recovered.
 
-**Results (fill in as they land):** baseline p50/p95 for `/api/exercises` ___; after the
-expansion ___ (payload ___ KB); after edge caching ___.
+**Results (fill in as they land):** baseline p50/p95 for `/api/exercises` 103.5/124.3 ms end to
+end, 15.4/23.2 ms in the API (payload 17.3 KB, 2026-12-16); after the expansion ___ (payload ___
+KB); after edge caching ___. Details in `docs/PERFORMANCE.md`.
 
 ---
 

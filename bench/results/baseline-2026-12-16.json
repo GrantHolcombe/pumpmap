@@ -1,0 +1,107 @@
+{
+  "label": "baseline",
+  "at": "2026-12-16T00:30:22.738Z",
+  "base_url": "https://pumpmap.app",
+  "vus": 4,
+  "duration": "5m",
+  "requests": 3185,
+  "failed_rate": 0,
+  "routes": [
+    {
+      "route": "/api/health",
+      "count": 398,
+      "p50_ms": 82.7,
+      "p95_ms": 101.8,
+      "p99_ms": 268,
+      "server_p50_ms": 1.1,
+      "server_p95_ms": 1.5,
+      "db_p50_ms": 0,
+      "db_p95_ms": 0,
+      "kb": 0
+    },
+    {
+      "route": "/api/me",
+      "count": 398,
+      "p50_ms": 93.9,
+      "p95_ms": 113.3,
+      "p99_ms": 238.9,
+      "server_p50_ms": 8.2,
+      "server_p95_ms": 15.7,
+      "db_p50_ms": 3.3,
+      "db_p95_ms": 4.7,
+      "kb": 0.5
+    },
+    {
+      "route": "/api/exercises",
+      "count": 398,
+      "p50_ms": 103.5,
+      "p95_ms": 124.3,
+      "p99_ms": 201.2,
+      "server_p50_ms": 15.4,
+      "server_p95_ms": 23.2,
+      "db_p50_ms": 5.5,
+      "db_p95_ms": 12.6,
+      "kb": 17.3
+    },
+    {
+      "route": "/api/exercises/recent",
+      "count": 398,
+      "p50_ms": 138,
+      "p95_ms": 171.7,
+      "p99_ms": 299,
+      "server_p50_ms": 49.8,
+      "server_p95_ms": 60.9,
+      "db_p50_ms": 34.2,
+      "db_p95_ms": 43.4,
+      "kb": 4.5
+    },
+    {
+      "route": "/api/logs",
+      "count": 398,
+      "p50_ms": 100.6,
+      "p95_ms": 121.2,
+      "p99_ms": 185,
+      "server_p50_ms": 13.8,
+      "server_p95_ms": 21.1,
+      "db_p50_ms": 6.5,
+      "db_p95_ms": 14.1,
+      "kb": 0
+    },
+    {
+      "route": "/api/workouts",
+      "count": 398,
+      "p50_ms": 185.9,
+      "p95_ms": 218.7,
+      "p99_ms": 339.9,
+      "server_p50_ms": 96,
+      "server_p95_ms": 114.2,
+      "db_p50_ms": 69,
+      "db_p95_ms": 81.7,
+      "kb": 12.5
+    },
+    {
+      "route": "/api/routines",
+      "count": 398,
+      "p50_ms": 107.1,
+      "p95_ms": 131.3,
+      "p99_ms": 162.4,
+      "server_p50_ms": 20.4,
+      "server_p95_ms": 27.3,
+      "db_p50_ms": 11,
+      "db_p95_ms": 17.2,
+      "kb": 2.6
+    },
+    {
+      "route": "/api/exercises/{exercise_id}/logs",
+      "count": 398,
+      "p50_ms": 103.7,
+      "p95_ms": 123.4,
+      "p99_ms": 152.5,
+      "server_p50_ms": 19.3,
+      "server_p95_ms": 27.7,
+      "db_p50_ms": 11,
+      "db_p95_ms": 17.3,
+      "kb": 0.2
+    }
+  ]
+}

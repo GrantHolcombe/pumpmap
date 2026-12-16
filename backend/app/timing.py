@@ -73,9 +73,10 @@ class TimingMiddleware:
         started = time.perf_counter()
         status = 500
         size = 0
+        finished = None
 
         async def timed_send(message):
-            nonlocal status, size
+            nonlocal status, size, finished
             if message["type"] == "http.response.start":
                 status = message["status"]
                 app_ms = (time.perf_counter() - started) * 1000
@@ -86,6 +87,11 @@ class TimingMiddleware:
                 message = {**message, "headers": headers}
             elif message["type"] == "http.response.body":
                 size += len(message.get("body", b""))
+                if not message.get("more_body", False):
+                    # Stop the clock as the last byte goes out, not when this call returns: on
+                    # Lambda the copy is frozen once the response is out, so anything later can
+                    # include the idle time until the next request (seconds).
+                    finished = time.perf_counter()
             await send(message)
 
         try:
@@ -101,7 +107,7 @@ class TimingMiddleware:
                         "method": scope["method"],
                         "route": getattr(route, "path", "unmatched"),
                         "status": status,
-                        "ms": round((time.perf_counter() - started) * 1000, 1),
+                        "ms": round(((finished or time.perf_counter()) - started) * 1000, 1),
                         "db_ms": round(db.ms, 1),
                         "db_queries": db.queries,
                         "bytes": size,
