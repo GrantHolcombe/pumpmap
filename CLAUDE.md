@@ -138,6 +138,11 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   `routes.test.ts` fails if Back could loop or `docs/NAVIGATION.md` is stale. When planning a
   new screen, add its route and Back rule first and run `npm run nav:diagram` in `frontend/`.
 - UI follows `docs/STYLE_GUIDE.md`.
+- **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
+  (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.
+  Never add the user, a path with ids, the query string or the body to it (`test_timing.py`
+  checks the fields). Speed changes are measured before and after with the k6 script in `bench/`
+  (at most 4 virtual users against production) and the Logs Insights queries in that doc.
 - `docs/HUMAN_IN_THE_LOOP.md` is for job applications and interviews (Grant, 2026-12-03): log
   only calls that show engineering judgment there (direction, trade-offs, overruling the agent,
   bugs found and how repeats were prevented), not routine setup or configuration choices. One

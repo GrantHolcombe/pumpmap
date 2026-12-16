@@ -24,7 +24,8 @@ taps, see what you did last time, and chart every entry to keep progressive over
 
 ```
 frontend/   Vue PWA            backend/   FastAPI app, Alembic migrations, pytest
-docs/       roadmap, database, style guide, decisions log
+docs/       roadmap, database, style guide, performance, decisions log
+bench/      k6 load test and its results
 ```
 
 ## Run it locally

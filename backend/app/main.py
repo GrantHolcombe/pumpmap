@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.routers import account, auth, billing, body_stats, exercises, passkeys, shares, workouts
+from app.timing import TimingMiddleware, log_to_stdout
 
 settings = get_settings()
 if settings.env != "dev" and settings.jwt_secret == "dev-only-change-me":
@@ -35,6 +36,11 @@ if settings.cors_origin_list:
         allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+# Added last, so it's outermost: its time covers the origin check and CORS too.
+app.add_middleware(TimingMiddleware)
+if settings.env == "production":
+    log_to_stdout()
 
 app.include_router(auth.router)
 app.include_router(account.router)
