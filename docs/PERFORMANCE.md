@@ -125,7 +125,7 @@ Run it at a quiet time, and run it twice: the first minute includes cold starts.
 | Run | Date | `/api/exercises` p50 / p95 (k6) | server p50 / p95 | payload | Notes |
 | --- | --- | --- | --- | --- | --- |
 | baseline | 2026-12-16 | 103.5 / 124.3 ms | 15.4 / 23.2 ms | 17.3 KB | ~90 catalog exercises |
-| after free-exercise-db | | | | | ~900 exercises |
+| after free-exercise-db | 2026-12-16 | 225.5 / 359.6 ms | 93.1 / 121.0 ms | 198.6 KB | 727 catalog exercises (PR #71) |
 | after edge caching | | | | | |
 
 ### Baseline, 2026-12-16
@@ -184,3 +184,25 @@ Only the three routes the fix touched; the others moved by a few ms either way, 
 - `/api/logs` didn't change because the benchmark's day is empty (2 queries either way). With
   entries it would have run one query per exercise; the query-count test covers that case.
 - Query counts in production match `test_query_counts.py`'s pins exactly (8, 4, 4, 4).
+
+### After the free-exercise-db import, 2026-12-16 (PR #71)
+
+The same run, 4 virtual users for 5 minutes, right after the deploy that took the catalog from
+98 to 727 exercises: 3,129 requests, none failed (`bench/results/free-exercise-db-2026-12-16.json`).
+Compared with the run after the N+1 fix; the other routes moved by a few ms, which is noise.
+
+| Route | k6 p50 / p95 | server p50 / p95 | db p50 / p95 | KB |
+| --- | --- | --- | --- | --- |
+| `/api/exercises` | 107.3 → **225.5** / 142.0 → **359.6** | 15.5 → **93.1** / 24.0 → **121.0** | 6.4 → 9.3 / 13.3 → 15.6 | 17.3 → **198.6** |
+
+- **7.4× the rows cost 2.1× the time end to end** (p50 +118 ms) and **11.5× the bytes**. The
+  phone gets it gzipped, about 12 KB (measured from the same rows on dev).
+- **The database isn't the cost.** Its share went from 6 to 9 ms. The API's own time went from
+  16 to 93 ms, so about 80 ms is Python building and serializing 727 rows (each row goes through
+  `ExerciseOut` and then `ExerciseListOut`, both validated) on a 512 MB Lambda.
+- The rest (k6 minus server: about 92 → 132 ms) is moving 200 KB through Lambda, Cloudflare and
+  the network.
+- **What to try, one change per run:** build the list rows without the double Pydantic pass
+  (a cheap server-side win), then cache the catalog part at the edge (the "after edge caching"
+  row), since it's the same for everyone and only `logged` is per person.
+

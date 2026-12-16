@@ -13,6 +13,37 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-16: A 7× catalog, our names first, and what it cost
+
+**Situation:** The catalog had 98 exercises. Hevy has 400+, Fitbod over 1,000. free-exercise-db
+has 887 public-domain entries, but many of them are stretches, foam-rolling drills or strongman
+events, and many repeat lifts we already had under other names ("Barbell Bench Press - Medium
+Grip" for Bench Press).
+
+**Decision:**
+- **Import all of it, minus a short list:** stretching, foam roll, strongman and stability-ball
+  work. The app is about strength, not stretching or balance, for now. Medicine ball stays, as
+  new equipment, because wall balls and slams are common in CrossFit and HYROX.
+- **Our names win.** A reviewed matches file maps dataset entries onto our 98, so "Bench Press"
+  stays "Bench Press" and never sits next to a near-copy. The catalog sync now refuses
+  near-duplicate names outright, so a later edit can't bring one back.
+- **Our own exercises first.** In search and in each muscle-group section, our 98 list before
+  the imported ones, so an open Legs starts at Back Squat, not "Alternate Leg Diagonal Bound".
+- **Fold, don't duplicate, people's own exercises.** A few custom exercises now had a catalog
+  twin. A script moves their history onto the catalog exercise, and only for the ids I pick.
+- **Measure the cost** with the same k6 run as before, and change nothing else in that run.
+
+**Result:** 98 → 727 exercises. The list call went from 107 to 226 ms (p50) and from 17 to
+199 KB (about 12 KB gzipped). The database share barely moved (6 → 9 ms): the time is the API
+building 727 rows. That points at the next two fixes, cheaper serialization and caching the
+catalog at the edge, and gives each a number to beat.
+
+**Why:** A bigger catalog helps new users find their lift, but only if it doesn't bury the lifts
+everyone does or slow the app down quietly. Our names, ours-first ranking and a before/after
+number keep both in check.
+
+---
+
 ## 2026-12-16: Muscle data before the import, and one "shoulders"
 
 **Situation:** The body map shades one coarse muscle group per exercise. I wanted primary and
