@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-#
 # The PumpMap API as one image that runs the same everywhere: on a laptop, in CI, and on
 # AWS Lambda (through the Lambda Web Adapter, which turns Lambda events into plain HTTP
 # requests to uvicorn). Off Lambda the adapter does nothing, so the image also runs unchanged on
