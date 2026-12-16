@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 from uuid import UUID
 
@@ -31,11 +32,16 @@ from app.schemas import (
 router = APIRouter(prefix="/api", tags=["exercises"])
 
 
-@router.get("/exercises")
-def list_exercises(user: CurrentUser, db: DB) -> list[ExerciseListOut]:
+@router.get("/exercises", response_model=list[ExerciseListOut])
+def list_exercises(user: CurrentUser, db: DB) -> Response:
     """The catalog (minus retired exercises) plus this user's own custom ones, each with how many
     times this user logged it (Your exercises and search ranking). The app searches and groups
-    them on the device. One query."""
+    them on the device. One query.
+
+    Built in one pass: plain rows from the selected columns, serialized once, with no Pydantic
+    model per row (validating ~730 rows twice was most of this route's time, docs/PERFORMANCE.md).
+    The columns are already constrained by the table's checks; ExerciseListOut stays the
+    documented shape and tests/test_exercise_list.py pins the two together."""
     counts = (
         select(LogEntry.exercise_id, func.count().label("n"))
         .where(LogEntry.user_id == user.id)
@@ -43,7 +49,21 @@ def list_exercises(user: CurrentUser, db: DB) -> list[ExerciseListOut]:
         .subquery()
     )
     rows = db.execute(
-        select(Exercise, func.coalesce(counts.c.n, 0))
+        select(
+            Exercise.id,
+            Exercise.name,
+            Exercise.equipment,
+            Exercise.muscle_group,
+            Exercise.user_id.is_not(None),
+            Exercise.retired_at.is_not(None),
+            Exercise.body_weight_pct,
+            Exercise.assisted,
+            Exercise.measure,
+            Exercise.primary_muscles,
+            Exercise.secondary_muscles,
+            Exercise.imported,
+            func.coalesce(counts.c.n, 0),
+        )
         .outerjoin(counts, counts.c.exercise_id == Exercise.id)
         .where(
             or_(
@@ -53,9 +73,15 @@ def list_exercises(user: CurrentUser, db: DB) -> list[ExerciseListOut]:
         )
         .order_by(func.lower(Exercise.name), Exercise.id)
     )
-    return [
-        ExerciseListOut(**ExerciseOut.model_validate(e).model_dump(), logged=n) for e, n in rows
-    ]
+    body = [dict(zip(LIST_FIELDS, row, strict=True)) for row in rows]
+    return Response(
+        json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(),
+        media_type="application/json",
+    )
+
+
+# The order of the columns list_exercises selects: ExerciseListOut's fields.
+LIST_FIELDS = tuple(ExerciseListOut.model_fields)
 
 
 def _name_taken(db: DB, user: User, name: str, except_id: int | None = None) -> bool:
