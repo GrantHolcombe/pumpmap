@@ -15,7 +15,7 @@ head`. The tests sync their own database from this file automatically.
 | To... | Do this |
 | --- | --- |
 | **Add** an exercise | Add a row. |
-| **Change** its equipment, muscle group or body weight columns | Edit the row. |
+| **Change** its equipment, muscle group, muscles or body weight columns | Edit the row. |
 | **Remove** one | Delete the row. It's *retired*: gone from the list, but anyone who logged it keeps their history and can still open and log it. Nothing is ever deleted. |
 | **Bring one back** | Add the row again. |
 | **Rename** one | Change the name in `exercises.csv` *and* add `Old Name,New Name` to `renames.csv`. Everyone's history follows the new name. (Without the rename line, the old one would be retired and a new, empty one added.) |
@@ -33,6 +33,14 @@ Rules the sync checks (it stops and changes nothing if a row breaks one):
 - `assisted`: `yes` or blank. For machines where the logged weight helps (Assisted Pull-Up):
   load = body weight share − the assist, and less assist counts as better. Needs
   `body_weight_pct`.
+- `primary_muscles` and `secondary_muscles`: the muscles it works, separated by semicolons
+  (`chest; shoulders`), each one of abdominals, abductors, adductors, biceps, calves, chest,
+  forearms, glutes, hamstrings, lats, lower back, middle back, neck, quadriceps, shoulders, traps,
+  triceps (free-exercise-db's list, spelled as it spells them; one shoulders, no delt heads). At
+  least one primary, except cardio; no muscle in both. Tag a lift as free-exercise-db tags the
+  same lift where it has one. `muscle_group` still drives the body map and summaries, and a test
+  checks every exercise has a primary muscle inside its group (Legs: quadriceps, hamstrings,
+  glutes, calves, abductors or adductors, and so on; Full body and Cardio take any).
 
 These lists live in `backend/app/schemas.py` (and `frontend/src/lib/api.ts` for the custom
 exercise form); change both together.

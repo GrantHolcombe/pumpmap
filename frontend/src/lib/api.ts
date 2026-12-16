@@ -76,9 +76,33 @@ export interface Exercise {
   assisted?: boolean;
   /** What a set counts: reps, time (a hold) or distance (a carry). Cardio is time, as one total. */
   measure?: Measure;
+  /** Muscles it works most and also works (catalog exercises; custom ones have none yet). */
+  primary_muscles?: Muscle[];
+  secondary_muscles?: Muscle[];
 }
 
-// Must match EQUIPMENT and MUSCLE_GROUPS in backend/app/schemas.py.
+// Must match EQUIPMENT, MUSCLE_GROUPS and MUSCLES in backend/app/schemas.py.
+// MUSCLES is free-exercise-db's 17, spelled as it spells them; one "shoulders".
+export const MUSCLES = [
+  "abdominals",
+  "abductors",
+  "adductors",
+  "biceps",
+  "calves",
+  "chest",
+  "forearms",
+  "glutes",
+  "hamstrings",
+  "lats",
+  "lower back",
+  "middle back",
+  "neck",
+  "quadriceps",
+  "shoulders",
+  "traps",
+  "triceps",
+] as const;
+export type Muscle = (typeof MUSCLES)[number];
 export const EQUIPMENT = ["Barbell", "Dumbbell", "Machine", "Cable", "Bodyweight", "Kettlebell", "Band", "Other"] as const;
 export const MUSCLE_GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core", "Full body", "Cardio", "Other"] as const;
 

@@ -101,6 +101,8 @@ erDiagram
         smallint body_weight_pct "share of body weight a rep moves; NULL = weights only"
         boolean assisted "logged weight is help: load = body share - assist"
         varchar measure "reps | time | distance; Cardio is time"
+        varchar[] primary_muscles "names from MUSCLES; catalog: at least one"
+        varchar[] secondary_muscles "names from MUSCLES; none also primary"
     }
     log_entry {
         int id PK
@@ -221,6 +223,13 @@ erDiagram
     (`exercise_cardio_is_time`) but logs one total, below. Body weight shares and assists only
     apply to `reps` exercises (`exercise_body_weight_needs_reps`). Set from the CSV's `measure`
     column for the catalog, and chosen on custom exercises; one with logs can't change it.
+  - *Muscles* (migration `0021`): `primary_muscles` and `secondary_muscles`, arrays of names from
+    free-exercise-db's 17 (`MUSCLES` in `schemas.py`; one `shoulders`). Arrays rather than an
+    `exercise_muscle` table: the list is short and fixed and every read wants it, so it comes
+    with the row, no join or extra query. Checks keep each name on the list
+    (`exercise_primary_muscles`, `exercise_secondary_muscles`) and the two lists apart
+    (`exercise_muscles_apart`). Set from the CSV for the catalog; custom exercises have none yet.
+    `muscle_group` still drives the body map and summaries.
   - Unique names: partial indexes `exercise_catalog_name` on `lower(name)` for the catalog and
     `exercise_user_name` on `(user_id, lower(name))` for custom ones. A custom exercise may share
     a catalog name.

@@ -155,6 +155,30 @@ MUSCLE_GROUPS = (
 CARDIO = "Cardio"
 Equipment = Literal[EQUIPMENT]
 MuscleGroup = Literal[MUSCLE_GROUPS]
+# The muscles an exercise works: free-exercise-db's 17, spelled as it spells them, so its
+# exercises import as they are. One "shoulders" (no delt heads; Grant, 2026-12-16). An exercise
+# has primary and secondary muscles (migration 0021); muscle_group above still drives the body
+# map and summaries.
+MUSCLES = (
+    "abdominals",
+    "abductors",
+    "adductors",
+    "biceps",
+    "calves",
+    "chest",
+    "forearms",
+    "glutes",
+    "hamstrings",
+    "lats",
+    "lower back",
+    "middle back",
+    "neck",
+    "quadriceps",
+    "shoulders",
+    "traps",
+    "triceps",
+)
+Muscle = Literal[MUSCLES]
 # What a set counts: reps, time (a hold: seconds) or distance (a carry). Cardio is always time.
 MEASURES = ("reps", "time", "distance")
 Measure = Literal[MEASURES]
@@ -183,6 +207,8 @@ class ExerciseOut(BaseModel):
     body_weight_pct: int | None = None
     assisted: bool = False
     measure: Measure = "reps"
+    primary_muscles: list[Muscle] = []
+    secondary_muscles: list[Muscle] = []
 
 
 # Share of body weight one rep moves (Pull-Up 100, Push-Up 64), as in the catalog CSV.

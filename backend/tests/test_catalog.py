@@ -9,18 +9,25 @@ from sqlalchemy.orm import Session
 from app.catalog import CatalogError, Row, read_catalog, sync
 from app.db import get_engine
 from app.models import Exercise
+from app.schemas import MUSCLE_GROUPS, MUSCLES
 
 
 def write_catalog(folder, rows, renames=()):
     with open(folder / "exercises.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["name", "equipment", "muscle_group", "body_weight_pct", "assisted", "measure"])
+        w.writerow(
+            ["name", "equipment", "muscle_group", "body_weight_pct", "assisted", "measure"]
+            + ["primary_muscles", "secondary_muscles"]
+        )
         for r in rows:
             r = Row(*r)
+            if not r.primary_muscles and r.muscle_group != "Cardio":
+                r = r._replace(primary_muscles=("abdominals",))
             pct = "" if r.body_weight_pct is None else r.body_weight_pct
             measure = "" if r.measure == "reps" or r.muscle_group == "Cardio" else r.measure
             assisted = "yes" if r.assisted else ""
-            w.writerow([r.name, r.equipment, r.muscle_group, pct, assisted, measure])
+            muscles = ["; ".join(r.primary_muscles), "; ".join(r.secondary_muscles)]
+            w.writerow([r.name, r.equipment, r.muscle_group, pct, assisted, measure, *muscles])
     with open(folder / "renames.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         w.writerow(["old_name", "new_name"])
@@ -55,7 +62,7 @@ def test_dry_run_writes_nothing(tmp_path, real_rows):
     write_catalog(tmp_path, [*real_rows, ("Zercher Squat", "Barbell", "Legs")])
     before = catalog_state()
     changes = run(tmp_path, write=False)
-    assert changes.add == [Row("Zercher Squat", "Barbell", "Legs")]
+    assert [r.name for r in changes.add] == ["Zercher Squat"]
     assert catalog_state() == before
 
 
@@ -64,8 +71,8 @@ def test_add_update_retire_and_restore(tmp_path, real_rows):
     rows = [r._replace(equipment="Barbell") if r.name == "T-Bar Row" else r for r in rows]
     write_catalog(tmp_path, [*rows, ("Zercher Squat", "Barbell", "Legs")])
     changes = run(tmp_path)
-    assert changes.add == [Row("Zercher Squat", "Barbell", "Legs")]
-    assert changes.update == [Row("T-Bar Row", "Barbell", "Back")]
+    assert [r.name for r in changes.add] == ["Zercher Squat"]
+    assert [(r.name, r.equipment) for r in changes.update] == [("T-Bar Row", "Barbell")]
     assert changes.retire == ["Good Morning"]
     state = catalog_state()
     assert state["Zercher Squat"] == ("Barbell", "Legs", False, None)
@@ -76,7 +83,7 @@ def test_add_update_retire_and_restore(tmp_path, real_rows):
     write_catalog(tmp_path, [*real_rows, ("Zercher Squat", "Barbell", "Legs")])
     changes = run(tmp_path)
     assert changes.restore == ["Good Morning"]
-    assert changes.update == [Row("T-Bar Row", "Machine", "Back")]
+    assert [(r.name, r.equipment) for r in changes.update] == [("T-Bar Row", "Machine")]
     assert run(tmp_path).empty()
 
 
@@ -168,7 +175,7 @@ def test_body_weight_columns_sync_and_reach_the_api(tmp_path, real_rows, client,
     rows = [r._replace(body_weight_pct=70) if r.name == "Push-Up" else r for r in real_rows]
     write_catalog(tmp_path, rows)
     changes = run(tmp_path)
-    assert changes.update == [Row("Push-Up", "Bodyweight", "Chest", 70)]
+    assert [(r.name, r.body_weight_pct) for r in changes.update] == [("Push-Up", 70)]
     assert "70% body weight" in changes.lines()[0]
     assert catalog_state()["Push-Up"][3] == 70
 
@@ -182,14 +189,16 @@ def test_body_weight_columns_sync_and_reach_the_api(tmp_path, real_rows, client,
 def test_measure_column(tmp_path):
     def read(line):
         (tmp_path / "exercises.csv").write_text(
-            "name,equipment,muscle_group,body_weight_pct,assisted,measure\n" + line + "\n",
+            "name,equipment,muscle_group,body_weight_pct,assisted,measure,primary_muscles\n"
+            + line
+            + "\n",
             encoding="utf-8",
         )
         return read_catalog(tmp_path)[0][0]
 
-    assert read("Plank,Bodyweight,Core,,,time").measure == "time"
-    assert read("Farmer's Carry,Dumbbell,Full body,,,distance").measure == "distance"
-    assert read("Bench Press,Barbell,Chest,,,").measure == "reps"
+    assert read("Plank,Bodyweight,Core,,,time,abdominals").measure == "time"
+    assert read("Farmer's Carry,Dumbbell,Full body,,,distance,forearms").measure == "distance"
+    assert read("Bench Press,Barbell,Chest,,,,chest").measure == "reps"
     assert read("Treadmill,Machine,Cardio,,,").measure == "time"
     for bad in (
         "Plank,Bodyweight,Core,,,laps",
@@ -199,3 +208,93 @@ def test_measure_column(tmp_path):
     ):
         with pytest.raises(CatalogError):
             read(bad)
+
+
+# Which muscles count as inside each muscle group, for the check below. Full body, Cardio and
+# Other take any; neck belongs to none of the others.
+GROUP_MUSCLES = {
+    "Chest": {"chest"},
+    "Back": {"lats", "middle back", "lower back", "traps"},
+    "Legs": {"quadriceps", "hamstrings", "glutes", "calves", "abductors", "adductors"},
+    "Shoulders": {"shoulders"},
+    "Arms": {"biceps", "triceps", "forearms"},
+    "Core": {"abdominals"},
+}
+
+
+def test_group_muscles_cover_the_lists():
+    assert set(GROUP_MUSCLES) < set(MUSCLE_GROUPS)
+    assert set().union(*GROUP_MUSCLES.values()) == set(MUSCLES) - {"neck"}
+
+
+def test_real_csv_muscles(real_rows):
+    """Every catalog exercise has its muscles, and a primary inside its muscle group, so the body
+    map (still drawn from muscle_group) and the muscles agree."""
+    for r in real_rows:
+        assert r.primary_muscles, r.name
+        group = GROUP_MUSCLES.get(r.muscle_group)
+        if group is not None:
+            assert group & set(r.primary_muscles), f"{r.name}: no primary in {r.muscle_group}"
+    by_name = {r.name: r for r in real_rows}
+    assert by_name["Bench Press"].primary_muscles == ("chest",)
+    assert by_name["Bench Press"].secondary_muscles == ("shoulders", "triceps")
+    assert by_name["Lateral Raise"].secondary_muscles == ()
+
+
+def test_muscle_columns_checked(tmp_path):
+    def read(muscles):
+        (tmp_path / "exercises.csv").write_text(
+            "name,equipment,muscle_group,body_weight_pct,assisted,measure,"
+            "primary_muscles,secondary_muscles\n" + muscles + "\n",
+            encoding="utf-8",
+        )
+        return read_catalog(tmp_path)[0][0]
+
+    row = read("Bench Press,Barbell,Chest,,,,Chest,shoulders;  triceps ")
+    assert (row.primary_muscles, row.secondary_muscles) == (("chest",), ("shoulders", "triceps"))
+    assert read("Treadmill,Machine,Cardio,,,,,").primary_muscles == ()  # cardio may have none
+    for bad, message in [
+        ("Bench Press,Barbell,Chest,,,,,triceps", "at least one primary"),
+        ("Bench Press,Barbell,Chest,,,,pecs,", "isn't one of"),
+        ("Bench Press,Barbell,Chest,,,,front delts,", "isn't one of"),
+        ("Bench Press,Barbell,Chest,,,,chest;chest,", "twice"),
+        ("Bench Press,Barbell,Chest,,,,chest,chest", "primary and secondary"),
+    ]:
+        with pytest.raises(CatalogError, match=message):
+            read(bad)
+
+
+def test_muscles_sync_and_reach_the_api(tmp_path, real_rows, client, signed_in):
+    rows = [
+        r._replace(secondary_muscles=("shoulders",)) if r.name == "Bench Press" else r
+        for r in real_rows
+    ]
+    write_catalog(tmp_path, rows)
+    changes = run(tmp_path)
+    assert [r.name for r in changes.update] == ["Bench Press"]
+    assert "chest (+ shoulders)" in changes.lines()[0]
+    assert run(tmp_path).empty()
+
+    listed = {e["name"]: e for e in client.get("/api/exercises", headers=signed_in()).json()}
+    assert listed["Bench Press"]["primary_muscles"] == ["chest"]
+    assert listed["Bench Press"]["secondary_muscles"] == ["shoulders"]
+    assert listed["Back Squat"]["primary_muscles"] == ["quadriceps"]
+
+
+def test_database_refuses_bad_muscles():
+    from sqlalchemy.exc import IntegrityError
+
+    with Session(get_engine()) as db:
+        for primary, secondary in [(["pecs"], []), (["chest"], ["chest"])]:
+            db.add(
+                Exercise(
+                    name="Bad",
+                    equipment="Other",
+                    muscle_group="Other",
+                    primary_muscles=primary,
+                    secondary_muscles=secondary,
+                )
+            )
+            with pytest.raises(IntegrityError):
+                db.flush()
+            db.rollback()

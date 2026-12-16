@@ -3,11 +3,13 @@
     python -m app.catalog            show what would change (nothing is written)
     python -m app.catalog --apply    make the changes
 
-Edit catalog/exercises.csv to add an exercise, change its equipment, muscle group or body
-weight columns, or remove it. body_weight_pct is the share of body weight a rep moves (blank for
-weights only); assisted is "yes" for machines where the logged weight is help, not load.
+Edit catalog/exercises.csv to add an exercise, change its equipment, muscle group, muscles or
+body weight columns, or remove it. body_weight_pct is the share of body weight a rep moves (blank
+for weights only); assisted is "yes" for machines where the logged weight is help, not load.
 measure is what a set counts: blank for reps, "time" for a hold (Plank) or "distance" for a
 carry (Farmer's Carry). Cardio is always time (one total, no sets), so it leaves it blank.
+primary_muscles and secondary_muscles name the muscles it works, separated by semicolons, from
+MUSCLES in schemas.py; every exercise but cardio needs at least one primary.
 
 To rename one, change its name in exercises.csv *and* add a line to catalog/renames.csv
 (old_name,new_name), so everyone's history moves with it instead of the old one being retired
@@ -29,7 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Exercise
-from app.schemas import CARDIO, EQUIPMENT, MEASURES, MUSCLE_GROUPS, check_load
+from app.schemas import CARDIO, EQUIPMENT, MEASURES, MUSCLE_GROUPS, MUSCLES, check_load
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
 
@@ -45,6 +47,8 @@ class Row(NamedTuple):
     body_weight_pct: int | None = None
     assisted: bool = False
     measure: str = "reps"
+    primary_muscles: tuple[str, ...] = ()
+    secondary_muscles: tuple[str, ...] = ()
 
     def describe(self) -> str:
         load = ""
@@ -53,7 +57,12 @@ class Row(NamedTuple):
             load += ", assisted" if self.assisted else ""
         if self.measure != "reps" and self.muscle_group != CARDIO:
             load += f", {self.measure}"
-        return f"{self.equipment}, {self.muscle_group}{load}"
+        muscles = ""
+        if self.primary_muscles or self.secondary_muscles:
+            muscles = "; " + ", ".join(self.primary_muscles)
+            if self.secondary_muscles:
+                muscles += " (+ " + ", ".join(self.secondary_muscles) + ")"
+        return f"{self.equipment}, {self.muscle_group}{load}{muscles}"
 
 
 @dataclass
@@ -117,10 +126,17 @@ def read_catalog(
                     raise CatalogError(f"{where}: cardio always logs time; leave measure blank")
                 measure = "time"
             measure = measure or "reps"
+            primary = _muscles(row.get("primary_muscles"), f"{where}: primary_muscles")
+            secondary = _muscles(row.get("secondary_muscles"), f"{where}: secondary_muscles")
+            if not primary and muscle != CARDIO:
+                raise CatalogError(f"{where}: needs at least one primary muscle")
+            if both := set(primary) & set(secondary):
+                raise CatalogError(f"{where}: {', '.join(sorted(both))} is primary and secondary")
             if problem := check_load(muscle, pct, assisted_text == "yes", measure):
                 raise CatalogError(f"{where}: {problem}")
             seen.add(name.lower())
-            rows.append(Row(name, equipment, muscle, pct, assisted_text == "yes", measure))
+            assisted = assisted_text == "yes"
+            rows.append(Row(name, equipment, muscle, pct, assisted, measure, primary, secondary))
 
     renames: list[tuple[str, str]] = []
     path = directory / "renames.csv"
@@ -133,6 +149,17 @@ def read_catalog(
                     raise CatalogError(f"renames.csv line {line}: needs old_name and new_name")
                 renames.append((old, new))
     return rows, renames
+
+
+def _muscles(text: str | None, where: str) -> tuple[str, ...]:
+    """'quadriceps; glutes' -> ('quadriceps', 'glutes'), each checked against MUSCLES."""
+    names = tuple(n.strip().lower() for n in (text or "").split(";") if n.strip())
+    for n in names:
+        if n not in MUSCLES:
+            raise CatalogError(f"{where}: {n!r} isn't one of {MUSCLES}")
+    if len(set(names)) != len(names):
+        raise CatalogError(f"{where}: lists a muscle twice")
+    return names
 
 
 def plan(db: Session, rows: list[Row], renames) -> Plan:
@@ -172,6 +199,8 @@ def plan(db: Session, rows: list[Row], renames) -> Plan:
             existing.body_weight_pct,
             bool(existing.assisted),
             existing.measure,
+            tuple(existing.primary_muscles),
+            tuple(existing.secondary_muscles),
         )
         if current != row:
             result.update.append(row)
@@ -199,6 +228,8 @@ def apply(db: Session, changes: Plan) -> None:
         e.equipment, e.muscle_group = row.equipment, row.muscle_group
         e.body_weight_pct, e.assisted = row.body_weight_pct, row.assisted
         e.measure = row.measure
+        e.primary_muscles = list(row.primary_muscles)
+        e.secondary_muscles = list(row.secondary_muscles)
     for name in changes.restore:
         by_name(name).retired_at = None
     for name in changes.retire:
@@ -212,6 +243,8 @@ def apply(db: Session, changes: Plan) -> None:
                 body_weight_pct=row.body_weight_pct,
                 assisted=row.assisted,
                 measure=row.measure,
+                primary_muscles=list(row.primary_muscles),
+                secondary_muscles=list(row.secondary_muscles),
             )
         )
     db.commit()
