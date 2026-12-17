@@ -67,7 +67,7 @@ describe("exercise demos", () => {
   });
 
   it.each(entries)("%s keeps its feet where they started, standing on something", (_, demo) => {
-    if (demo.ground) return; // on the floor or walking: the renderer rests the body on it
+    if (demo.ground || demo.frame) return; // on the floor, walking, or placed by a machine's frame
     const first = standing(skeleton(demo.start));
     const bench = demo.gear?.find((g) => g.kind === "bench");
     for (const t of STEPS) {

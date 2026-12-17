@@ -31,13 +31,25 @@ export type Gear =
   /** A cable column behind a pulley (its stack `stack` from the pulley, default behind it, -z),
    * the cable running to what the hands hold: a rope (default), a bar between the hands, or one
    * handle in the left or right hand. `post`: a slim upright instead of the weight stack, for a
-   * pulley in front of the figure, so the front view still shows the body. `rope`: how long the
+   * pulley in front of the figure, so the front view still shows the body; a number stands it that
+   * far from the pulley, a boom joining them (a lat pulldown's). `rope`: how long the
    * rope's two tails are (default 14), so they part around the head when held beside it. */
-  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "left" | "right"; stack?: V; post?: boolean; rope?: number }
+  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "left" | "right"; stack?: V; post?: boolean | number; rope?: number }
   /** A wall, its face at z, `height` tall (default 190). `from`: drawn only above that height
    * (a target high on a wall in front, so the front view still sees the body). */
   | { kind: "wall"; z: number; height?: number; from?: number }
-  | { kind: "smith" }; // a Smith machine's rails at the bar's ends: the bar rides up and down them
+  | { kind: "smith" } // a Smith machine's rails at the bar's ends: the bar rides up and down them
+  /** A machine's pad (or footplate) that moves with the body, set against it each frame: a
+   * roller across the front of the lower shins, behind the heels, or on top of the lower thighs;
+   * pads outside or inside the knees, on top of the shoulders, under the shins (kneeling) or
+   * under the left knee (a kickback machine's arm); a sled's pad along the back; or a platform
+   * flat under the soles. */
+  | { kind: "pad"; on: PadOn }
+  /** A machine's handles: one across each fist, each on a lever arm to its pivot (floor frame;
+   * left hand first). The same pivot twice makes a T-bar. `bare`: the handles alone, where an arm
+   * would cut through the body (a curl machine's, folded against the upper arm). */
+  | { kind: "lever"; pivots: [V, V]; bare?: true };
+export type PadOn = "shins" | "heels" | "thighs" | "kneesOut" | "kneesIn" | "shoulders" | "knees" | "kneeL" | "back" | "soles";
 
 export interface Cue {
   /** The cue, in our words. */
@@ -75,14 +87,19 @@ export interface Demo {
   viewFrom?: "left";
   /** Open hands lying flat (a push-up), rather than fists around a bar or handle. */
   hands?: "flat";
-  /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
-   * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. */
   /** The right palm, when it stays put while the left works (a one-arm exercise): given like
    * `palm`, x out to its own side. */
   palmR?: V;
   /** A thrown ball (prop "medicine-ball"): it leaves the hands at t = `from`, reaches `at` (floor
    * frame, the target) halfway, and is back in the hands at t = `to`. */
   flight?: { from: number; to: number; at: V };
+  /** On a machine (leg press, leg extension, calf raise): every keyframe gives `hip`, and the
+   * poses share one frame, y 0 the floor and x, z measured from where the start's left ankle is.
+   * Hips and feet go where the poses put them, instead of the left foot standing on the floor.
+   * Gear is placed in the same frame (`inFrame`). */
+  frame?: "pose";
+  /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
+   * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. */
   palm: [V, V];
   cues: Cue[];
 }
@@ -3254,6 +3271,763 @@ const wallBall: Demo = {
   ],
 };
 
+// --- Machines ---------------------------------------------------------------------------------
+
+// One generic look for every machine (Grant, 2026-12-17): seats, pads, platforms and handles on
+// lever arms, never one maker's machine. Machines differ in real gyms anyway; a later pass can
+// model any that reads badly.
+const SL_LEG_PRESS = "StrengthLog, Leg Press: https://www.strengthlog.com/leg-press/";
+const SL_HACK_SQUAT = "StrengthLog, Hack Squat: https://www.strengthlog.com/hack-squat/";
+const SL_LEG_EXTENSION = "StrengthLog, Leg Extension: https://www.strengthlog.com/leg-extension/";
+const SL_SEATED_LEG_CURL = "StrengthLog, Seated Leg Curl: https://www.strengthlog.com/seated-leg-curl/";
+const SL_LYING_LEG_CURL = "StrengthLog, Lying Leg Curl: https://www.strengthlog.com/lying-leg-curl/";
+const SL_STANDING_CALF = "StrengthLog, Standing Calf Raise: https://www.strengthlog.com/standing-calf-raise/";
+const SL_SEATED_CALF = "StrengthLog, Seated Calf Raise: https://www.strengthlog.com/seated-calf-raise/";
+const SL_ABDUCTION = "StrengthLog, Hip Abduction Machine: https://www.strengthlog.com/hip-abduction-machine/";
+const SL_ADDUCTION = "StrengthLog, Hip Adduction Machine: https://www.strengthlog.com/hip-adduction-machine/";
+const SL_KICKBACK_MACHINE = "StrengthLog, Machine Glute Kickback: https://www.strengthlog.com/machine-glute-kickback/";
+const SL_MACHINE_CHEST = "StrengthLog, Machine Chest Press: https://www.strengthlog.com/machine-chest-press/";
+const SL_SMITH_BENCH = "StrengthLog, Smith Machine Bench Press: https://www.strengthlog.com/smith-machine-bench-press/";
+const SL_MACHINE_FLY = "StrengthLog, Machine Chest Fly: https://www.strengthlog.com/machine-chest-fly/";
+const SL_MACHINE_SHOULDER = "StrengthLog, Machine Shoulder Press: https://www.strengthlog.com/machine-shoulder-press/";
+const SL_REVERSE_FLY = "StrengthLog, Reverse Machine Fly: https://www.strengthlog.com/reverse-machine-fly/";
+const SL_LAT_PULLDOWN = "StrengthLog, Machine Lat Pulldown: https://www.strengthlog.com/machine-lat-pulldown/";
+const SL_MACHINE_ROW = "StrengthLog, Seated Machine Row: https://www.strengthlog.com/seated-machine-row/";
+const SL_T_BAR = "StrengthLog, T-Bar Row: https://www.strengthlog.com/t-bar-row/";
+const SL_ASSISTED_PULL_UP = "StrengthLog, Assisted Pull-Up: https://www.strengthlog.com/assisted-pull-up/";
+const SL_MACHINE_CURL = "StrengthLog, Machine Biceps Curl: https://www.strengthlog.com/machine-bicep-curl/";
+const PHYSITRACK_SEATED_DIP = "Physitrack, Seated Triceps Dip Machine: https://us.physitrack.com/home-exercise-video/seated-triceps-dip-machine";
+const SL_MACHINE_CRUNCH = "StrengthLog, Machine Crunch: https://www.strengthlog.com/machine-crunch/";
+
+/** For a `frame: "pose"` demo: a point in its poses' frame as a point where gear is placed. */
+const inFrame = (start: Pose) => {
+  const a = skeleton(start).legs[0]!.end;
+  return (v: V): V => [v[0] - a[0], v[1], v[2] - a[2]];
+};
+/** A block from a to b (the same x), w wide and h thick: a rail, a frame member, a pad. */
+function beam(a: V, b: V, w: number, h: number): Gear {
+  const d = sub(b, a);
+  const l = Math.hypot(d[1], d[2]);
+  return { kind: "block", at: lerpV(a, b, 0.5), size: [w, h, l], tilt: (Math.atan2(-d[1], d[2]) * 180) / Math.PI };
+}
+/** A machine seat under the hips and a back pad along the torso on a post, for a `frame: "pose"` demo. */
+function machineSeat(p: Pose, map: (v: V) => V, back = true): Gear[] {
+  const s = skeleton(p);
+  const hip = map(s.hip);
+  const gear: Gear[] = [{ kind: "bench", top: [hip[0], hip[1] - BACK, hip[2] - 4], size: [32, 36] }];
+  if (back) {
+    const c = map(add(add(s.hip, mul(s.axes.y, BODY.torso * 0.55)), mul(s.axes.z, -BACK - 3)));
+    gear.push({ kind: "block", at: c, size: [30, 6, BODY.torso * 0.9], tilt: 90 + p.torso });
+    gear.push({ kind: "block", at: [c[0], (c[1] - 3) / 2, c[2] - 4], size: [6, c[1] - 3, 6] });
+  }
+  return gear;
+}
+/** Handles on lever arms from pivots `out` to each side, `y` up and `ahead` of the hips. */
+const sideLevers = (p: Pose, y: number, ahead: number, out = 62): Gear => ({
+  kind: "lever",
+  pivots: [nearHips(p, y, ahead, out), nearHips(p, y, ahead, -out)],
+});
+/** Hands on short handles by the seat, beside the hips. */
+const SEAT_HANDLES: ArmPlace = { hand: [25, 2, 8], pole: [1, 0.2, -0.6] };
+
+// Leg press: on the 45° sled's seat, back flat on the pad; feet shoulder width, toes slightly
+// out; the platform comes down until the thighs are close to the chest, without the lower back
+// rounding, and goes back up short of locking the knees.
+const PRESS_HIP: V = [0, 42, 0];
+const PRESS_LEAN = -52;
+const SLED: V = norm([0, 1, 1]);
+const pressFeet = (out: number): LegPlant => {
+  const a = add(PRESS_HIP, mul(SLED, out));
+  return { ankle: [16, a[1], a[2]], pole: [0.25, 0.7, -0.7], pitch: -135, toeOut: 15 };
+};
+const pressPose = (out: number): Pose => ({ torso: PRESS_LEAN, head: 30, hip: PRESS_HIP, legs: pressFeet(out), arms: SEAT_HANDLES });
+const legPress: Demo = (() => {
+  const start = pressPose(82);
+  const map = inFrame(start);
+  const rail = (x: number): Gear => beam(map(add(PRESS_HIP, [x, -30, 10])), map(add(add(PRESS_HIP, [x, -30, 10]), mul(SLED, 110))), 5, 5);
+  return {
+    start,
+    end: pressPose(44),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, map), { kind: "pad", on: "soles" }, rail(30), rail(-30)],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      {
+        says: "Sit with your back flat against the pad, feet about shoulder width on the platform, toes slightly out.",
+        source: SL_LEG_PRESS,
+        check: (s) => {
+          const w = Math.abs(s.legs[0]!.end[0] - s.legs[1]!.end[0]) / 2;
+          return w < 12 || w > 24 ? `feet ${f1(w)} from the middle` : undefined;
+        },
+      },
+      {
+        says: "Lower the platform until your thighs are close to your chest, keeping your lower back on the pad.",
+        source: SL_LEG_PRESS,
+        check: (s, t) => {
+          if (t !== 1) return undefined;
+          const a = deg(sub(s.legs[0]!.mid, s.legs[0]!.root), s.axes.y);
+          return a > 60 ? `thighs ${f1(a)}° from the chest` : undefined;
+        },
+      },
+      { says: "Press it back up without locking your knees.", source: SL_LEG_PRESS, check: (s, t) => (t === 0 && kneeBend(s) < 5 ? "knees locked at the top" : undefined) },
+    ],
+  };
+})();
+
+// Hack squat: shoulders under the pads, back on the sled's pad; feet shoulder width on the plate
+// a little in front of the sled; down as deep as good form allows, then back up.
+const HACK_LEAN = -35;
+const HACK_LEGS: LegPlant = { ankle: [15, BODY.ankle + 6, 15], pole: [0.25, 0, 1], toeOut: 12 };
+// The sled runs along the back: down it, the hips go down and toward the feet.
+const HACK_DOWN: V = norm([0, -Math.cos((35 * Math.PI) / 180), Math.sin((35 * Math.PI) / 180)]);
+const hackPose = (down: number, head: number): Pose => ({
+  torso: HACK_LEAN,
+  head,
+  hip: add([0, 88, -20], mul(HACK_DOWN, down)),
+  legs: HACK_LEGS,
+  arms: { hand: [23, 53, 3], pole: [1, -0.6, -0.4] },
+});
+const hackSquat: Demo = (() => {
+  const start = hackPose(0, 8);
+  const map = inFrame(start);
+  const s = skeleton(start);
+  const behind = add(s.hip, mul(s.axes.z, -(BACK + 12)));
+  const rail = (x: number): Gear => beam(map(add(add(behind, [x, 0, 0]), mul(HACK_DOWN, 70))), map(add(add(behind, [x, 0, 0]), mul(HACK_DOWN, -95))), 5, 5);
+  return {
+    start,
+    end: hackPose(40, 18),
+    frame: "pose",
+    prop: "none",
+    gear: [
+      { kind: "pad", on: "back" },
+      { kind: "pad", on: "shoulders" },
+      beam(map([0, 3, -4]), map([0, 3, 34]), 56, 6), // the foot plate
+      rail(32),
+      rail(-32),
+    ],
+    palm: [
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    cues: [
+      { says: "Set your shoulders under the pads and your back against the pad.", source: SL_HACK_SQUAT },
+      {
+        says: "Feet about shoulder width on the plate, a little in front of the sled.",
+        source: SL_HACK_SQUAT,
+        check: (s) => (s.legs[0]!.end[2] <= s.hip[2] ? "feet not in front of the hips" : undefined),
+      },
+      {
+        says: "Squat as deep as you can with good form, then drive back up.",
+        source: SL_HACK_SQUAT,
+        check: (s, t) => (t === 1 && kneeBend(s) < 85 ? `knees bent only ${f1(kneeBend(s))}° at the bottom` : undefined),
+      },
+    ],
+  };
+})();
+
+// Leg extension: knees in line with the machine's pivot, back on the pad, the roller on the
+// front of the lower shins; the legs straighten as far as they go without overextending.
+const EXT_HIP: V = [0, 52, 0];
+const EXT_LEAN = -10;
+const extPose = (knee: number): Pose => ({ torso: EXT_LEAN, head: 5, hip: EXT_HIP, legs: { flex: 90 + EXT_LEAN, abd: 5, knee, ankle: 5 }, arms: SEAT_HANDLES });
+const legExtension: Demo = (() => {
+  const start = extPose(88);
+  return {
+    start,
+    end: extPose(4),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, inFrame(start)), { kind: "pad", on: "shins" }],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Sit with your back against the pad, knees in line with the machine's pivot, the pad on the front of your lower shins.", source: SL_LEG_EXTENSION },
+      { says: "Straighten your legs as far as they go, without forcing your knees past straight.", source: SL_LEG_EXTENSION, check: (s, t) => (t === 1 && kneeBend(s) > 10 ? `knees still bent ${f1(kneeBend(s))}°` : undefined) },
+      { says: "Lower the weight under control.", source: SL_LEG_EXTENSION },
+    ],
+  };
+})();
+
+// Seated leg curl: knees in line with the pivot, back flat on the pad, the lower pad behind the
+// ankles and the thigh pad on top; the legs curl as far as they go, then return slowly.
+const CURL_SEAT_HIP: V = [0, 52, 0];
+const CURL_SEAT_LEAN = -14;
+const seatedCurlPose = (knee: number): Pose => ({ torso: CURL_SEAT_LEAN, head: 8, hip: CURL_SEAT_HIP, legs: { flex: 90 + CURL_SEAT_LEAN, abd: 4, knee, ankle: 0 }, arms: SEAT_HANDLES });
+const seatedLegCurl: Demo = (() => {
+  const start = seatedCurlPose(2);
+  return {
+    start,
+    end: seatedCurlPose(100),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, inFrame(start)), { kind: "pad", on: "heels" }, { kind: "pad", on: "thighs" }],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Sit with your back flat on the pad and your knees in line with the machine's pivot, the pad behind your ankles.", source: SL_SEATED_LEG_CURL },
+      { says: "Curl your legs down and back as far as you can.", source: SL_SEATED_LEG_CURL, check: (s, t) => (t === 1 && kneeBend(s) < 90 ? `knees bent only ${f1(kneeBend(s))}°` : undefined) },
+      { says: "Let the pad come back slowly until your legs are straight.", source: SL_SEATED_LEG_CURL, check: (s, t) => (t === 0 && kneeBend(s) > 10 ? `knees bent ${f1(kneeBend(s))}° at the start` : undefined) },
+    ],
+  };
+})();
+
+// Lying leg curl: face down, knees just past the bench in line with the pivot, the pad above
+// the heels; the knees bend as far as they go, then the legs lower slowly.
+const LYING_HIP: V = [0, 74, 0];
+const lyingCurlPose = (knee: number): Pose => ({
+  torso: 86,
+  head: -28,
+  hip: LYING_HIP,
+  legs: { flex: 16, abd: 4, knee, ankle: 0 },
+  arms: { abd: 22, flex: 95, turn: 0, elbow: 55 },
+});
+const lyingLegCurl: Demo = (() => {
+  const start = lyingCurlPose(2);
+  const s = skeleton(start);
+  const map = inFrame(start);
+  const front = (v: V) => map(add(v, mul(s.axes.z, CHEST + 8.5)));
+  const knee = s.legs[0]!.mid;
+  return {
+    start,
+    end: lyingCurlPose(115),
+    frame: "pose",
+    prop: "none",
+    gear: [
+      beam(front(add(s.hip, mul(s.axes.y, -2))), front(add(s.neck, mul(s.axes.y, -6))), 32, 6),
+      beam(front(add(s.hip, mul(s.axes.y, -2))), map(add(lerpV(s.hip, [0, knee[1], knee[2]], 0.8), [0, -16, 0])), 32, 6),
+      { kind: "block", at: map([0, (s.hip[1] - 16) / 2, s.hip[2] + 4]), size: [6, s.hip[1] - 16, 6] },
+      { kind: "pad", on: "heels" },
+    ],
+    palm: [
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    cues: [
+      { says: "Lie face down with your knees just past the bench, in line with the machine's pivot, the pad just above your heels.", source: SL_LYING_LEG_CURL },
+      { says: "Bend your knees to curl the pad up as far as you can.", source: SL_LYING_LEG_CURL, check: (s, t) => (t === 1 && kneeBend(s) < 100 ? `knees bent only ${f1(kneeBend(s))}°` : undefined) },
+      { says: "Lower it slowly until your legs are straight.", source: SL_LYING_LEG_CURL },
+    ],
+  };
+})();
+
+// Calf raises on a step: the balls of the feet on its edge, the heels lowered below it in a
+// controlled stretch, then up onto the toes by extending the ankles.
+const STEP = 12;
+/** A foot with its ball on the step's edge (z 0), tipped `pitch` (negative: heel below the step). */
+const onStep = (pitch: number, x = 12): LegPlant => {
+  const r = (pitch * Math.PI) / 180;
+  return { ankle: [x, STEP + BODY.ankle + BODY.ball * Math.sin(r), -BODY.ball * Math.cos(r)], pole: [0.15, 0, 1], pitch };
+};
+const stepGear = (map: (v: V) => V): Gear => ({ kind: "block", at: map([0, STEP / 2, 10]), size: [56, STEP, 24] });
+const calfCues = (source: string): Cue[] => [
+  { says: "Put the balls of your feet on the edge of the step.", source },
+  {
+    says: "Lower your heels below the step under control.",
+    source,
+    check: (s, t) => {
+      const l = s.legs[0]!;
+      return t === 0 && l.heel![1] > l.tip[1] - 3 ? `heel ${f1(l.heel![1] - l.tip[1])} above the toes` : undefined;
+    },
+  },
+  {
+    says: "Push up onto your toes by extending your ankles, as high as you can.",
+    source,
+    check: (s, t) => {
+      const l = s.legs[0]!;
+      return t === 1 && l.heel![1] < l.tip[1] + 8 ? `heel only ${f1(l.heel![1] - l.tip[1])} above the toes` : undefined;
+    },
+  },
+];
+const standingCalfPose = (pitch: number): Pose => {
+  const l = onStep(pitch);
+  return { torso: 0, head: 0, hip: [0, l.ankle[1] + 81.5, l.ankle[2] - 1], legs: l, arms: { hand: [23, 52, 5], pole: [1, -0.8, -0.2] } };
+};
+const standingCalfRaise: Demo = (() => {
+  const start = standingCalfPose(-22);
+  const map = inFrame(start);
+  return {
+    start,
+    end: standingCalfPose(42),
+    frame: "pose",
+    prop: "none",
+    gear: [stepGear(map), { kind: "pad", on: "shoulders" }, { kind: "block", at: map([0, 86, -32]), size: [8, 172, 8] }],
+    palm: [
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    cues: [{ says: "Stand with your shoulders under the pads.", source: SL_STANDING_CALF }, ...calfCues(SL_STANDING_CALF)],
+  };
+})();
+
+const SEATED_CALF_HIP: V = [0, 56, -44];
+const seatedCalfPose = (pitch: number): Pose => ({ torso: 0, head: 10, hip: SEATED_CALF_HIP, legs: onStep(pitch, 13), arms: { hand: [15, 2, 41], pole: [1, -0.5, 0] } });
+const seatedCalfRaise: Demo = (() => {
+  const start = seatedCalfPose(-22);
+  const map = inFrame(start);
+  return {
+    start,
+    end: seatedCalfPose(40),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, map, false), stepGear(map), { kind: "pad", on: "thighs" }],
+    palm: [
+      [0, -1, 0],
+      [0, -1, 0],
+    ],
+    cues: [{ says: "Sit with the pad set snugly on top of your lower thighs.", source: SL_SEATED_CALF }, ...calfCues(SL_SEATED_CALF)],
+  };
+})();
+
+// Hip abduction and adduction: seated, holding the handles; the legs push the pads apart as far
+// as they go, or together, and return with control.
+const HIP_MACHINE_HIP: V = [0, 52, 0];
+const HIP_MACHINE_LEAN = -12;
+const hipMachinePose = (abd: number): Pose => ({
+  torso: HIP_MACHINE_LEAN,
+  head: 6,
+  hip: HIP_MACHINE_HIP,
+  legs: { flex: 90 + HIP_MACHINE_LEAN, abd, knee: 85, ankle: 5 },
+  arms: SEAT_HANDLES,
+});
+const kneesApart = (s: Skeleton) => Math.abs(s.legs[0]!.mid[0] - s.legs[1]!.mid[0]);
+const hipAbductor: Demo = (() => {
+  const start = hipMachinePose(5);
+  return {
+    start,
+    end: hipMachinePose(32),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, inFrame(start)), { kind: "pad", on: "kneesOut" }],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Sit down and grip the handles, the pads on the outside of your knees.", source: SL_ABDUCTION },
+      { says: "Push the pads out by moving your legs apart as far as you can.", source: SL_ABDUCTION, check: (s, t) => (t === 1 && kneesApart(s) < 50 ? `knees only ${f1(kneesApart(s))} apart` : undefined) },
+      { says: "Let them come back together with control.", source: SL_ABDUCTION },
+    ],
+  };
+})();
+const hipAdductor: Demo = (() => {
+  const start = hipMachinePose(32);
+  return {
+    start,
+    end: hipMachinePose(5),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, inFrame(start)), { kind: "pad", on: "kneesIn" }],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Sit down with your legs outside the pads and grip the handles.", source: SL_ADDUCTION },
+      { says: "Push the pads together by bringing your legs together.", source: SL_ADDUCTION, check: (s, t) => (t === 1 && kneesApart(s) > 32 ? `knees still ${f1(kneesApart(s))} apart` : undefined) },
+      { says: "Let them open back up with control.", source: SL_ADDUCTION },
+    ],
+  };
+})();
+
+// Glute kickback machine: kneeling with the knees near the bottom of the pad, forearms on the
+// upper pad gripping the handles, the machine's arm under the working knee; the leg pushes up as
+// far as it goes without the hips turning; one side, then the other.
+const KICK_MACHINE_LEAN = 72;
+const KICK_MACHINE_HIP: V = [0, 64, 0];
+const kickMachinePose = (flex: number, knee: number): Pose => ({
+  torso: KICK_MACHINE_LEAN,
+  head: -30,
+  hip: KICK_MACHINE_HIP,
+  legs: { flex, abd: 3, knee, ankle: 10 },
+  legsR: { flex: KICK_MACHINE_LEAN, abd: 3, knee: 92, ankle: 55 },
+  arms: { abd: 10, flex: KICK_MACHINE_LEAN - 2, turn: 0, elbow: 92 },
+});
+const gluteKickbackMachine: Demo = (() => {
+  const start = kickMachinePose(KICK_MACHINE_LEAN + 10, 95);
+  const s = skeleton(start);
+  const map = inFrame(start);
+  const right = s.legs[1]!;
+  const fore = s.arms[0]!;
+  return {
+    start,
+    end: kickMachinePose(-24, 85),
+    frame: "pose",
+    prop: "none",
+    oneSide: true,
+    viewFrom: "left",
+    gear: [
+      { kind: "pad", on: "kneeL" },
+      beam(map(add(right.mid, [0, -8, 4])), map(add(lerpV(right.mid, right.end, 0.75), [0, -8, 0])), 22, 5), // the knee pad
+      beam(map([0, fore.mid[1] - 7, fore.mid[2] - 6]), map([0, fore.end[1] - 7, fore.end[2] + 6]), 50, 5), // the forearm pad
+      { kind: "block", at: map([0, (fore.mid[1] - 10) / 2, fore.mid[2] + 4]), size: [6, fore.mid[1] - 10, 6] },
+    ],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Kneel with your forearms on the upper pad, gripping the handles, the machine's arm under your knee.", source: SL_KICKBACK_MACHINE },
+      {
+        says: "Push the leg up as far as you can without turning your hips.",
+        source: SL_KICKBACK_MACHINE,
+        check: (s, t) => (t === 1 && s.legs[0]!.mid[1] < s.hip[1] ? `knee ${f1(s.hip[1] - s.legs[0]!.mid[1])} below the hips` : undefined),
+      },
+      { says: "Keep your body still, then return with control. Finish the set, then switch legs.", source: SL_KICKBACK_MACHINE },
+    ],
+  };
+})();
+
+// Machine chest press: seated against the pad, gripping the handles; pressed forward to straight
+// arms and back with control.
+const chestPressStart: Pose = { ...SEATED, torso: -8, arms: { hand: [26, 36, 20], pole: [1, -0.6, -0.6] } };
+const chestPressMachine: Demo = {
+  start: chestPressStart,
+  end: { ...SEATED, torso: -8, arms: reachAlong([-0.12, -0.08, 1], [1, -0.6, -0.2], 61.1) },
+  prop: "none",
+  gear: [seat(chestPressStart), ...backPad(chestPressStart, 0.1, 1.05), sideLevers(chestPressStart, 165, -30, 42)],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Sit down with your back against the pad and grip the handles.", source: SL_MACHINE_CHEST },
+    { says: "Press the handles forward until your arms are straight.", source: SL_MACHINE_CHEST, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+    { says: "Let them come back with control.", source: SL_MACHINE_CHEST },
+  ],
+};
+
+// Smith machine bench press: shoulder blades together and down, chest up; a grip slightly
+// wider than the shoulders; the bar lowered on its straight path until it touches the chest.
+const smithBenchPress: Demo = {
+  start: benchStart,
+  end: { ...FLAT, arms: onChest(0.64, BENCH_GRIP, BENCH_POLE) },
+  prop: "barbell",
+  gear: [flatBench(benchStart), { kind: "smith" }],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Lie on the bench, pull your shoulder blades together and down, and hold your chest up.", source: SL_SMITH_BENCH },
+    {
+      says: "Grip the bar slightly wider than your shoulders.",
+      source: SL_SMITH_BENCH,
+      check: (s) => {
+        const w = gripHalf(s);
+        return w < 22 || w > 36 ? `hands ${f1(w)} from the middle` : undefined;
+      },
+    },
+    { says: "Lower the bar with control until it touches your chest.", source: SL_SMITH_BENCH, check: touches(0.64, 1, "chest") },
+    { says: "Push it back up on its straight path.", source: SL_SMITH_BENCH, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+  ],
+};
+
+// Pec deck: back against the backrest, chest up, gripping the handles at shoulder height; with
+// a slight bend in the arms, the handles come forward until they meet in front.
+const FLY_MACHINE = { ...SEATED, torso: -6 };
+const FLY_OPEN: V = [1, -0.05, -0.12];
+const FLY_SHUT: V = [-0.24, -0.05, 1];
+const flyLevers = (p: Pose): Gear => ({ kind: "lever", pivots: [nearHips(p, 142, -10, 27), nearHips(p, 142, -10, -27)] });
+const pecDeck: Demo = (() => {
+  const keys = sweep({ ...FLY_MACHINE, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } }, FLY_OPEN, FLY_SHUT, 58.5, [0.4, -1, -0.2]);
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    gear: [seat(keys[0]!), ...backPad(keys[0]!, 0.1, 1.05), flyLevers(keys[0]!)],
+    palm: [
+      [0, 0, 1],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Sit with your back against the backrest, chest up, and grip the handles at shoulder height.", source: SL_MACHINE_FLY },
+      { ...softFly, source: SL_MACHINE_FLY },
+      {
+        says: "Bring the handles forward until they meet in front of you, then let them back with control.",
+        source: SL_MACHINE_FLY,
+        check: (s, t) => (t === 1 && gripHalf(s) > 8 ? `hands ${f1(gripHalf(s))} from the middle` : undefined),
+      },
+    ],
+  };
+})();
+
+// Machine shoulder press: seated, gripping the handles at shoulder height; pressed up to
+// straight arms and lowered with control.
+const shoulderMachineStart: Pose = { ...SEATED, torso: -6, arms: { hand: [33, 50, 8], pole: [1, -0.6, 0.1] } };
+const shoulderPressMachine: Demo = {
+  start: shoulderMachineStart,
+  end: { ...SEATED, torso: -6, arms: overShoulder(-6, 24, [1, -0.3, 0]) },
+  prop: "none",
+  gear: [seat(shoulderMachineStart), ...backPad(shoulderMachineStart, 0.1, 1.05), sideLevers(shoulderMachineStart, 62, -42, 32)],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    {
+      says: "Sit down and grip the handles at about shoulder height.",
+      source: SL_MACHINE_SHOULDER,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const h = handAlong(s);
+        return h.up < 42 || h.up > 60 ? `hands ${f1(h.up)} up the torso` : undefined;
+      },
+    },
+    { says: "Press the handles up until your arms are straight.", source: SL_MACHINE_SHOULDER, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+    { says: "Lower them with control.", source: SL_MACHINE_SHOULDER },
+  ],
+};
+
+/** A pad in front of the chest on an arm and post, for machines you sit facing. */
+function chestPad(p: Pose): Gear[] {
+  const s = bodyOf(p);
+  const pad = add(add(s.hip, mul(s.axes.y, BODY.torso * 0.62)), mul(s.axes.z, CHEST + 9));
+  return [
+    { kind: "block", at: pad, size: [20, 36, 6], tilt: p.torso },
+    { kind: "block", at: [pad[0], pad[1] - 16, pad[2] + 10], size: [6, 6, 20] },
+    { kind: "block", at: [pad[0], (pad[1] - 16) / 2, pad[2] + 20], size: [6, pad[1] - 16, 6] },
+  ];
+}
+
+// Reverse pec deck: chest against the pad, gripping the handles at shoulder height; with a
+// slight bend in the arms, they move out to the sides and back.
+const REAR_MACHINE = { ...SEATED, torso: 4, head: 0 };
+const REAR_SHUT: V = [-0.2, -0.05, 1];
+const REAR_OPEN: V = [1, -0.05, -0.1];
+const reversePecDeck: Demo = (() => {
+  const keys = sweep({ ...REAR_MACHINE, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } }, REAR_SHUT, REAR_OPEN, 58.5, [0.5, -1, 0.3]);
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    // The same machine as the pec deck, sat the other way: the arms' pivots are in front.
+    gear: [seat(keys[0]!), ...chestPad(keys[0]!), { kind: "lever", pivots: [nearHips(keys[0]!, 142, 80, 27), nearHips(keys[0]!, 142, 80, -27)] }],
+    palm: [
+      [-1, 0, 0],
+      [0, 0, 1],
+    ],
+    cues: [
+      { says: "Sit with your chest against the pad and grip the handles at shoulder height.", source: SL_REVERSE_FLY },
+      { says: "Keep just a slight bend in your arms.", source: SL_REVERSE_FLY, check: softElbows(10, 40) },
+      {
+        says: "Pull the handles back by bringing your arms out to the sides, then let them return.",
+        source: SL_REVERSE_FLY,
+        check: (s, t) => (t === 1 && s.arms[0]!.tip[2] > s.arms[0]!.root[2] + 12 ? "hands still in front of the shoulders" : undefined),
+      },
+    ],
+  };
+})();
+
+// Machine lat pulldown: thighs under the snug knee pad, chest up, looking at the bar; an
+// overhand grip a little wider than the shoulders; the bar pulled down to below the chin,
+// elbows leading, shoulder blades squeezed, then let back up slowly.
+const PULLDOWN = { ...SEATED, torso: -12, head: -14 };
+const pulldownTop: Pose = { ...PULLDOWN, arms: overShoulder(-12, 31, [1, -0.3, 0]) };
+const pulldownBottom: Pose = { ...PULLDOWN, arms: { hand: [30, 49, 13], pole: [1, -0.9, -0.3] } };
+const latPulldown: Demo = {
+  start: pulldownTop,
+  end: pulldownBottom,
+  prop: "none",
+  gear: [seat(pulldownTop), { kind: "pad", on: "thighs" }, { kind: "cable", pulley: nearHips(pulldownTop, 222, 4), grip: "bar", stack: [1, 0, 0], post: 75 }],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Sit with your thighs under the knee pad, set snugly.", source: SL_LAT_PULLDOWN },
+    {
+      says: "Grip the bar overhand, a little wider than your shoulders.",
+      source: SL_LAT_PULLDOWN,
+      check: (s) => {
+        const w = gripHalf(s);
+        return w < 24 || w > 38 ? `hands ${f1(w)} from the middle` : undefined;
+      },
+    },
+    { says: "Keep your chest up and look at the bar.", source: SL_LAT_PULLDOWN },
+    {
+      says: "Pull it down toward your chest, leading with your elbows, until it's below your chin.",
+      source: SL_LAT_PULLDOWN,
+      check: (s, t) => (t === 1 && barAt(s)[1] > chinOf(s)[1] ? `bar ${f1(barAt(s)[1] - chinOf(s)[1])} above the chin` : undefined),
+    },
+    { says: "Squeeze your shoulder blades together at the bottom, then let the bar back up slowly.", source: SL_LAT_PULLDOWN },
+  ],
+};
+
+// Seated machine row: seated with the chest on the pad, handles pulled toward the body as far
+// as they go and returned slowly.
+const MACHINE_ROW = { ...SEATED, torso: 4, head: 0 };
+const machineRowStart: Pose = { ...MACHINE_ROW, arms: reachAlong([0.05, -0.1, 1], [1, -0.5, -0.3], 61.1) };
+const seatedRowMachine: Demo = {
+  start: machineRowStart,
+  end: { ...MACHINE_ROW, arms: { hand: [22, 34, 16], pole: [0.6, -0.6, -1] } },
+  prop: "none",
+  gear: [seat(machineRowStart), ...chestPad(machineRowStart), sideLevers(machineRowStart, 30, 100, 30)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Sit with your chest against the pad and grip the handles with straight arms.", source: SL_MACHINE_ROW, check: armsStraightAtStart },
+    {
+      says: "Pull the handles toward you as far as you can.",
+      source: SL_MACHINE_ROW,
+      check: (s, t) => (t === 1 && s.arms[0]!.mid[2] > s.arms[0]!.root[2] ? "elbows not behind the shoulders" : undefined),
+    },
+    { says: "Return them slowly until your arms are straight.", source: SL_MACHINE_ROW },
+  ],
+};
+
+// T-bar row: standing on the plate, leaning forward, an overhand grip with straight arms; pulled
+// toward the chest as high as possible and lowered with control.
+const TBAR_LEAN = 48;
+const TBAR_LEGS: LegPlant = { ankle: [15, BODY.ankle, 0], pole: [0.2, 0, 1] };
+const TBAR_HIP: V = [0, 86, -16];
+const tBarPose = (arms: ArmPlace): Pose => ({ torso: TBAR_LEAN, head: -30, hip: TBAR_HIP, legs: TBAR_LEGS, arms });
+const tBarStart = tBarPose({ hand: [12, belowShoulder(TBAR_LEAN, 60.9)[1], belowShoulder(TBAR_LEAN, 60.9)[2]], pole: [0.5, 0, -1] });
+const tBarRow: Demo = {
+  start: tBarStart,
+  end: tBarPose({ hand: [12, 26, 21], pole: [0.6, -0.3, -1] }),
+  prop: "none",
+  gear: [{ kind: "lever", pivots: [nearHips(tBarStart, 8, 150), nearHips(tBarStart, 8, 150)] }, { kind: "block", at: nearHips(tBarStart, 1.5, 16), size: [70, 3, 60] }],
+  raise: 3, // on the machine's plate
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Stand over the bar, lean forward and grip the handles overhand with straight arms.",
+      source: SL_T_BAR,
+      check: (s, t) => (t === 0 ? (straightArms(s) ?? (leanOf(s) < 35 ? `torso only ${f1(leanOf(s))}° from upright` : undefined)) : undefined),
+    },
+    {
+      says: "Pull the bar toward your chest as high as you can.",
+      source: SL_T_BAR,
+      check: (s, t) => (t === 1 && dot(sub(s.arms[0]!.mid, s.arms[0]!.root), s.axes.z) > 0 ? "elbows not drawn up past the torso" : undefined),
+    },
+    { says: "Lower it with control.", source: SL_T_BAR },
+  ],
+};
+
+// Assisted pull-up: knees on the pad, which sinks until the arms hang straight; an overhand
+// grip a little wider than the shoulders; chest up, looking at the bar; up until the chin is
+// over the bar, then down until the arms are straight again.
+const KNEEL_HANG = { flex: 0, abd: 3, knee: 88, ankle: 0 };
+const assistedBottom: Pose = { ...pullUpBottom, legs: KNEEL_HANG };
+const assistedTop: Pose = { ...pullUpTop, legs: KNEEL_HANG };
+const assistedPullUp: Demo = (() => {
+  const bar = pullUpBar([assistedBottom, assistedTop], 30);
+  return {
+    start: assistedBottom,
+    end: assistedTop,
+    prop: "none",
+    hold: bar.hold,
+    gear: [...bar.gear, { kind: "pad", on: "knees" }],
+    palm: [
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    cues: [
+      { says: "Put your knees on the pad and let it sink until you hang with straight arms.", source: SL_ASSISTED_PULL_UP },
+      ...hangCues(SL_ASSISTED_PULL_UP, "Grip overhand, palms away, a little wider than your shoulders.", 22, 34),
+    ],
+  };
+})();
+
+// Machine biceps curl: the upper arms on the pad, elbows in line with the machine's pivot, an
+// underhand grip about shoulder width; curled up as far as they go and lowered under control,
+// stopping just before the weights touch.
+const MACHINE_CURL_BASE: Pose = { ...SEATED, torso: 18, head: 8, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } };
+const machineCurlElbow = (): V => {
+  const s = skeleton(MACHINE_CURL_BASE);
+  return add(s.arms[0]!.root, mul(norm(add(mul(s.axes.y, -0.55), s.axes.z)), BODY.upperArm));
+};
+const preacherCurlMachine: Demo = (() => {
+  const e = machineCurlElbow();
+  const sh = skeleton(MACHINE_CURL_BASE).arms[0]!.root;
+  const keys = swing(MACHINE_CURL_BASE, e, sub(e, sh), [0, 1, 0.15]);
+  // The pad under the upper arms, from the posed start (on the floor frame).
+  const s = bodyOf(keys[0]!);
+  const [arm, armR] = s.arms;
+  const out = norm(sub(arm!.mid, arm!.root));
+  const under: V = norm([0, -out[2], out[1]]);
+  const x = s.hip[0];
+  const a = add([x, arm!.root[1], arm!.root[2]], add(mul(out, 18), mul(under, 7)));
+  const b = add([x, arm!.mid[1], arm!.mid[2]], add(mul(out, -6), mul(under, 7)));
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    gear: [
+      // The seat a little lower than usual: leaning onto the pad tips the pelvis down onto it.
+      { kind: "bench", top: [x, s.hip[1] - BACK - 1.6, s.hip[2] - 6], size: [28, 34] },
+      beam(add(a, [0, 0, 2]), add(b, [0, 0, 2]), 50, 6), // a little forward: the belly sits between the arms
+      { kind: "block", at: [x, (b[1] - 3) / 2, b[2] + 5], size: [6, b[1] - 3, 6] },
+      // The handles' arms turn about pivots beside the elbows; drawn, they'd cut through the
+      // shoulders at the top of the curl, so only the handles show.
+      { kind: "lever", pivots: [add(arm!.mid, [12, 0, 0]), add(armR!.mid, [-12, 0, 0])], bare: true },
+    ],
+    palm: [
+      [0, 1, 0.2],
+      [0, -0.4, -1],
+    ],
+    cues: [
+      { says: "Rest your upper arms on the pad, elbows in line with the machine's pivot.", source: SL_MACHINE_CURL },
+      { says: "Grip the handles underhand, about shoulder width.", source: SL_MACHINE_CURL },
+      { says: "Curl the weight up as far as you can.", source: SL_MACHINE_CURL, check: curledUp },
+      { says: "Lower it under control, stopping just before the weights touch.", source: SL_MACHINE_CURL },
+    ],
+  };
+})();
+
+// Seated triceps dip machine: sitting upright, hands on the handles with the elbows bent about
+// 90°; the handles pushed down until the arms are straight, then back up slowly.
+const DIP_MACHINE = { ...SEATED, torso: -4 };
+const dipMachineTop: Pose = { ...DIP_MACHINE, arms: { hand: [24, 13, 25], pole: [0.3, 0, -1] } };
+const tricepsDipMachine: Demo = {
+  start: dipMachineTop,
+  end: { ...DIP_MACHINE, arms: { hand: [24, -16.6, 4], pole: [0.3, 0, -1] } },
+  prop: "none",
+  gear: [seat(dipMachineTop), ...backPad(dipMachineTop, 0.1, 1.05), sideLevers(dipMachineTop, 66, 55, 34)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Sit upright with your hands on the handles, elbows bent about 90°.",
+      source: PHYSITRACK_SEATED_DIP,
+      check: (s, t) => (t === 0 && Math.abs(elbowBend(s) - 90) > 20 ? `elbows bent ${f1(elbowBend(s))}°` : undefined),
+    },
+    { says: "Push the handles down until your arms are straight.", source: PHYSITRACK_SEATED_DIP, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+    { says: "Hold briefly, then let your arms come back up slowly.", source: PHYSITRACK_SEATED_DIP },
+  ],
+};
+
+// Machine crunch: seated, gripping the handles over the shoulders; the torso bends forward as
+// the abs contract, then comes back with control.
+const crunchMachinePose = (torso: number): Pose => ({ ...SEATED, torso, head: torso / 3, arms: { hand: [15, 56, 7], pole: [1, -0.6, 0.3] } });
+const abCrunchMachine: Demo = {
+  start: crunchMachinePose(-6),
+  end: crunchMachinePose(34),
+  prop: "none",
+  gear: [seat(crunchMachinePose(-6)), { kind: "pad", on: "shoulders" }],
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Sit down and grip the handles.", source: SL_MACHINE_CRUNCH },
+    { says: "Bend forward by contracting your abs.", source: SL_MACHINE_CRUNCH, check: leanAt(1, 25, 50, "forward at the end") },
+    { says: "Return to the start with control.", source: SL_MACHINE_CRUNCH },
+  ],
+};
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -3344,6 +4118,30 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Farmer's Carry": farmersCarry,
     "Suitcase Carry": suitcaseCarry,
     "Wall Ball": wallBall,
+  },
+  machines: {
+    "Leg Press": legPress,
+    "Hack Squat": hackSquat,
+    "Leg Extension": legExtension,
+    "Seated Leg Curl": seatedLegCurl,
+    "Lying Leg Curl": lyingLegCurl,
+    "Standing Calf Raise": standingCalfRaise,
+    "Seated Calf Raise": seatedCalfRaise,
+    "Hip Abductor": hipAbductor,
+    "Hip Adductor": hipAdductor,
+    "Glute Kickback Machine": gluteKickbackMachine,
+    "Chest Press Machine": chestPressMachine,
+    "Smith Machine Bench Press": smithBenchPress,
+    "Pec Deck": pecDeck,
+    "Shoulder Press Machine": shoulderPressMachine,
+    "Reverse Pec Deck": reversePecDeck,
+    "Lat Pulldown": latPulldown,
+    "Seated Row Machine": seatedRowMachine,
+    "T-Bar Row": tBarRow,
+    "Assisted Pull-Up": assistedPullUp,
+    "Preacher Curl Machine": preacherCurlMachine,
+    "Triceps Dip Machine": tricepsDipMachine,
+    "Ab Crunch Machine": abCrunchMachine,
   },
 };
 

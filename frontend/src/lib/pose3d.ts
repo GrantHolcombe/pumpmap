@@ -63,7 +63,8 @@ export interface LegPlant {
   /** How far the toes turn out, in degrees (default TOE_OUT; a sumo stance turns them more). */
   toeOut?: number;
   /** How far the foot tips forward from flat, in degrees: up on the toes (heel lifted) below
-   * 90, toes pointing back past it (180 is a foot lying laces-down, pointing back). */
+   * 90, toes pointing back past it (180 is a foot lying laces-down, pointing back). Negative
+   * tips the toes up about the ankle (heels below a step, a foot on a leg press's platform). */
   pitch?: number;
 }
 export interface Pose {
@@ -246,7 +247,7 @@ export function skeleton(p: Pose): Skeleton {
     const end = add(mid, mul(S, B.shin));
     // Up on the toes, the foot bends at the ball and the toes stay flat on the floor.
     const tip =
-      flatFoot && pitch && pitch < 90
+      flatFoot && pitch && pitch > 0 && pitch < 90
         ? add(add(end, mul(Fo, B.ball)), mul(flatFoot, B.toe - B.ball))
         : add(end, mul(Fo, B.toe));
     return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch, planted: flatFoot !== undefined };
