@@ -32,13 +32,16 @@ test("steps that didn't load (an old offline copy) can be fetched again", async 
   await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
 });
 
-test("an exercise with pose data shows the demo, which pauses on a tap", async ({ page, signIn }) => {
+test("an exercise with pose data shows the demo, which pauses on a tap", async ({ page, signIn, allowConsole }) => {
+  // CI's Chrome draws WebGL in software (SwiftShader), and says so; a real GPU doesn't.
+  allowConsole(/GL Driver Message .*GPU stall due to ReadPixels/);
   await signIn();
   await page.getByLabel("Find an exercise").fill("Back Squat");
   await page.getByRole("link", { name: /^Back Squat/ }).first().click();
   await page.getByText("How to do it").click();
+  // The 3D renderer loads now, on first open.
   const demo = page.getByRole("button", { name: "Pause the demo" });
-  await expect(demo).toBeVisible();
+  await expect(demo).toBeEnabled({ timeout: 20_000 });
   await demo.click();
   await expect(page.getByRole("button", { name: "Play the demo" })).toHaveAttribute("aria-pressed", "true");
 });

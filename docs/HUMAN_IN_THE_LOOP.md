@@ -13,6 +13,35 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-17: Exercise demos: stopping a tweak loop and prototyping instead
+
+**Situation:** The first demos were a hand-built 2D SVG figure posed from joint angles. Each
+round of feedback I gave (hips like love handles, bumpy joints, hands not on the bar, a
+dumbbell turned the wrong way) got fixed, but the next pose broke something new, with 96 more
+exercises to go.
+
+**Decision:**
+- **Stop tweaking and question the approach.** The number of corrections was the signal: it
+  wouldn't scale to the catalog. I asked for reference material instead of more fixes.
+- **Turn down sources I couldn't stand behind.** Drawings under CC BY-SA with inconsistent
+  frames and unclear origins were out. So was pulling motion from YouTube videos, which the
+  site's terms forbid. Videos and coaching pages are fine to read for cues, not to copy.
+- **Prototype two ways side by side** before committing: the 2D renderer driven by a 3D
+  skeleton, and a CC0 rigged 3D mannequin (three.js) on the same skeleton. I picked the
+  mannequin, then set the bar it had to clear before moving it into the app: feet flat on
+  the floor in a deep squat, and hands wrapped around the bar, not the bar through the palm.
+- **Cues become tests.** Every pose cites the coaching cues it follows (ExRx and others), and
+  each cue that a skeleton can show is checked through the whole rep, e.g. "the bar stays over
+  mid-foot", "thighs past parallel at the bottom", "elbows and wrists at shoulder height".
+  Pinning the feet and solving for the hips made the squat pass. A new pose has to pass too.
+
+**Why:** A figure that needs hand-tuning per pose costs more with every exercise, while a real
+body model gets anatomy right for free and leaves only the poses to get right. Tests on the
+cues mean the next 96 poses can't quietly drift from good form, and the sources keep it honest.
+The mannequin costs 150 KB gzipped, so it loads only when a demo is first opened.
+
+---
+
 ## 2026-12-16: A 7× catalog, our names first, and what it cost
 
 **Situation:** The catalog had 98 exercises. Hevy has 400+, Fitbod over 1,000. free-exercise-db

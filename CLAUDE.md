@@ -139,12 +139,17 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   and only uses the shared `BackButton` (`lib/back.ts`); never write a screen's own Back.
   `routes.test.ts` fails if Back could loop or `docs/NAVIGATION.md` is stale. When planning a
   new screen, add its route and Back rule first and run `npm run nav:diagram` in `frontend/`.
-- **Exercise demos** (Grant, 2026-12-16): our own posable SVG figure, never photos or traced
-  images. `frontend/src/lib/pose.ts` draws it from joint angles; `src/lib/demos.ts` holds the
-  pose data, keyed by catalog name (no entry = steps only, from `backend/catalog/steps.json`).
-  Look at every new or changed pose on the contact sheet (`npm run poses:sheet` in `frontend/`,
-  then open `pose-sheet.html`), light and dark, both figures, before it ships; `demos.test.ts`
-  checks names, joint limits and the floor.
+- **Exercise demos** (Grant, 2026-12-17; replaced a 2D SVG figure): a rigged 3D mannequin
+  (`frontend/src/assets/mannequin/`, CC0, source in its README), never photos, traced images or
+  motion taken from videos. `src/lib/pose3d.ts` is the skeleton (joint angles, or hands and feet
+  placed where a cue puts them); `src/lib/mannequin.ts` aims the model's bones along it with
+  three.js; `src/lib/demos.ts` holds the poses keyed by catalog name (no entry = steps only,
+  from `backend/catalog/steps.json`), each with the cues it follows and their sources.
+  `demos.test.ts` runs every cue's check through the whole rep, plus names, joint limits and
+  flat feet. Look at every new or changed pose on the contact sheet (`npm run poses:sheet` in
+  `frontend/`, then open `pose-sheet.png`) before it ships. The renderer and three.js load
+  only when a demo first opens and are cached then, not precached (`globIgnores` and the
+  "demo" rule in `vite.config.ts`).
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.

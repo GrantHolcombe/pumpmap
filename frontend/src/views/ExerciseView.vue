@@ -583,7 +583,6 @@ const time = (iso: string) =>
       v-if="exercise"
       :name="exercise.name"
       :steps="exercise.steps"
-      :shape="session.user?.body_shape"
       :custom="exercise.custom"
       :retrying="retryingSteps"
       @retry="retrySteps"

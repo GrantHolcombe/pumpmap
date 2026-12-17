@@ -37,16 +37,16 @@ describe("ExerciseSteps", () => {
 
 describe("ExerciseSteps demo", () => {
   it("shows the demo only for an exercise with pose data, once opened", async () => {
-    window.matchMedia = (() => ({ matches: true, addEventListener() {}, removeEventListener() {} })) as never;
-    const w = mount(ExerciseSteps, { props: { name: "Back Squat", steps: ["Squat."], custom: false } });
-    expect(w.find("svg").exists()).toBe(false);
+    const stubs = { global: { stubs: { ExerciseDemo: true } } };
+    const w = mount(ExerciseSteps, { props: { name: "Back Squat", steps: ["Squat."], custom: false }, ...stubs });
+    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
     (w.get("details").element as HTMLDetailsElement).open = true;
     await w.get("details").trigger("toggle");
-    expect(w.findAll("svg").length).toBeGreaterThan(0);
+    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(true);
 
-    const none = mount(ExerciseSteps, { props: { name: "Zercher Squat", steps: ["Squat."], custom: false } });
+    const none = mount(ExerciseSteps, { props: { name: "Zercher Squat", steps: ["Squat."], custom: false }, ...stubs });
     (none.get("details").element as HTMLDetailsElement).open = true;
     await none.get("details").trigger("toggle");
-    expect(none.find("svg").exists()).toBe(false);
+    expect(none.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
   });
 });

@@ -1,0 +1,396 @@
+// The exercise demo's renderer (Grant, 2026-12-17): a rigged 3D mannequin (src/assets/mannequin,
+// CC0) whose bones are aimed along lib/pose3d.ts's skeleton, drawn with three.js.
+//
+// This module and three.js are loaded only when a demo first opens (ExerciseDemo.vue), and are
+// cached by the service worker then, not with the app (vite.config.ts): most visits never open
+// a demo, so they don't pay for one.
+import {
+  AmbientLight,
+  Box3,
+  BackSide,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
+  DirectionalLight,
+  Group,
+  HemisphereLight,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
+  OrthographicCamera,
+  Quaternion,
+  Scene,
+  SkinnedMesh,
+  Vector3,
+  WebGLRenderer,
+  type Bone,
+  type Material,
+} from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import glbUrl from "../assets/mannequin/mannequin.glb?url";
+import type { Demo } from "./demos";
+import { camera, mix, skeleton, type Skeleton, type V } from "./pose3d";
+
+export interface Colors {
+  body: string;
+  outline: string;
+  /** Plates and floor. */
+  prop: string;
+  /** The bar and handles. */
+  bar: string;
+}
+
+export interface Stage {
+  /** Draw the rep at t (0 start, 1 end). */
+  render(t: number): void;
+  /** The rep at t as an image (for still frames). */
+  snapshot(t: number): string;
+  setColors(c: Colors): void;
+  /** Match the canvas's drawing size to its size on screen. */
+  resize(): void;
+  dispose(): void;
+}
+
+const Y = new Vector3(0, 1, 0);
+/** Model units per our centimetre is the model's height over this. */
+const HEIGHT_CM = 172;
+
+/** Bone names lose their dots in three.js ("foot.L" is "footL"); look them up either way. */
+class BoneMap extends Map<string, Bone> {
+  override get(k: string) {
+    return super.get(k.replace(/\./g, ""));
+  }
+  bone(k: string): Bone {
+    const b = this.get(k);
+    if (!b) throw new Error(`The mannequin has no bone ${k}`);
+    return b;
+  }
+}
+
+interface Rig {
+  root: Group;
+  mesh: SkinnedMesh;
+  hullMat: MeshBasicMaterial;
+  bodyMat: MeshStandardMaterial;
+  bones: BoneMap;
+  rest: Map<string, Quaternion>;
+  /** Each bone's world rotation in the rest pose (feet flat, palms in). */
+  restWorld: Map<string, Quaternion>;
+  height: number;
+  floorY: number;
+  ankleRest: Vector3;
+  /** The figure's left and forward in the model's space (up is +Y in both). */
+  left: Vector3;
+  fwd: Vector3;
+}
+
+let glb: Promise<ArrayBuffer> | undefined;
+function loadGlb(): Promise<ArrayBuffer> {
+  glb ??= fetch(glbUrl).then((r) => {
+    if (!r.ok) throw new Error(`mannequin: ${r.status}`);
+    return r.arrayBuffer();
+  });
+  glb.catch(() => (glb = undefined)); // try again next time
+  return glb;
+}
+
+/** A direction in the figure's frame (X left, Y up, Z forward) in the model's space. */
+const toModel = (rig: Rig, v: V) =>
+  rig.left
+    .clone()
+    .multiplyScalar(v[0])
+    .add(new Vector3(0, v[1], 0))
+    .add(rig.fwd.clone().multiplyScalar(v[2]));
+
+async function loadRig(colors: Colors): Promise<Rig> {
+  const gltf = await new GLTFLoader().parseAsync(await loadGlb(), "");
+  const root = new Group();
+  root.add(gltf.scene);
+  let mesh: SkinnedMesh | undefined;
+  gltf.scene.traverse((o) => {
+    if ((o as SkinnedMesh).isSkinnedMesh) mesh = o as SkinnedMesh;
+  });
+  if (!mesh) throw new Error("The mannequin has no skinned mesh");
+  (mesh.material as Material).dispose();
+  const bodyMat = new MeshStandardMaterial({ color: colors.body, roughness: 0.9, metalness: 0 });
+  mesh.material = bodyMat;
+  const bones = new BoneMap();
+  const rest = new Map<string, Quaternion>();
+  for (const b of mesh.skeleton.bones) {
+    bones.set(b.name, b);
+    rest.set(b.name, b.quaternion.clone());
+  }
+  root.updateMatrixWorld(true);
+  const box = new Box3().setFromObject(mesh);
+  const height = box.max.y - box.min.y;
+  // The outline: the same skinned mesh inside out, pushed out along its normals.
+  const hullMat = new MeshBasicMaterial({ color: colors.outline, side: BackSide });
+  hullMat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace(
+      "#include <skinning_vertex>",
+      `#include <skinning_vertex>\n transformed += normalize(objectNormal) * ${(0.006 * height).toFixed(5)};`,
+    );
+  };
+  const hull = new SkinnedMesh(mesh.geometry, hullMat);
+  hull.bind(mesh.skeleton, mesh.bindMatrix);
+  mesh.parent!.add(hull);
+  // Which way the model faces, from its bones: toes point forward, the left shoulder is on its left.
+  const at = (n: string) => bones.bone(n).getWorldPosition(new Vector3());
+  const footL = at("foot.L");
+  const fwd = at("toe.L").sub(footL).setY(0).normalize();
+  const left = at("upper_arm.L").sub(at("upper_arm.R")).setY(0).normalize();
+  const restWorld = new Map<string, Quaternion>();
+  for (const b of mesh.skeleton.bones) restWorld.set(b.name, b.getWorldQuaternion(new Quaternion()));
+  return { root, mesh, hullMat, bodyMat, bones, rest, restWorld, height, floorY: box.min.y, ankleRest: footL, left, fwd };
+}
+
+const restWorld = (rig: Rig, name: string) => rig.restWorld.get(name.replace(/\./g, ""))!;
+const restLocal = (rig: Rig, name: string) => rig.rest.get(name.replace(/\./g, ""))!;
+
+/** Give a bone this world rotation, as a local one under its parent's current rotation. */
+function setWorld(b: Bone, world: Quaternion) {
+  b.updateWorldMatrix(true, false);
+  const pq = b.parent!.getWorldQuaternion(new Quaternion());
+  b.quaternion.copy(pq.invert().multiply(world));
+  b.updateWorldMatrix(false, true);
+}
+function frameOf(dir: Vector3, side: Vector3) {
+  const x = dir.clone().normalize();
+  const z = new Vector3().crossVectors(x, side).normalize();
+  const y = new Vector3().crossVectors(z, x);
+  return new Matrix4().makeBasis(x, y, z);
+}
+/** Turn a bone from its rest rotation so its length points along `dir` and the side that faced
+ * `restSide` at rest faces `side` (twist included). */
+function orient(rig: Rig, name: string, dir: Vector3, side: Vector3, restSide: Vector3) {
+  const r = restWorld(rig, name);
+  const restDir = Y.clone().applyQuaternion(r);
+  const m = frameOf(dir, side).multiply(frameOf(restDir, restSide).transpose());
+  setWorld(rig.bones.bone(name), new Quaternion().setFromRotationMatrix(m).multiply(r));
+}
+
+/** Bones aimed straight along a skeleton direction, parents first. */
+const AIM = [
+  ["spine", "spine"],
+  ["spine.001", "spine"],
+  ["spine.002", "spine"],
+  ["spine.003", "spine"],
+  ["spine.004", "head"],
+  ["spine.005", "head"],
+  ...["L", "R"].flatMap((k) => [
+    [`upper_arm.${k}`, `upper_arm.${k}`],
+    [`forearm.${k}`, `forearm.${k}`],
+    [`thigh.${k}`, `thigh.${k}`],
+    [`shin.${k}`, `shin.${k}`],
+  ]),
+] as const;
+const FINGERS = ["f_index", "f_middle", "f_ring", "f_pinky"];
+const FINGER_CURL = [70, 95, 70]; // degrees at each knuckle: a fist around a bar
+const THUMB_CURL = [15, 35, 45];
+
+function poseRig(rig: Rig, s: Skeleton, palm: V) {
+  for (const [name, q] of rig.rest) rig.bones.get(name)!.quaternion.copy(q);
+  rig.root.position.set(0, 0, 0);
+  rig.root.updateMatrixWorld(true);
+  const wq = new Quaternion();
+  for (const [bone, key] of AIM) {
+    const b = rig.bones.get(bone);
+    const d = s.dirs[key];
+    if (!b || !d) continue;
+    b.updateWorldMatrix(true, false);
+    b.getWorldQuaternion(wq);
+    const cur = Y.clone().applyQuaternion(wq);
+    setWorld(b, new Quaternion().setFromUnitVectors(cur, toModel(rig, d).normalize()).multiply(wq));
+  }
+  // Hands: the palm faces where the demo says, the forearm shares the twist, the fingers close.
+  const curl = (name: string, deg: number) =>
+    rig.bones
+      .bone(name)
+      .quaternion.copy(restLocal(rig, name))
+      .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (deg * Math.PI) / 180));
+  for (const k of ["L", "R"] as const) {
+    const m = k === "L" ? 1 : -1;
+    const F = toModel(rig, s.dirs[`forearm.${k}`]!).normalize();
+    const p = toModel(rig, [m * palm[0], palm[1], palm[2]]).normalize();
+    const restPalm = rig.left.clone().multiplyScalar(-m); // at rest the palms face the thighs
+    orient(rig, `forearm.${k}`, F, p, restPalm);
+    orient(rig, `hand.${k}`, F, p, restPalm);
+    for (const f of FINGERS) FINGER_CURL.forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
+    THUMB_CURL.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
+    rig.bones.bone(`hand.${k}`).updateWorldMatrix(false, true);
+  }
+  // Feet flat on the floor: only turned about the vertical, to where the leg points the toes.
+  for (const k of ["L", "R"] as const) {
+    const flat = (v: Vector3) => v.setY(0).normalize();
+    const r = restWorld(rig, `foot.${k}`);
+    const want = flat(toModel(rig, s.dirs[`foot.${k}`]!));
+    setWorld(
+      rig.bones.bone(`foot.${k}`),
+      new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want).multiply(r),
+    );
+  }
+  // Keep the left ankle where it stands at rest, so the feet stay put.
+  const ankle = rig.bones.bone("foot.L").getWorldPosition(new Vector3());
+  rig.root.position.sub(ankle.sub(rig.ankleRest));
+  rig.root.updateMatrixWorld(true);
+}
+
+/** Inside the closed fist: where a bar or handle runs. */
+function gripPoint(rig: Rig, k: string): Vector3 {
+  const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+  const knuckles = at(`f_middle.01.${k}`).add(at(`f_ring.01.${k}`)).multiplyScalar(0.5);
+  const tips = at(`f_middle.03.${k}`).add(at(`f_ring.03.${k}`)).multiplyScalar(0.5);
+  return knuckles.lerp(tips, 0.5);
+}
+
+/** The demo's equipment, built once and moved to the hands each frame. */
+interface Props {
+  group: Group;
+  plates: Mesh[];
+  place(rig: Rig, s: Skeleton): void;
+}
+function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): Props {
+  const group = new Group();
+  const u = rig.height / HEIGHT_CM;
+  const cyl = (r: number, h: number, m: Material) => {
+    const c = new Mesh(new CylinderGeometry(r, r, h, 32), m);
+    group.add(c);
+    return c;
+  };
+  const put = (c: Mesh, at: Vector3, axis: Vector3) => {
+    c.position.copy(at);
+    c.quaternion.setFromUnitVectors(Y, axis);
+  };
+  if (demo.prop === "dumbbells") {
+    const parts = ["L", "R"].map((k) => ({ k, handle: cyl(1.3 * u, 16 * u, barMat), ends: [cyl(6.5 * u, 3.5 * u, plateMat), cyl(6.5 * u, 3.5 * u, plateMat)] }));
+    return {
+      group,
+      plates: parts.flatMap((p) => [p.handle, ...p.ends]),
+      place(rig) {
+        for (const p of parts) {
+          // The handle runs across the fist, along the knuckles.
+          const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+          const axis = at(`f_index.01.${p.k}`).sub(at(`f_pinky.01.${p.k}`)).normalize();
+          const c = gripPoint(rig, p.k);
+          put(p.handle, c, axis);
+          p.ends.forEach((e, i) => put(e, c.clone().addScaledVector(axis, (i ? -7 : 7) * u), axis));
+        }
+      },
+    };
+  }
+  const bar = cyl(1.4 * u, 216 * u, barMat);
+  const plates = [70, 76, -70, -76].map((off) => ({ off, m: cyl(22 * u, 5 * u, plateMat) }));
+  return {
+    group,
+    plates: plates.map((p) => p.m),
+    place(rig, s) {
+      const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
+      const axis = toModel(rig, s.axes.x).normalize();
+      put(bar, c, axis);
+      for (const p of plates) put(p.m, c.clone().addScaledVector(axis, p.off * u), axis);
+    },
+  };
+}
+
+/** Where the demo is between start (0) and end (1). */
+function at(demo: Demo, t: number): { s: Skeleton; palm: V } {
+  const [a, b] = demo.palm;
+  return { s: skeleton(mix(demo.start, demo.end, t)), palm: a.map((x, i) => x + (b[i]! - x) * t) as V };
+}
+
+/** Set up a demo on a canvas. Throws when the device has no WebGL. */
+export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors: Colors): Promise<Stage> {
+  const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+  try {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    const rig = await loadRig(colors);
+    const scene = new Scene();
+    scene.add(new HemisphereLight(0xffffff, 0x888888, 1.6));
+    scene.add(new AmbientLight(0xffffff, 0.15));
+    const sun = new DirectionalLight(0xffffff, 1.4);
+    sun.position.copy(toModel(rig, [-0.6, 1.4, 1]));
+    scene.add(sun, rig.root);
+
+    const plateMat = new MeshStandardMaterial({ color: colors.prop, roughness: 0.8 });
+    const barMat = new MeshStandardMaterial({ color: colors.bar, roughness: 0.6 });
+    const props = makeProps(rig, demo, plateMat, barMat);
+    scene.add(props.group);
+    // A soft spot of floor under the feet.
+    const floorMat = new MeshBasicMaterial({ color: colors.prop, transparent: true, opacity: 0.6 });
+    const floor = new Mesh(new CircleGeometry(rig.height * 0.22, 48), floorMat);
+    floor.rotation.x = -Math.PI / 2;
+    scene.add(floor);
+
+    // Frame the whole rep once: the posed mesh and the plates (not the bar's long ends).
+    const cam = camera();
+    const right = toModel(rig, cam.right);
+    const up = toModel(rig, cam.up);
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    const take = (p: Vector3) => {
+      const x = p.dot(right);
+      const y = p.dot(up);
+      [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+    };
+    const p = new Vector3();
+    const count = rig.mesh.geometry.attributes.position!.count;
+    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+      const f = at(demo, t);
+      poseRig(rig, f.s, f.palm);
+      props.place(rig, f.s);
+      props.group.updateMatrixWorld(true);
+      if (t === 0) {
+        // The feet stay put, so the floor spot goes under the middle of the stance once.
+        const feet = ["L", "R"].map((k) => rig.bones.bone(`foot.${k}`).getWorldPosition(new Vector3()));
+        floor.position.copy(feet[0]!.add(feet[1]!).multiplyScalar(0.5)).setY(rig.floorY - 0.002 * rig.height);
+      }
+      for (const m of props.plates) {
+        const b = new Box3().setFromObject(m);
+        for (const cx of [b.min.x, b.max.x]) for (const cy of [b.min.y, b.max.y]) for (const cz of [b.min.z, b.max.z]) take(p.set(cx, cy, cz));
+      }
+      for (let i = 0; i < count; i += 3) take(rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld));
+    }
+    const size = Math.max(x1 - x0, y1 - y0) + 2 * 14 * (rig.height / HEIGHT_CM);
+    const centre = right.multiplyScalar((x0 + x1) / 2).add(up.multiplyScalar((y0 + y1) / 2));
+    const view = new OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 0.01, rig.height * 20);
+    view.position.copy(centre).addScaledVector(toModel(rig, cam.c), rig.height * 5);
+    view.lookAt(centre);
+
+    const stage: Stage = {
+      render(t) {
+        const f = at(demo, t);
+        poseRig(rig, f.s, f.palm);
+        props.place(rig, f.s);
+        renderer.render(scene, view);
+      },
+      snapshot(t) {
+        stage.render(t);
+        return canvas.toDataURL("image/png"); // read before the frame is cleared
+      },
+      setColors(c) {
+        rig.bodyMat.color = new Color(c.body);
+        rig.hullMat.color = new Color(c.outline);
+        plateMat.color = new Color(c.prop);
+        floorMat.color = new Color(c.prop);
+        barMat.color = new Color(c.bar);
+      },
+      resize() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (w && h) renderer.setSize(w, h, false);
+      },
+      dispose() {
+        scene.traverse((o) => {
+          if (o instanceof Mesh) o.geometry.dispose();
+        });
+        for (const m of [rig.bodyMat, rig.hullMat, plateMat, barMat, floorMat]) m.dispose();
+        renderer.dispose();
+      },
+    };
+    stage.resize();
+    return stage;
+  } catch (e) {
+    renderer.dispose();
+    throw e;
+  }
+}

@@ -1,126 +1,119 @@
 <script setup lang="ts">
-// The exercise demo: the figure from lib/pose.ts easing between its keyframes as a short loop.
-// Tap to pause. With reduced motion, the start and end show side by side instead. The drawing
-// is decorative (aria-hidden): the steps carry the meaning.
-import { computed, onBeforeUnmount, onMounted, ref, useId } from "vue";
-import { LOOP_MS, at, frame, shapes, viewBox, type Demo, type Shape } from "../lib/pose";
-import type { BodyShape } from "../lib/session";
+// The exercise demo: a 3D mannequin (lib/mannequin.ts) easing through one rep as a loop. Tap to
+// pause. With reduced motion, the start and end show side by side instead. It's decorative
+// (aria-hidden): the steps carry the meaning, and if the device can't draw it (no WebGL, or the
+// model can't load offline before it was ever opened) the demo stays hidden.
+//
+// The renderer and three.js load only now, when a demo first opens, and it draws only while on
+// screen.
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import type { Demo } from "../lib/demos";
+import type { Colors, Stage } from "../lib/mannequin";
+import { LOOP_MS, progress } from "../lib/pose3d";
 
-const props = defineProps<{ demo: Demo; shape: BodyShape }>();
+const props = defineProps<{ demo: Demo }>();
 
 const reduced = ref(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
+const state = ref<"loading" | "ready" | "failed">("loading");
 const paused = ref(false);
-const phase = ref(0);
+const stills = ref<string[]>([]);
+const canvas = ref<HTMLCanvasElement>();
 
-const id = useId();
-const box = computed(() => viewBox(props.demo, props.shape).join(" "));
-
-interface Layers {
-  floor: string[];
-  back: string[];
-  lines: string[];
-  far: string[];
-  body: string[];
-  arms: string[];
-  over: string[];
-  joints: string[];
-  front: string[];
-}
-function layers(list: Shape[]): Layers {
-  const of = (layer: Shape["layer"]) => list.filter((s) => s.layer === layer).map((s) => s.d);
+function colors(): Colors {
+  const css = getComputedStyle(document.documentElement);
+  const v = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
-    floor: of("floor"),
-    back: of("prop-back"),
-    lines: of("prop-line"),
-    far: of("far"),
-    body: of("body"),
-    arms: of("arm"),
-    over: of("over"),
-    joints: of("joint"),
-    front: of("prop"),
+    body: v("--demo-body", "#4a505c"),
+    outline: v("--text-muted", "#9aa1ad"),
+    prop: v("--border", "#343944"),
+    bar: v("--text-muted", "#9aa1ad"),
   };
 }
 
-const moving = computed(() =>
-  layers(shapes(props.demo, frame(props.demo, phase.value, props.shape), props.shape)),
-);
-const still = computed(() =>
-  [0, 1].map((t) => layers(shapes(props.demo, at(props.demo, t, props.shape), props.shape))),
-);
-
+let stage: Stage | undefined;
+let gone = false;
 let raf = 0;
 let last: number | undefined;
+let phase = 0;
+let visible = true;
+let seen: IntersectionObserver | undefined;
+let sized: ResizeObserver | undefined;
+const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
+
 function tick(now: number) {
-  if (last !== undefined && !paused.value) phase.value = (phase.value + (now - last) / LOOP_MS) % 1;
+  if (last !== undefined && !paused.value && visible) phase = (phase + (now - last) / LOOP_MS) % 1;
   last = now;
+  if (visible) stage?.render(progress(phase));
   raf = requestAnimationFrame(tick);
 }
-let media: MediaQueryList | undefined;
-const onMotion = (e: MediaQueryListEvent) => (reduced.value = e.matches);
-onMounted(() => {
-  media = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-  media?.addEventListener?.("change", onMotion);
-  raf = requestAnimationFrame(tick);
+function onScheme() {
+  if (!stage) return;
+  stage.setColors(colors());
+  if (reduced.value) stills.value = [0, 1].map((t) => stage!.snapshot(t));
+  else stage.render(progress(phase));
+}
+
+onMounted(async () => {
+  try {
+    const { createStage } = await import("../lib/mannequin");
+    if (gone || !canvas.value) return;
+    const made = await createStage(canvas.value, props.demo, colors());
+    if (gone) return made.dispose();
+    stage = made;
+    if (reduced.value) {
+      stills.value = [0, 1].map((t) => made.snapshot(t));
+    } else {
+      seen = new IntersectionObserver(([e]) => (visible = e?.isIntersecting ?? true));
+      seen.observe(canvas.value);
+      sized = new ResizeObserver(() => made.resize());
+      sized.observe(canvas.value);
+      raf = requestAnimationFrame(tick);
+    }
+    scheme?.addEventListener?.("change", onScheme);
+    state.value = "ready";
+  } catch {
+    state.value = "failed";
+  }
 });
 onBeforeUnmount(() => {
+  gone = true;
   cancelAnimationFrame(raf);
-  media?.removeEventListener?.("change", onMotion);
+  seen?.disconnect();
+  sized?.disconnect();
+  scheme?.removeEventListener?.("change", onScheme);
+  stage?.dispose();
 });
 </script>
 
 <template>
-  <div v-if="reduced" class="demo still" data-testid="demo-still">
-    <svg v-for="(l, i) in still" :key="i" :viewBox="box" aria-hidden="true" focusable="false">
-      <path v-for="(d, j) in l.floor" :key="'f' + j" class="floor" :d="d" />
-      <path v-for="(d, j) in l.back" :key="'b' + j" class="prop" :d="d" />
-      <path v-for="(d, j) in l.lines" :key="'l' + j" class="line" :d="d" />
-      <path v-for="(d, j) in l.far" :key="'fo' + j" class="outline" :d="d" />
-      <path v-for="(d, j) in l.far" :key="'fa' + j" class="far" :d="d" />
-      <path v-for="(d, j) in l.body" :key="'bo' + j" class="outline" :d="d" />
-      <path v-for="(d, j) in l.body" :key="'bd' + j" class="body" :d="d" />
-      <mask :id="`${id}-${i}`" maskUnits="userSpaceOnUse" x="-500" y="-500" width="1200" height="1200">
-        <path v-for="(d, j) in l.over" :key="'mi' + j" fill="#fff" :d="d" />
-        <path v-for="(d, j) in l.joints" :key="'mo' + j" fill="#000" :d="d" />
-      </mask>
-      <g :mask="`url(#${id}-${i})`">
-        <path v-for="(d, j) in l.arms" :key="'ae' + j" class="edge" :d="d" />
-        <path v-for="(d, j) in l.arms" :key="'ar' + j" class="body" :d="d" />
-      </g>
-      <path v-for="(d, j) in l.front" :key="'p' + j" class="prop" :d="d" />
-    </svg>
+  <div v-if="state !== 'failed'" class="wrap" :class="{ loading: state === 'loading' }">
+    <div v-if="reduced" class="demo still" data-testid="demo-still">
+      <img v-for="(src, i) in stills" :key="i" :src="src" alt="" />
+      <!-- Drawn once for the stills, then only the images show. -->
+      <canvas v-show="stills.length === 0" ref="canvas" aria-hidden="true"></canvas>
+    </div>
+    <button
+      v-else
+      type="button"
+      class="demo"
+      :aria-label="paused ? 'Play the demo' : 'Pause the demo'"
+      :aria-pressed="paused"
+      :disabled="state !== 'ready'"
+      @click="paused = !paused"
+    >
+      <canvas ref="canvas" aria-hidden="true"></canvas>
+      <span v-if="paused" class="paused muted" aria-hidden="true">Paused</span>
+    </button>
   </div>
-  <button
-    v-else
-    type="button"
-    class="demo"
-    :aria-label="paused ? 'Play the demo' : 'Pause the demo'"
-    :aria-pressed="paused"
-    @click="paused = !paused"
-  >
-    <svg :viewBox="box" aria-hidden="true" focusable="false">
-      <path v-for="(d, i) in moving.floor" :key="'f' + i" class="floor" :d="d" />
-      <path v-for="(d, i) in moving.back" :key="'b' + i" class="prop" :d="d" />
-      <path v-for="(d, i) in moving.lines" :key="'l' + i" class="line" :d="d" />
-      <path v-for="(d, i) in moving.far" :key="'fo' + i" class="outline" :d="d" />
-      <path v-for="(d, i) in moving.far" :key="'fa' + i" class="far" :d="d" />
-      <path v-for="(d, i) in moving.body" :key="'bo' + i" class="outline" :d="d" />
-      <path v-for="(d, i) in moving.body" :key="'bd' + i" class="body" :d="d" />
-      <mask :id="id" maskUnits="userSpaceOnUse" x="-500" y="-500" width="1200" height="1200">
-        <path v-for="(d, i) in moving.over" :key="'mi' + i" fill="#fff" :d="d" />
-        <path v-for="(d, i) in moving.joints" :key="'mo' + i" fill="#000" :d="d" />
-      </mask>
-      <g :mask="`url(#${id})`">
-        <path v-for="(d, i) in moving.arms" :key="'ae' + i" class="edge" :d="d" />
-        <path v-for="(d, i) in moving.arms" :key="'ar' + i" class="body" :d="d" />
-      </g>
-      <path v-for="(d, i) in moving.front" :key="'p' + i" class="prop" :d="d" />
-    </svg>
-    <span v-if="paused" class="paused muted" aria-hidden="true">Paused</span>
-  </button>
 </template>
 
 <style scoped>
-/* The same look as scripts/pose-sheet.ts (the contact sheet). */
+.wrap {
+  transition: opacity 0.2s;
+}
+.loading {
+  opacity: 0;
+}
 .demo {
   all: unset;
   box-sizing: border-box;
@@ -142,45 +135,12 @@ onBeforeUnmount(() => {
   max-width: 360px;
   cursor: default;
 }
-svg {
+canvas,
+img {
   display: block;
   width: 100%;
-  height: auto;
-}
-.floor {
-  stroke: var(--border);
-  stroke-width: 2;
-  stroke-linecap: round;
-  fill: none;
-}
-.line {
-  stroke: var(--text-muted);
-  stroke-width: 2;
-  stroke-linecap: round;
-  fill: none;
-}
-.prop {
-  fill: color-mix(in srgb, var(--border) 60%, transparent);
-  stroke: var(--text-muted);
-  stroke-width: 1.2;
-}
-.outline {
-  fill: var(--text-muted);
-  stroke: var(--text-muted);
-  stroke-width: 3.2;
-  stroke-linejoin: round;
-}
-.far {
-  fill: color-mix(in srgb, var(--surface-2) 70%, var(--text-muted));
-}
-.body {
-  fill: var(--surface-2);
-}
-/* An arm's edge where it lies over the body (masked: not at the shoulder). */
-.edge {
-  fill: none;
-  stroke: var(--text-muted);
-  stroke-width: 3.2;
+  aspect-ratio: 1;
+  min-width: 0;
 }
 /* In the corner, clear of the figure (which is drawn around the middle). */
 .paused {
@@ -188,5 +148,10 @@ svg {
   top: 2px;
   left: 4px;
   font-size: 0.75rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .wrap {
+    transition: none;
+  }
 }
 </style>

@@ -17,6 +17,8 @@
   --success: #3ccf7a;
   --radius: 14px;
   --tap: 52px;
+  /* The exercise demo's mannequin (lib/mannequin.ts): lit, so lighter than the surfaces. */
+  --demo-body: #4a505c;
   color-scheme: dark;
 }
 
@@ -32,6 +34,7 @@
     --accent-text: #ffffff;
     --danger: #d12f2f;
     --success: #1c8a4c;
+    --demo-body: #e3e6eb;
     color-scheme: light;
   }
 }

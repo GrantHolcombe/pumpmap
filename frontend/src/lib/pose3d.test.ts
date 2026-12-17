@@ -1,0 +1,97 @@
+import { describe, expect, it } from "vitest";
+import { BODY, LOOP_MS, camera, dot, len, mix, progress, skeleton, standing, sub, type Pose } from "./pose3d";
+
+const STAND: Pose = {
+  torso: 0,
+  head: 0,
+  arms: { abd: 0, flex: 0, turn: 0, elbow: 0 },
+  legs: { flex: 0, abd: 0, knee: 0, ankle: 0 },
+};
+const close = (a: number[], b: number[], digits = 1) => a.forEach((x, i) => expect(x).toBeCloseTo(b[i]!, digits));
+
+describe("skeleton", () => {
+  it("stands tall: head on top, arms hanging, feet under the hips, toes forward", () => {
+    const s = standing(skeleton(STAND));
+    expect(s.head[1]).toBeGreaterThan(s.chest[1]);
+    const [left, right] = s.legs;
+    expect(left!.end[1]).toBeCloseTo(BODY.ankle);
+    expect(right!.end[1]).toBeCloseTo(BODY.ankle);
+    expect(left!.end[0]).toBeGreaterThan(right!.end[0]); // X is the figure's left
+    expect(left!.tip[2]).toBeGreaterThan(left!.end[2]); // toes point the way it faces
+    for (const a of s.arms) expect(a.tip[1]).toBeLessThan(a.root[1] - 50);
+    // Its height is about the table's 172.
+    expect(s.head[1] + BODY.head).toBeGreaterThan(165);
+    expect(s.head[1] + BODY.head).toBeLessThan(180);
+  });
+
+  it("turns each joint the documented way", () => {
+    const at = (p: Partial<Pose>) => skeleton({ ...STAND, ...p });
+    expect(at({ torso: 90 }).chest[2]).toBeCloseTo(BODY.torso); // leaning forward, face down
+    expect(at({ arms: { abd: 90, flex: 0, turn: 0, elbow: 0 } }).arms[0]!.tip[0]).toBeGreaterThan(60); // out to the side
+    expect(at({ arms: { abd: 0, flex: 90, turn: 0, elbow: 0 } }).arms[0]!.tip[2]).toBeGreaterThan(50); // forward
+    const curl = at({ arms: { abd: 0, flex: 0, turn: 0, elbow: 90 } }).arms[0]!;
+    expect(curl.tip[2] - curl.end[2]).toBeGreaterThan(3); // the forearm folds forward
+    const sit = at({ legs: { flex: 90, abd: 0, knee: 90, ankle: 0 } }).legs[0]!;
+    expect(sit.mid[2]).toBeCloseTo(BODY.thigh); // thigh forward, knee bent: shin straight down
+    expect(sit.end[1]).toBeLessThan(sit.mid[1] - 40);
+  });
+
+  it("mirrors the right side", () => {
+    const s = skeleton({ ...STAND, arms: { abd: 40, flex: 20, turn: 10, elbow: 30 } });
+    const [l, r] = s.arms;
+    close([l!.tip[0], l!.tip[1], l!.tip[2]], [-r!.tip[0], r!.tip[1], r!.tip[2]]);
+  });
+
+  it("puts a placed hand where it's placed, the elbow bending toward the pole", () => {
+    const s = skeleton({ ...STAND, arms: { hand: [30, 30, 30], pole: [0, -1, 0] } });
+    const a = s.arms[0]!;
+    close(a.tip, [30, 30, 30]);
+    expect(len(sub(a.mid, a.root))).toBeCloseTo(BODY.upperArm);
+    expect(a.mid[1]).toBeLessThan((a.root[1] + a.tip[1]) / 2); // elbow down
+    // Out of reach: the arm points at it, straight.
+    const far = skeleton({ ...STAND, arms: { hand: [200, 44, 0], pole: [0, -1, 0] } }).arms[0]!;
+    expect(far.tip[1]).toBeCloseTo(far.root[1], 0);
+  });
+
+  it("plants a foot where it's placed, flat, the knee toward the pole", () => {
+    const s = skeleton({ ...STAND, hip: [0, 60, -10], legs: { ankle: [15, BODY.ankle, 0], pole: [0, 0, 1] } });
+    const l = s.legs[0]!;
+    close(l.end, [15, BODY.ankle, 0]);
+    expect(l.tip[1]).toBeCloseTo(BODY.ankle); // flat: toes level with the ankle
+    expect(l.mid[2]).toBeGreaterThan(l.end[2]); // knee forward
+  });
+});
+
+describe("the loop", () => {
+  it("mixes poses, placements included", () => {
+    const a: Pose = { ...STAND, hip: [0, 90, 0], arms: { hand: [0, 0, 0], pole: [0, -1, 0] } };
+    const b: Pose = { ...STAND, torso: 40, hip: [0, 50, -20], arms: { hand: [10, 20, 30], pole: [0, -1, 0] } };
+    const m = mix(a, b, 0.5);
+    expect(m.torso).toBe(20);
+    expect(m.hip).toEqual([0, 70, -10]);
+    expect(m.arms).toEqual({ hand: [5, 10, 15], pole: [0, -1, 0] });
+  });
+
+  it("holds at each end, eases between, and comes back", () => {
+    expect(LOOP_MS).toBeGreaterThan(2000);
+    expect(progress(0)).toBe(0);
+    expect(progress(0.1)).toBe(0);
+    expect(progress(0.25)).toBeGreaterThan(0);
+    expect(progress(0.25)).toBeLessThan(1);
+    expect(progress(0.55)).toBe(1);
+    expect(progress(0.8)).toBeLessThan(1);
+    expect(progress(1)).toBe(0);
+    expect(progress(1.25)).toBeCloseTo(progress(0.25));
+  });
+});
+
+describe("camera", () => {
+  it("is a three-quarter view with the figure facing screen right", () => {
+    const { c, right, up } = camera();
+    expect(dot(c, right)).toBeCloseTo(0);
+    expect(dot(c, up)).toBeCloseTo(0);
+    expect(dot([0, 0, 1], right)).toBeGreaterThan(0.5); // forward reads as screen right
+    expect(dot([1, 0, 0], c)).toBeLessThan(0); // the camera is on the figure's right
+    expect(up[1]).toBeGreaterThan(0.9);
+  });
+});
