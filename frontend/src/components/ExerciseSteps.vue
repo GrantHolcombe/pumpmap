@@ -1,11 +1,23 @@
 <script setup lang="ts">
 // How to do an exercise (catalog/steps.json via GET /api/exercises/{id}). Collapsed, so the
 // log form stays the first thing on the screen; the demo figure will sit inside it later.
-defineProps<{ steps: string[] }>();
+// The API always sends steps ([] for custom exercises), so none at all means this copy came
+// from the phone's offline cache, saved before steps existed: say so and offer to retry.
+defineProps<{ steps?: string[]; custom: boolean; retrying?: boolean }>();
+defineEmits<{ retry: [] }>();
 </script>
 
 <template>
-  <details v-if="steps.length" class="card steps">
+  <p v-if="!steps && !custom" class="card missing" role="status">
+    <span class="muted">
+      Steps didn't load (no connection). Try again when you're online; then they're saved for
+      offline too.
+    </span>
+    <button type="button" class="btn btn-ghost" :disabled="retrying" @click="$emit('retry')">
+      {{ retrying ? "Trying…" : "Try again" }}
+    </button>
+  </p>
+  <details v-else-if="steps?.length" class="card steps">
     <summary>
       <span class="grow">How to do it</span>
       <span aria-hidden="true" class="muted caret">›</span>
@@ -20,6 +32,16 @@ defineProps<{ steps: string[] }>();
 .steps {
   margin: 0 0 16px;
   padding: 0;
+}
+.missing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 16px;
+  font-size: 0.9rem;
+}
+.missing .btn {
+  flex: none;
 }
 summary {
   display: flex;

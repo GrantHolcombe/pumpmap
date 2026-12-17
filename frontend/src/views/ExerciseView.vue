@@ -348,6 +348,21 @@ function prefill() {
   }
 }
 
+// Steps missing = an offline copy saved before they existed (ExerciseSteps). Fetch again; on
+// failure the note simply stays.
+const retryingSteps = ref(false);
+async function retrySteps() {
+  retryingSteps.value = true;
+  try {
+    const fresh = await api.exercise(props.id);
+    if (exercise.value && fresh.steps) exercise.value = { ...exercise.value, steps: fresh.steps };
+  } catch {
+    // still offline
+  } finally {
+    retryingSteps.value = false;
+  }
+}
+
 onMounted(async () => {
   try {
     // Only the exercise blocks (loader); history loads behind a form you can already use.
@@ -564,7 +579,13 @@ const time = (iso: string) =>
       </RouterLink>
     </div>
 
-    <ExerciseSteps v-if="exercise?.steps" :steps="exercise.steps" />
+    <ExerciseSteps
+      v-if="exercise"
+      :steps="exercise.steps"
+      :custom="exercise.custom"
+      :retrying="retryingSteps"
+      @retry="retrySteps"
+    />
 
     <section class="card last" aria-live="polite">
       <template v-if="last">
