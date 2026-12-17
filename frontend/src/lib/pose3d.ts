@@ -74,6 +74,9 @@ export interface Pose {
   /** The right leg, when it isn't the left's mirror image (a lunge, a split squat). Given
    * the same way as `legs`: x out to its own side. */
   legsR?: LegAngles | LegPlant;
+  /** The right arm, when it isn't the left's mirror image (a one-arm press). Given the same way
+   * as `arms`: x out to its own side. */
+  armsR?: ArmAngles | ArmPlace;
   /** Where the pelvis is, for planted legs (floor frame). */
   hip?: V;
 }
@@ -160,17 +163,18 @@ export function skeleton(p: Pose): Skeleton {
     const root = tilt([s * B.shoulderSpan, B.torso - B.shoulderDrop, 0]);
     let U: V;
     let F: V;
-    if ("hand" in p.arms) {
+    const spec = s === 1 ? p.arms : (p.armsR ?? p.arms);
+    if ("hand" in spec) {
       // Two-bone reach: the hand goes to the placement (or as near as the arm reaches), the
       // elbow bends toward the pole.
-      const a = p.arms;
+      const a = spec;
       const target = tilt([s * a.hand[0], a.hand[1], a.hand[2]]);
       const pole = turn([s * a.pole[0], a.pole[1], a.pole[2]]);
       const r = reach(root, target, pole, B.upperArm, B.forearm + B.hand / 2);
       U = norm(sub(r.mid, root));
       F = norm(sub(r.end, r.mid));
     } else {
-      const a = p.arms;
+      const a = spec;
       let up: V = [0, -1, 0];
       let hinge: V = [-1, 0, 0]; // the elbow folds the forearm forward when the arm hangs
       const out: V = [0, 0, s];
@@ -292,12 +296,16 @@ function mixPlace(a: ArmPlace, b: ArmPlace, t: number): ArmPlace {
   };
 }
 
+const mixArm = (a: ArmAngles | ArmPlace, b: ArmAngles | ArmPlace, t: number) =>
+  "hand" in a && "hand" in b ? mixPlace(a, b, t) : mixRecord(a, b, t);
+
 /** Between two poses. Both must place the arms (and legs) the same way. */
 export function mix(a: Pose, b: Pose, t: number): Pose {
   return {
     torso: lerp(a.torso, b.torso, t),
     head: lerp(a.head, b.head, t),
-    arms: "hand" in a.arms && "hand" in b.arms ? mixPlace(a.arms, b.arms, t) : mixRecord(a.arms, b.arms, t),
+    arms: mixArm(a.arms, b.arms, t),
+    ...(a.armsR && b.armsR ? { armsR: mixArm(a.armsR, b.armsR, t) } : {}),
     legs: mixRecord(a.legs, b.legs, t),
     ...(a.legsR && b.legsR ? { legsR: mixRecord(a.legsR, b.legsR, t) } : {}),
     ...(a.hip && b.hip ? { hip: a.hip.map((x, i) => lerp(x, b.hip![i]!, t)) as V } : {}),
@@ -318,6 +326,19 @@ export function progress(phase: number): number {
   if (p < HOLD + go) return ease((p - HOLD) / go);
   if (p < 2 * HOLD + go) return 1;
   return 1 - ease((p - 2 * HOLD - go) / go);
+}
+
+/** How strongly the working muscles show at a phase of the loop (lib/muscle-map.ts): brightest
+ * halfway through each movement, lowering and lifting alike, and down to HELD at the holds. */
+export const HELD = 0.35;
+export function effort(phase: number): number {
+  const go = 0.5 - HOLD;
+  const p = ((phase % 1) + 1) % 1;
+  const moving = (u: number) => HELD + (1 - HELD) * Math.sin(Math.PI * u);
+  if (p < HOLD) return HELD;
+  if (p < HOLD + go) return moving((p - HOLD) / go);
+  if (p < 2 * HOLD + go) return HELD;
+  return moving((p - 2 * HOLD - go) / go);
 }
 
 /** The demo's views (Grant, 2026-12-17), in the order its buttons show them. Side and the

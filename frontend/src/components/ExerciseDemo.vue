@@ -9,13 +9,16 @@
 // draws only while on screen. Until it's ready, a skeleton frame holds its space with the
 // animated logo in it (not the full-screen loader, which is for page loads: the steps stay
 // readable).
+//
+// The exercise's muscles glow on the body (lib/muscle-map.ts): primaries in the accent colour,
+// secondaries lighter, brightest mid-movement (pose3d's effort()).
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Demo } from "../lib/demos";
-import type { Colors, Stage } from "../lib/mannequin";
-import { DEFAULT_VIEW, LOOP_MS, VIEWS, progress, type View } from "../lib/pose3d";
+import type { Colors, Muscles, Stage } from "../lib/mannequin";
+import { DEFAULT_VIEW, LOOP_MS, VIEWS, effort, progress, type View } from "../lib/pose3d";
 import LoaderMark from "./LoaderMark.vue";
 
-const props = defineProps<{ demo: Demo }>();
+const props = defineProps<{ demo: Demo; muscles?: Muscles }>();
 
 const reduced = ref(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 const state = ref<"loading" | "ready" | "failed">("loading");
@@ -34,6 +37,7 @@ function colors(): Colors {
     outline: v("--text-muted", "#9aa1ad"),
     prop: v("--border", "#343944"),
     bar: v("--text-muted", "#9aa1ad"),
+    muscle: v("--accent", "#ff7a1a"),
   };
 }
 
@@ -50,14 +54,14 @@ const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
 function tick(now: number) {
   if (last !== undefined && !paused.value && visible) phase = (phase + (now - last) / LOOP_MS) % 1;
   last = now;
-  if (visible) stage?.render(progress(phase));
+  if (visible) stage?.render(progress(phase), effort(phase));
   raf = requestAnimationFrame(tick);
 }
 /** Draw again after a change of view or colours (needed when paused, or for the stills). */
 function redraw() {
   if (!stage) return;
-  if (reduced.value) stills.value = [0, 1].map((t) => stage!.snapshot(t));
-  else stage.render(progress(phase));
+  if (reduced.value) stills.value = [0, 1].map((t) => stage!.snapshot(t, 1)); // still: the muscles at full strength
+  else stage.render(progress(phase), effort(phase));
 }
 function onScheme() {
   stage?.setColors(colors());
@@ -72,7 +76,7 @@ onMounted(async () => {
   try {
     const { createStage } = await import("../lib/mannequin");
     if (gone || !canvas.value) return;
-    const made = await createStage(canvas.value, props.demo, colors());
+    const made = await createStage(canvas.value, props.demo, colors(), props.muscles);
     if (gone) return made.dispose();
     stage = made;
     made.setView(view.value);

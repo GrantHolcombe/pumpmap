@@ -9,6 +9,7 @@ import {
   Box3,
   BackSide,
   BoxGeometry,
+  BufferAttribute,
   CircleGeometry,
   Color,
   CylinderGeometry,
@@ -32,7 +33,9 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
+import type { Muscle } from "./api";
 import { poseAt, type Demo } from "./demos";
+import { muscleLevels, regionAt, type Landmarks } from "./muscle-map";
 import { BODY, DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
 
 export interface Colors {
@@ -42,15 +45,24 @@ export interface Colors {
   prop: string;
   /** The bar and handles. */
   bar: string;
+  /** The working muscles (lib/muscle-map.ts): the accent colour. */
+  muscle: string;
+}
+
+/** The exercise's muscles, from the catalog, to show on the body. */
+export interface Muscles {
+  primary: readonly Muscle[];
+  secondary: readonly Muscle[];
 }
 
 export interface Stage {
-  /** Draw the rep at t (0 start, 1 end). */
-  render(t: number): void;
+  /** Draw the rep at t (0 start, 1 end), the muscles showing as strongly as `effort` says (0 to
+   * 1; pose3d's effort() through the loop). */
+  render(t: number, effort?: number): void;
   /** The rep at t as an image (for still frames). */
-  snapshot(t: number): string;
-  /** Look from another side (the next render shows it). */
-  setView(v: View): void;
+  snapshot(t: number, effort?: number): string;
+  /** Look from another side (the next render shows it); "behind" is for the regions sheet. */
+  setView(v: View | "behind"): void;
   setColors(c: Colors): void;
   /** Match the canvas's drawing size to its size on screen. */
   resize(): void;
@@ -200,7 +212,7 @@ const FINGERS = ["f_index", "f_middle", "f_ring", "f_pinky"];
 const FINGER_CURL = [70, 95, 70]; // degrees at each knuckle: a fist around a bar
 const THUMB_CURL = [15, 35, 45];
 
-function poseRig(rig: Rig, s: Skeleton, palm: V, raise = 0) {
+function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hold" | "hands"> = {}) {
   for (const [name, q] of rig.rest) rig.bones.get(name)!.quaternion.copy(q);
   rig.root.position.set(0, 0, 0);
   rig.root.updateMatrixWorld(true);
@@ -225,10 +237,19 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, raise = 0) {
     const F = toModel(rig, s.dirs[`forearm.${k}`]!).normalize();
     const p = toModel(rig, [m * palm[0], palm[1], palm[2]]).normalize();
     const restPalm = rig.left.clone().multiplyScalar(-m); // at rest the palms face the thighs
-    orient(rig, `forearm.${k}`, F, p, restPalm);
-    orient(rig, `hand.${k}`, F, p, restPalm);
-    for (const f of FINGERS) FINGER_CURL.forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
-    THUMB_CURL.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
+    if (demo.hands === "flat") {
+      // Palm down, fingers forward and open: the wrist bends back, so the forearm's palm side
+      // faces forward.
+      const fwd = rig.fwd.clone().setY(0).normalize();
+      orient(rig, `forearm.${k}`, F, fwd, restPalm);
+      orient(rig, `hand.${k}`, fwd, Y.clone().negate(), restPalm);
+      for (const f of FINGERS) [0, 0, 0].forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
+    } else {
+      orient(rig, `forearm.${k}`, F, p, restPalm);
+      orient(rig, `hand.${k}`, F, p, restPalm);
+      for (const f of FINGERS) FINGER_CURL.forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
+      THUMB_CURL.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
+    }
     rig.bones.bone(`hand.${k}`).updateWorldMatrix(false, true);
   }
   // Feet: turned about the vertical to where the leg points the toes, then tipped from flat to
@@ -248,8 +269,19 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, raise = 0) {
   // Keep the left ankle where it stands at rest, so the feet stay put.
   const ankle = rig.bones.bone("foot.L").getWorldPosition(new Vector3());
   rig.root.position.sub(ankle.sub(rig.ankleRest));
-  rig.root.position.y += raise * (rig.height / HEIGHT_CM); // on a machine
+  const u = rig.height / HEIGHT_CM;
+  rig.root.position.y += (demo.raise ?? 0) * u; // on a machine
   rig.root.updateMatrixWorld(true);
+  if (demo.hold) {
+    // Held up by the hands: the left grip stays put instead of the left foot.
+    rig.root.position.add(floorAt(rig, demo.hold).sub(gripPoint(rig, "L")));
+    rig.root.updateMatrixWorld(true);
+  }
+}
+
+/** A floor-frame point (left ankle at x 0, z 0, y 0 the floor) in the model's space. */
+function floorAt(rig: Rig, p: V): Vector3 {
+  return new Vector3(rig.ankleRest.x, rig.floorY, rig.ankleRest.z).add(toModel(rig, p).multiplyScalar(rig.height / HEIGHT_CM));
 }
 
 /** Inside the closed fist: where a bar or handle runs. */
@@ -264,7 +296,8 @@ function gripPoint(rig: Rig, k: string): Vector3 {
 interface Props {
   group: Group;
   plates: Mesh[];
-  place(rig: Rig, s: Skeleton): void;
+  /** Move the props to the hands; `palm` is where the left palm faces (Demo.palm). */
+  place(rig: Rig, s: Skeleton, palm: V): void;
 }
 function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): Props {
   const group = new Group();
@@ -316,6 +349,29 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
         sleeves[0]!(p(side, 0), p(side + 40, 0));
         sleeves[1]!(p(-side, 0), p(-side - 40, 0));
         [side + 24, side + 30, -side - 24, -side - 30].forEach((x, i) => put(plates[i]!, p(x, 0), across));
+      },
+    };
+  }
+  if (demo.prop === "kettlebell-rack") {
+    // In the left hand, the bell resting on the back of the forearm, just below the wrist.
+    const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
+    const horn = new Mesh(new TorusGeometry(6 * u, 1.2 * u, 12, 32), barMat);
+    group.add(bell, horn);
+    return {
+      group,
+      plates: [bell, horn],
+      place(rig, s, palm) {
+        const c = gripPoint(rig, "L");
+        const F = toModel(rig, s.dirs["forearm.L"]!).normalize();
+        // The back of the hand, square to the forearm.
+        const back = toModel(rig, palm).negate();
+        back.addScaledVector(F, -back.dot(F)).normalize();
+        const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+        const across = at("f_index.01.L").sub(at("f_pinky.01.L")).normalize();
+        bell.position.copy(c).addScaledVector(F, -9 * u).addScaledVector(back, 12 * u);
+        const toBell = bell.position.clone().sub(c);
+        horn.position.copy(c).addScaledVector(toBell, 0.45);
+        horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, toBell).normalize());
       },
     };
   }
@@ -407,13 +463,10 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
   const group = new Group();
   const fixed: Mesh[] = [];
   const u = rig.height / HEIGHT_CM;
-  // A floor-frame point (left ankle at x 0, z 0) in the model's space.
-  const floorAt = (p: V) =>
-    new Vector3(rig.ankleRest.x, rig.floorY, rig.ankleRest.z).add(toModel(rig, p).multiplyScalar(u));
   const box = (w: number, h: number, d: number, at: V) => {
     const m = new Mesh(new BoxGeometry(1, 1, 1), mat);
     m.scale.copy(toModel(rig, [w, h, d]).multiplyScalar(u)).set(Math.abs(m.scale.x), Math.abs(m.scale.y), Math.abs(m.scale.z));
-    m.position.copy(floorAt(at));
+    m.position.copy(floorAt(rig, at));
     group.add(m);
     return m;
   };
@@ -442,7 +495,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
     }
     if (g.kind === "cable") {
       box(34, 200, 24, [g.pulley[0], 100, g.pulley[2] - 14]);
-      pulley = floorAt(g.pulley);
+      pulley = floorAt(rig, g.pulley);
       rods.push(rod(0.4), rod(1.2), rod(1.2));
     }
     if (g.kind === "wall") box(110, 190, 4, [-BODY.hipSpan, 95, g.z - 2]);
@@ -475,6 +528,80 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
   };
 }
 
+/** Tint the exercise's muscles on the body (lib/muscle-map.ts): each vertex gets its region's
+ * strength, measured once in the rest pose; the shader blends the accent colour in by that
+ * times the effort uniform. */
+function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string) {
+  const shade = { color: { value: new Color(color) }, effort: { value: 1 } };
+  const g = rig.mesh.geometry;
+  const n = g.attributes.position!.count;
+  const strength = new Float32Array(n);
+  const levels = muscles ? muscleLevels(muscles.primary, muscles.secondary) : {};
+  if (Object.keys(levels).length) {
+    const u = rig.height / HEIGHT_CM;
+    const at = (b: string) => rig.bones.bone(b).getWorldPosition(new Vector3());
+    const mid = at("upper_arm.L").add(at("upper_arm.R")).multiplyScalar(0.5);
+    const cm = (p: Vector3) => {
+      const d = p.clone().sub(mid);
+      return { out: Math.abs(d.dot(rig.left)) / u, y: (p.y - rig.floorY) / u, z: d.dot(rig.fwd) / u };
+    };
+    const marks: Landmarks = {
+      shoulderY: cm(at("upper_arm.L")).y,
+      shoulderOut: cm(at("upper_arm.L")).out,
+      hipY: cm(at("thigh.L")).y,
+      neckY: cm(at("spine.004")).y,
+    };
+    const NEXT: Record<string, string> = { upper_arm: "forearm", forearm: "hand", thigh: "shin", shin: "foot" };
+    const idx = g.attributes.skinIndex!;
+    const wt = g.attributes.skinWeight!;
+    const bones = rig.mesh.skeleton.bones;
+    const spots = Array.from({ length: n }, (_, i) => {
+      let best = 0;
+      for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k;
+      const name = bones[idx.getComponent(i, best)]!.name;
+      const side = name.endsWith("L") || name.endsWith("R") ? name.slice(-1) : "";
+      const bone = side ? name.slice(0, -1) : name;
+      const p = rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld);
+      let along = 0;
+      let front: number | undefined;
+      const next = NEXT[bone];
+      if (next) {
+        const a = at(`${bone}.${side}`);
+        const axis = at(`${next}.${side}`).sub(a);
+        along = p.clone().sub(a).dot(axis) / axis.lengthSq();
+        front = p.clone().sub(a.addScaledVector(axis, along)).dot(rig.fwd) / u;
+      }
+      return { bone, along, front, ...cm(p) };
+    });
+    // A torso vertex's front is from the middle of the torso's depth at its height.
+    const torso = spots.filter((s) => s.front === undefined);
+    const middle = (y: number) => {
+      const band = torso.filter((s) => Math.abs(s.y - y) < 3);
+      return (Math.min(...band.map((s) => s.z)) + Math.max(...band.map((s) => s.z))) / 2;
+    };
+    spots.forEach((s, i) => {
+      const region = regionAt({ ...s, front: s.front ?? s.z - middle(s.y) }, marks);
+      strength[i] = region ? (levels[region] ?? 0) : 0;
+    });
+  }
+  g.setAttribute("muscle", new BufferAttribute(strength, 1));
+  rig.bodyMat.onBeforeCompile = (sh) => {
+    sh.uniforms.muscleColor = shade.color;
+    sh.uniforms.effort = shade.effort;
+    sh.vertexShader =
+      "attribute float muscle;\nvarying float vMuscle;\n" +
+      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMuscle = muscle;");
+    sh.fragmentShader =
+      "uniform vec3 muscleColor;\nuniform float effort;\nvarying float vMuscle;\n" +
+      sh.fragmentShader.replace(
+        "#include <color_fragment>",
+        "#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, muscleColor, clamp(vMuscle * effort, 0.0, 1.0));",
+      );
+  };
+  rig.bodyMat.needsUpdate = true;
+  return shade;
+}
+
 /** Where the demo is between start (0) and end (1). */
 function at(demo: Demo, t: number): { s: Skeleton; palm: V } {
   const [a, b] = demo.palm;
@@ -482,11 +609,12 @@ function at(demo: Demo, t: number): { s: Skeleton; palm: V } {
 }
 
 /** Set up a demo on a canvas. Throws when the device has no WebGL. */
-export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors: Colors): Promise<Stage> {
+export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors: Colors, muscles?: Muscles): Promise<Stage> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   try {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const rig = await loadRig(colors);
+    const shade = showMuscles(rig, muscles, colors.muscle);
     const scene = new Scene();
     scene.add(new HemisphereLight(0xffffff, 0x888888, 1.6));
     scene.add(new AmbientLight(0xffffff, 0.15));
@@ -511,8 +639,8 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const count = rig.mesh.geometry.attributes.position!.count;
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {
       const f = at(demo, t);
-      poseRig(rig, f.s, f.palm, demo.raise);
-      props.place(rig, f.s);
+      poseRig(rig, f.s, f.palm, demo);
+      props.place(rig, f.s, f.palm);
       gear.place(rig);
       props.group.updateMatrixWorld(true);
       gear.group.updateMatrixWorld(true);
@@ -547,23 +675,24 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     ) as Record<View, { centre: Vector3; toward: Vector3; size: number }>;
     const size = Math.max(...Object.values(fits).map((f) => f.size)) + 2 * 14 * (rig.height / HEIGHT_CM);
     const view = new OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 0.01, rig.height * 20);
-    const look = (v: View) => {
-      const f = fits[v];
+    const look = (v: View | "behind") => {
+      const f = v === "behind" ? { ...fits.threeQuarter, toward: toModel(rig, camera(130, 12).c) } : fits[v];
       view.position.copy(f.centre).addScaledVector(f.toward, rig.height * 5);
       view.lookAt(f.centre);
     };
     look(DEFAULT_VIEW);
 
     const stage: Stage = {
-      render(t) {
+      render(t, effort = 1) {
+        shade.effort.value = effort;
         const f = at(demo, t);
-        poseRig(rig, f.s, f.palm, demo.raise);
-        props.place(rig, f.s);
+        poseRig(rig, f.s, f.palm, demo);
+        props.place(rig, f.s, f.palm);
         gear.place(rig);
         renderer.render(scene, view);
       },
-      snapshot(t) {
-        stage.render(t);
+      snapshot(t, effort) {
+        stage.render(t, effort);
         return canvas.toDataURL("image/png"); // read before the frame is cleared
       },
       setView(v) {
@@ -584,6 +713,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
         plateMat.color = new Color(c.prop);
         floorMat.color = new Color(c.prop);
         barMat.color = new Color(c.bar);
+        shade.color.value = new Color(c.muscle);
       },
       resize() {
         const w = canvas.clientWidth;

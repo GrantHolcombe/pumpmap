@@ -22,7 +22,7 @@ function outOfLimits(p: Pose): string[] {
   const within = (what: string, v: number, lo: number, hi: number) => {
     if (!(v >= lo && v <= hi)) bad.push(`${what} ${v}`);
   };
-  within("torso", p.torso, -90, 95);
+  within("torso", p.torso, -110, 95); // past -90: head down on a decline bench
   within("head", p.head, -50, 45);
   if (!Array.isArray(p.legs.ankle)) {
     const l = p.legs as LegAngles;
@@ -77,7 +77,7 @@ describe("exercise demos", () => {
         const pitch = leg.pitch ?? 0;
         // The renderer stands the figure on its left foot, so that one stays flat.
         if (i === 0) expect(pitch, `${at}: the left foot tipped`).toBe(0);
-        if (demo.raise) continue; // on a machine's footplate, not the floor
+        if (demo.raise || demo.hold) continue; // on a machine's footplate or held up by the hands
         if (pitch === 0) expect(leg.end[1], `${at}: flat, ankle off the floor`).toBeCloseTo(BODY.ankle, 0);
         else if (pitch < 90) expect(leg.tip[1], `${at}: on its toes, toes off the floor`).toBeCloseTo(BODY.ankle, 0);
         else {
