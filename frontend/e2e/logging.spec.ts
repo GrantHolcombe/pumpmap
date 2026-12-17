@@ -42,6 +42,12 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   await expect(heat.getByRole("listitem").first()).toContainText("Chest");
   await expect(heat.getByRole("listitem").first()).toContainText("6 sets · today");
   await expect(heat).toContainText("Shaded by sets over the last 7 days, weighted toward the most recent.");
+  // Bench press partly works triceps and shoulders (secondary muscles: half a set each).
+  const arms = heat.getByRole("listitem").filter({ hasText: "Arms" });
+  await expect(arms).toContainText("3 sets · today");
+  await expect(arms).toContainText("Triceps 3");
+  await expect(heat.getByRole("listitem").filter({ hasText: "Shoulders" })).toContainText("3 sets");
+  await expect(heat.getByRole("listitem").filter({ hasText: "Legs" })).toContainText("Not trained");
   await expect(page.getByRole("list", { name: "Sets by muscle group" }).getByRole("listitem").filter({ hasText: "Chest" })).toContainText("6 sets");
 });
 

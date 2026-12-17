@@ -1,5 +1,5 @@
 <h1>Acute load</h1>
-<p class="lede">The body map on a summary shades each muscle group by how much work it did: darker
+<p class="lede">The body map on a summary shades each muscle by how much work it did: darker
 means more sets. It's a quick way to see what you've been training, and what you've skipped.</p>
 
 <h2 id="what-it-shows">What it shows</h2>
@@ -11,16 +11,35 @@ Here's what each counts:</p>
     Sunday's work still shows on Monday. A <strong>past week</strong> counts Monday to Sunday.
     Either way, recent days count more (see <a href="/help/acute-load/#freshness">freshness</a>).</li>
 </ul>
-<p>The six main groups are Chest, Back, Legs, Shoulders, Arms and Core. The group with the most
-load is shaded fully, and every other group is shaded in proportion to it. So the map compares
-your groups with each other; it doesn't say whether a week was hard or easy overall.</p>
+<p>The muscle with the most load is shaded fully, and every other muscle is shaded in proportion to
+it. So the map compares your muscles with each other; it doesn't say whether a week was hard or
+easy overall.</p>
+
+<h2 id="muscles">Which muscles a set counts toward</h2>
+<p>Each exercise in the list names the muscles it works most (its <em>primary</em> muscles) and the
+ones that help (<em>secondary</em>). A set counts in full toward its primary muscles and
+{{secondaryWeight}} of a set toward its secondary ones. Bench press, for example, shades your chest
+fully and your triceps and shoulders partly; a squat shades your quads fully and your glutes and
+hamstrings partly. Counting a helping muscle's work as half a set, sometimes called
+<em>fractional</em> set counting, is a common way researchers and coaches tally training
+volume.</p>
+<p>The map draws 14 muscles. A few smaller ones share a neighbor's area: the neck is shaded with
+the traps, the inner thighs (adductors) with the quads, and the outer hips (abductors) with the
+glutes.</p>
+<p>Exercises you've made yourself don't name their muscles yet, so a set of one counts in full
+toward every muscle in its group: a custom Legs exercise shades quads, hamstrings, glutes and
+calves alike.</p>
 
 <h2 id="reading-it">Reading the list</h2>
 <p>Next to the map, a list gives the same information in words, for anyone who can't rely on the
-colors. It shows the plain number of sets for each group (not the weighted number) and, on the
-week summary, the last day you trained it: for example <em>6 sets · last Tue</em>, or <em>6 sets ·
-today</em>. A group with
-no sets says <em>Not trained</em>.</p>
+colors. It groups the muscles into six main groups: Chest, Back, Legs, Shoulders, Arms and Core.
+For each group it shows the plain number of sets (not the weighted number) and, on the week
+summary, the last day you trained it: for example <em>6 sets · last Tue</em>, or <em>6 sets ·
+today</em>. A group with no sets says <em>Not trained</em>.</p>
+<p>A group counts a set once, by its most-worked muscle: a squat is one set of legs, not one each
+for quads, glutes and hamstrings. Bench press counts one set of chest and {{secondaryWeight}} of a set
+each of arms and shoulders, so half sets can appear (<em>2.5 sets</em>). Groups with more than one
+muscle on the map also name them, most sets first: <em>Quads 6 · Glutes 3 · Hamstrings 3</em>.</p>
 <p>The figure button above the map hides it, leaving only the list. Your phone remembers that
 choice.</p>
 <p>In Settings &gt; Body map figure you can pick the figure the map is drawn on: broader shoulders
@@ -102,11 +121,13 @@ International Journal of Sports Physiology and Performance). PumpMap only shows 
 
 <h2 id="full-body">Full-body, cardio and other exercises</h2>
 <ul>
-  <li><strong>Full body</strong> exercises (burpees, for example) count half a set toward every
-    main group. A group trained only that way says <em>(full body)</em> in the list.</li>
+  <li><strong>Full body</strong> exercises count toward the muscles they name, like any other. One
+    that names none (a custom one, for example) counts {{fullBodyWeight}} of a set toward every
+    muscle. A group trained only that way says <em>(full body)</em> in the list.</li>
   <li><strong>Cardio</strong> logs time, not sets, so it isn't shaded. It's listed by time in the
     summary instead (see <a href="/help/cardio/#summaries">Cardio</a>).</li>
-  <li>Exercises in the <strong>Other</strong> group don't count toward any group.</li>
+  <li>Exercises in the <strong>Other</strong> group count toward the muscles they name; one that
+    names none doesn't count toward any.</li>
 </ul>
 
 <h2 id="background">The idea behind it</h2>
@@ -114,7 +135,7 @@ International Journal of Sports Physiology and Performance). PumpMap only shows 
 week) and <em>chronic</em> load (roughly the last four weeks). Comparing them, the
 <em>acute:chronic workload ratio</em>, is a common way to spot a sudden jump in training. Those
 calculations usually use a decaying average, so recent sessions count more than older ones.</p>
-<p>PumpMap's map shows the acute side, per muscle group, with that same decay (see
+<p>PumpMap's map shows the acute side, per muscle, with that same decay (see
 <a href="/help/acute-load/#why-exponential">Why exponential?</a>). The <a href="/help/acute-load/#trend">trend</a>
 adds the chronic side: how that compares with your usual.</p>
 <p class="note">It's a guide to what you've trained, not medical advice. Sets are a rough measure:

@@ -44,7 +44,7 @@ export function serverValues(read: (file: string) => string, freeCustomExercises
   };
 }
 
-type SummaryValues = Pick<typeof Summary, "freshness" | "ACUTE_DAYS" | "ACUTE_LAMBDA" | "FRESHNESS_HALF_LIFE" | "CHRONIC_DAYS" | "CHRONIC_LAMBDA" | "TREND_CUTOFFS">;
+type SummaryValues = Pick<typeof Summary, "freshness" | "ACUTE_DAYS" | "ACUTE_LAMBDA" | "FRESHNESS_HALF_LIFE" | "CHRONIC_DAYS" | "CHRONIC_LAMBDA" | "TREND_CUTOFFS" | "SECONDARY_WEIGHT" | "FULL_BODY_WEIGHT">;
 type RestValues = Pick<
   typeof Rest,
   "DEFAULT_REST" | "EXTRA_REST" | "MAX_REST" | "MIN_REST" | "REST_PRESETS" | "formatClock"
@@ -62,6 +62,8 @@ export function codeValues(summary: SummaryValues, rest: RestValues): Values {
     trendAbove: round(summary.TREND_CUTOFFS.above),
     trendWellAbove: round(summary.TREND_CUTOFFS.wellAbove),
     freshnessDecay: round(1 - summary.ACUTE_LAMBDA),
+    secondaryWeight: round(summary.SECONDARY_WEIGHT),
+    fullBodyWeight: round(summary.FULL_BODY_WEIGHT),
     freshnessHalfLife: String(Math.round(summary.FRESHNESS_HALF_LIFE * 10) / 10),
     // freshness0 ... freshness6: what a set counts for, 0 to 6 days before; freshnessBar0 ...
     // freshnessBar6: the same as a percentage, for the decay chart's bar heights.

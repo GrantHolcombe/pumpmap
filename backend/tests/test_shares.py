@@ -77,7 +77,10 @@ def test_public_page_shows_only_the_routine(client, shared):
     assert set(body) == {"name", "exercises"}
     assert body["name"] == "Pull"
     assert [e["name"] for e in body["exercises"]] == ["Pull-Up", "Bench Press"]
-    assert set(body["exercises"][0]) == {"name", "equipment", "muscle_group"}
+    fields = {"name", "equipment", "muscle_group", "primary_muscles", "secondary_muscles"}
+    assert set(body["exercises"][0]) == fields
+    # The muscles shade the body map on the shared page.
+    assert "chest" in body["exercises"][1]["primary_muscles"]
     assert "alice" not in res.text
 
 

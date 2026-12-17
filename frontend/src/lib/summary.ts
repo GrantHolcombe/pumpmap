@@ -13,12 +13,15 @@ import {
   type LogEntry,
   type Unit,
 } from "./lifting";
+import { exerciseWeights, GROUP_OF, REGION_LABELS, REGIONS, type MuscleFields, type Region } from "./muscles";
+// The help page quotes them (pages/values.ts reads this module).
+export { FULL_BODY_WEIGHT, SECONDARY_WEIGHT } from "./muscles";
 
 /** Always listed, trained or not, so a skipped group stands out. Others appear when logged. */
 export const MAIN_GROUPS = ["Chest", "Back", "Legs", "Shoulders", "Arms", "Core"] as const;
 
 export type SummaryEntry = LogEntry & {
-  exercise: { id: number; name: string; muscle_group: string } & LoadFields;
+  exercise: { id: number; name: string } & MuscleFields & LoadFields;
 };
 
 export interface Totals {
@@ -225,64 +228,108 @@ export function daysBetween(from: string, to: string): number {
 
 export interface GroupLoad {
   group: (typeof MAIN_GROUPS)[number];
-  /** Sets that count toward this group: its own, plus half of every full-body set. */
+  /** Sets that count toward this group: 1 per set where it's the main work, 0.5 where it only
+   *  helps (lib/muscles.ts), so bench press is 1 set of chest and 0.5 of arms and shoulders. */
   sets: number;
   /** The same sets weighted by freshness (equal to `sets` when there's no "as of" day). */
   weighted: number;
-  /** 0 (untrained) to 1 (the most-loaded group in this scope), for the shading. */
+  /** 0 (untrained) to 1 (the most-loaded group in this scope), for the list's swatch. */
   intensity: number;
-  /** True when only full-body sets counted toward it. */
+  /** True when only full-body sets without muscles counted toward it. */
   viaFullBody: boolean;
   /** The last local day (YYYY-MM-DD) it was trained in this scope, or null. */
   lastDay: string | null;
+  /** Its trained regions, most sets first ("Quads 6 · Glutes 2.5"). */
+  muscles: { region: Region; label: string; sets: number }[];
+}
+
+interface Tally {
+  sets: number;
+  weighted: number;
+  last: string;
+}
+const tally = (): Tally => ({ sets: 0, weighted: 0, last: "" });
+
+/** Sets per group and per region, as muscleLoad describes. */
+function tallies(entries: SummaryEntry[], asOf?: string) {
+  const groups = new Map<string, Tally & { own: boolean }>();
+  const regions = new Map<Region, Tally>();
+  const count = (into: Tally, sets: number, fresh: number, weight: number, day: string) => {
+    into.sets += sets * weight;
+    into.weighted += sets * fresh * weight;
+    if (day > into.last) into.last = day;
+  };
+  for (const entry of entries) {
+    const day = dayKey(entry.performed_at);
+    const sets = workingSets(setsOf(entry)).length;
+    const fresh = asOf ? freshness(daysBetween(day, asOf)) : 1;
+    const w = exerciseWeights(entry.exercise);
+    for (const [group, weight] of w.groups) {
+      const into = groups.get(group) ?? { ...tally(), own: false };
+      count(into, sets, fresh, weight, day);
+      if (!w.viaFullBody) into.own = true;
+      groups.set(group, into);
+    }
+    for (const [region, weight] of w.regions) {
+      const into = regions.get(region) ?? tally();
+      count(into, sets, fresh, weight, day);
+      regions.set(region, into);
+    }
+  }
+  return { groups, regions };
 }
 
 /**
  * Load per main muscle group from exactly the entries given: one day, or 7 days
- * (acuteWindow). Shaded relative to the
- * most-loaded group. A full-body set counts half toward every group; "Other" toward none.
+ * (acuteWindow). Each set counts toward the muscles its exercise works: fully for primary, half
+ * for secondary (lib/muscles.ts, which also covers exercises without muscles). A group gets its
+ * most-worked muscle's share, so a squat is one set of legs. Shaded relative to the most-loaded
+ * group.
  *
  * With `asOf` (the week view: today, or a past week's Sunday), each set is weighted by
  * freshness(days before asOf), the EWMA decay above, so recent work counts more. A day is a
  * single day, so it passes no `asOf`.
  */
 export function muscleLoad(entries: SummaryEntry[], asOf?: string): GroupLoad[] {
-  const own = new Map<string, { sets: number; weighted: number; last: string }>();
-  const body = { sets: 0, weighted: 0, last: "" };
-  for (const entry of entries) {
-    const day = dayKey(entry.performed_at);
-    const sets = workingSets(setsOf(entry)).length;
-    const weighted = sets * (asOf ? freshness(daysBetween(day, asOf)) : 1);
-    const group = entry.exercise.muscle_group;
-    // Cardio has no sets to shade with; "Other" belongs to no group.
-    if (group === "Other" || group === CARDIO) continue;
-    const into = group === "Full body" ? body : own.get(group) ?? { sets: 0, weighted: 0, last: "" };
-    into.sets += sets;
-    into.weighted += weighted;
-    if (day > into.last) into.last = day;
-    if (group !== "Full body") own.set(group, into);
-  }
+  const { groups, regions } = tallies(entries, asOf);
   const rows = MAIN_GROUPS.map((group) => {
-    const g = own.get(group);
-    const last = [g?.last ?? "", body.last].sort().at(-1) || null;
+    const g = groups.get(group);
+    const muscles = REGIONS.filter((r) => GROUP_OF[r] === group && regions.get(r)?.sets)
+      .map((region) => ({ region, label: REGION_LABELS[region], sets: regions.get(region)!.sets }))
+      .sort((a, b) => b.sets - a.sets);
     return {
       group,
-      sets: (g?.sets ?? 0) + body.sets / 2,
-      weighted: (g?.weighted ?? 0) + body.weighted / 2,
-      viaFullBody: !g && body.sets > 0,
-      lastDay: last,
+      sets: g?.sets ?? 0,
+      weighted: g?.weighted ?? 0,
+      viaFullBody: !!g?.sets && !g.own,
+      lastDay: g?.last || null,
+      muscles,
     };
   });
   const max = Math.max(0, ...rows.map((r) => r.weighted));
   return rows.map((r) => ({ ...r, intensity: max ? r.weighted / max : 0 }));
 }
 
-/** "6 sets", "1 set", "1.5 sets" (half sets come from full-body work), or "Not trained". */
+/** The body map's shading: each region's (freshness-weighted) sets against the most-loaded
+ *  region's, 0 to 1, counted as muscleLoad counts them. */
+export function regionHeat(entries: SummaryEntry[], asOf?: string): Record<Region, number> {
+  const { regions } = tallies(entries, asOf);
+  const max = Math.max(0, ...[...regions.values()].map((r) => r.weighted));
+  return Object.fromEntries(REGIONS.map((r) => [r, max ? (regions.get(r)?.weighted ?? 0) / max : 0])) as Record<
+    Region,
+    number
+  >;
+}
+
+/** "6 sets", "1 set", "1.5 sets" (half sets come from secondary muscles and full-body work), or
+ *  "Not trained". */
 export function loadLabel(sets: number): string {
   if (sets <= 0) return "Not trained";
-  const n = Number.isInteger(sets) ? String(sets) : sets.toFixed(1);
-  return `${n} ${sets === 1 ? "set" : "sets"}`;
+  return `${setCount(sets)} ${sets === 1 ? "set" : "sets"}`;
 }
+
+/** 6 → "6", 2.5 → "2.5". */
+export const setCount = (sets: number) => (Number.isInteger(sets) ? String(sets) : sets.toFixed(1));
 
 // ---------------------------------------------------------------------------------------------
 // Trend: each muscle group's last 7 days against its own usual (Pro; Grant, 2026-12-10)
@@ -324,7 +371,7 @@ export interface GroupTrends {
 
 /**
  * Compares each group's acute load with its chronic load as of a day, from sets (counted as
- * muscleLoad does). `entries` should cover TREND_HISTORY_DAYS up to `asOf`.
+ * muscleLoad does, primary and secondary muscles included). `entries` should cover TREND_HISTORY_DAYS up to `asOf`.
  *
  * The plain ratio swings with the day of the week: legs once a week, never changing, reads 1.64
  * on leg day and 0.45 six days later. So both sides are averaged over the last 7 days, which makes
@@ -333,8 +380,8 @@ export interface GroupTrends {
  */
 export function groupTrends(entries: SummaryEntry[], asOf: string, now = today()): GroupTrends {
   const counted = entries
-    .map((e) => ({ day: dayKey(e.performed_at), group: e.exercise.muscle_group, sets: workingSets(setsOf(e)).length }))
-    .filter((e) => e.sets && e.day <= asOf && e.group !== "Other" && e.group !== CARDIO);
+    .map((e) => ({ day: dayKey(e.performed_at), groups: exerciseWeights(e.exercise).groups, sets: workingSets(setsOf(e)).length }))
+    .filter((e) => e.sets && e.day <= asOf && e.groups.size);
   const first = counted.reduce((min, e) => (e.day < min ? e.day : min), asOf);
   const lastIndex = daysBetween(first, asOf);
   if (lastIndex < CHRONIC_DAYS) return { ready: false, ratios: {} };
@@ -342,8 +389,8 @@ export function groupTrends(entries: SummaryEntry[], asOf: string, now = today()
   const ratios: GroupTrends["ratios"] = {};
   for (const group of MAIN_GROUPS) {
     const work = counted
-      .filter((e) => e.group === group || e.group === "Full body")
-      .map((e) => ({ at: daysBetween(first, e.day), sets: e.group === group ? e.sets : e.sets / 2 }));
+      .filter((e) => e.groups.has(group))
+      .map((e) => ({ at: daysBetween(first, e.day), sets: e.sets * e.groups.get(group)! }));
     const end = asOf === now && !work.some((w) => w.at === lastIndex) ? lastIndex - 1 : lastIndex;
     if (!work.some((w) => w.at > end - CHRONIC_DAYS)) continue;
 

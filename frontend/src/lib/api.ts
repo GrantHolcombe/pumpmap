@@ -173,7 +173,7 @@ export interface RoutineShare {
 /** What anyone with a link sees. */
 export interface SharedRoutine {
   name: string;
-  exercises: Pick<Exercise, "name" | "equipment" | "muscle_group">[];
+  exercises: Pick<Exercise, "name" | "equipment" | "muscle_group" | "primary_muscles" | "secondary_muscles">[];
 }
 
 export interface RecentExercise {
