@@ -35,7 +35,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import type { Muscle } from "./api";
-import { poseAt, type Demo } from "./demos";
+import { poseAt, type Demo, type PadOn } from "./demos";
 import { muscleLevels, regionAt, type Landmarks } from "./muscle-map";
 import { BODY, DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
 
@@ -113,6 +113,8 @@ interface Rig {
   floorY: number;
   /** Where the hips are at rest (the root of the spine). */
   hipRest: Vector3;
+  /** For a demo placed in its poses' own frame (Demo.frame): the start's left ankle there. */
+  startAnkle?: V;
   ankleRest: Vector3;
   /** The figure's left and forward in the model's space (up is +Y in both). */
   left: Vector3;
@@ -229,7 +231,7 @@ const FINGERS = ["f_index", "f_middle", "f_ring", "f_pinky"];
 const FINGER_CURL = [70, 95, 70]; // degrees at each knuckle: a fist around a bar
 const THUMB_CURL = [15, 35, 45];
 
-function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hold" | "hands" | "ground" | "cycle" | "palmR"> = {}) {
+function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hold" | "hands" | "ground" | "cycle" | "palmR" | "frame"> = {}) {
   for (const [name, q] of rig.rest) rig.bones.get(name)!.quaternion.copy(q);
   rig.root.position.set(0, 0, 0);
   rig.root.updateMatrixWorld(true);
@@ -300,12 +302,14 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hol
     const flat = (v: Vector3) => v.setY(0).normalize();
     const r = restWorld(rig, `foot.${k}`);
     const dir = toModel(rig, s.dirs[`foot.${k}`]!).normalize();
-    const want = flat(dir.clone());
+    const leg0 = s.legs[k === "L" ? 0 : 1]!;
+    // Tipped toes-up past vertical (a leg press's platform), the foot still faces forward.
+    const want = leg0.pitch !== undefined && leg0.pitch < -90 ? flat(dir.clone()).negate() : flat(dir.clone());
     const yaw = new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want);
     const leg = s.legs[k === "L" ? 0 : 1]!;
     setWorld(rig.bones.bone(`foot.${k}`), new Quaternion().setFromUnitVectors(want, dir).multiply(yaw).multiply(r));
     // Up on the toes, they bend at the ball and lie flat.
-    if (leg.pitch && leg.pitch < 90) setWorld(rig.bones.bone(`toe.${k}`), yaw.clone().multiply(restWorld(rig, `toe.${k}`)));
+    if (leg.pitch && leg.pitch > 0 && leg.pitch < 90) setWorld(rig.bones.bone(`toe.${k}`), yaw.clone().multiply(restWorld(rig, `toe.${k}`)));
   }
   // Keep the left ankle where it stands at rest, so the feet stay put.
   const ankle = rig.bones.bone("foot.L").getWorldPosition(new Vector3());
@@ -322,7 +326,14 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hol
       rig.root.position.z -= hip.z - rig.hipRest.z;
     }
     rig.root.updateMatrixWorld(true);
-    rig.root.position.y += rig.floorY - lowest(rig);
+    rig.root.position.y += rig.floorY + (demo.raise ?? 0) * u - lowest(rig);
+    rig.root.updateMatrixWorld(true);
+  }
+  if (demo.frame && rig.startAnkle) {
+    // On a machine: the body goes where the pose's own frame puts it, not on the left foot.
+    const a = s.legs[0]!.end;
+    const o = rig.startAnkle;
+    rig.root.position.add(toModel(rig, [a[0] - o[0], a[1] - BODY.ankle, a[2] - o[2]]).multiplyScalar(u));
     rig.root.updateMatrixWorld(true);
   }
   if (demo.hold) {
@@ -692,7 +703,23 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     };
   };
   const cables: { pulley: Vector3; grip: "rope" | "bar" | "left" | "right"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
+  const pads: { on: PadOn; meshes: Mesh[] }[] = [];
+  const levers: { pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
+  const unit = new BoxGeometry(1, 1, 1);
   for (const g of demo.gear ?? []) {
+    if (g.kind === "pad") {
+      const n = g.on === "kneesOut" || g.on === "kneesIn" || g.on === "shoulders" ? 2 : 1;
+      const round = g.on === "shins" || g.on === "heels" || g.on === "thighs";
+      const meshes = Array.from({ length: n }, () => new Mesh(round ? new CylinderGeometry(5 * u, 5 * u, 1, 24) : unit, mat));
+      group.add(...meshes);
+      fixed.push(...meshes);
+      pads.push({ on: g.on, meshes });
+    }
+    if (g.kind === "lever") {
+      const handles = [0, 1].map(() => new Mesh(new CylinderGeometry(1.4 * u, 1.4 * u, 14 * u, 16), barMat));
+      group.add(...handles);
+      levers.push({ pivots: g.pivots.map((p) => floorAt(rig, p)), handles, arms: g.bare ? [] : [rod(1.6, barMat), rod(1.6, barMat)] });
+    }
     if (g.kind === "bench") {
       const [w, d] = g.size ?? [28, 40];
       fixed.push(box(w, g.top[1], d, [g.top[0], g.top[1] / 2, g.top[2]]));
@@ -704,7 +731,13 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     }
     if (g.kind === "cable") {
       const back = g.stack ?? [0, 0, -1];
-      if (g.post) {
+      if (typeof g.post === "number") {
+        // A column out along `stack`, and a boom over to the pulley.
+        const d = g.post;
+        box(8, g.pulley[1] + 10, 8, [g.pulley[0] + d * back[0], (g.pulley[1] + 10) / 2, g.pulley[2] + d * back[2]]);
+        box(Math.abs(back[0]) > 0.5 ? d : 6, 6, Math.abs(back[0]) > 0.5 ? 6 : d, [g.pulley[0] + (d / 2) * back[0], g.pulley[1] + 6, g.pulley[2] + (d / 2) * back[2]]);
+        box(9, 12, 9, [g.pulley[0], g.pulley[1], g.pulley[2]]);
+      } else if (g.post) {
         box(6, 200, 6, [g.pulley[0] + 6 * back[0], 100, g.pulley[2] + 6 * back[2]]);
         box(9, 12, 9, [g.pulley[0] + 3 * back[0], g.pulley[1], g.pulley[2] + 3 * back[2]]);
       } else box(Math.abs(back[0]) > 0.5 ? 24 : 34, 200, Math.abs(back[0]) > 0.5 ? 34 : 24, [g.pulley[0] + 14 * back[0], 100, g.pulley[2] + 14 * back[2]]);
@@ -732,6 +765,114 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     group,
     fixed,
     place(rig) {
+      const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+      const hipsAcross = at("thigh.L").sub(at("thigh.R")).normalize();
+      /** Turn a mesh so its local y runs along `y` (and its z toward `z`, when given). */
+      const aim = (m: Mesh, y: Vector3, z?: Vector3) => {
+        if (!z) return void m.quaternion.setFromUnitVectors(Y, y.clone().normalize());
+        const yy = y.clone().normalize();
+        const zz = z.clone().addScaledVector(yy, -z.dot(yy)).normalize();
+        m.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(yy, zz), yy, zz));
+      };
+      for (const { on, meshes } of pads) {
+        const leg = (k: "L" | "R") => {
+          const knee = at(`shin.${k}`);
+          const ankle = at(`foot.${k}`);
+          const d = ankle.clone().sub(knee).normalize();
+          const t = at(`toe.${k}`).sub(ankle);
+          const front = t.addScaledVector(d, -t.dot(d)).normalize();
+          return { hip: at(`thigh.${k}`), knee, ankle, d, front, toe: at(`toe.${k}`) };
+        };
+        const [L, R] = [leg("L"), leg("R")];
+        const mid = (f: (l: ReturnType<typeof leg>) => Vector3) => f(L).add(f(R)).multiplyScalar(0.5);
+        const roller = (c: Vector3) => {
+          const m = meshes[0]!;
+          m.position.copy(c);
+          aim(m, hipsAcross);
+          m.scale.set(1, 44 * u, 1);
+        };
+        if (on === "shins") roller(mid((l) => l.ankle.clone().addScaledVector(l.d, -9 * u).addScaledVector(l.front, 10.5 * u)));
+        if (on === "heels") roller(mid((l) => l.ankle.clone().addScaledVector(l.d, -3 * u).addScaledVector(l.front, -10 * u)));
+        if (on === "thighs")
+          roller(
+            mid((l) => {
+              const d = l.knee.clone().sub(l.hip).normalize();
+              const up = Y.clone().addScaledVector(d, -d.y).normalize();
+              return l.knee.clone().addScaledVector(d, -12 * u).addScaledVector(up, 13.5 * u);
+            }),
+          );
+        if (on === "kneesOut" || on === "kneesIn")
+          [L, R].forEach((l, i) => {
+            const out = hipsAcross.clone().multiplyScalar(i ? -1 : 1);
+            const m = meshes[i]!;
+            m.position.copy(l.knee).addScaledVector(out, (on === "kneesOut" ? 11 : -9.5) * u);
+            aim(m, l.knee.clone().sub(l.hip), out);
+            m.scale.set(16 * u, 22 * u, 4 * u);
+          });
+        if (on === "shoulders") {
+          const up = at("spine.004").sub(at("spine")).normalize();
+          (["L", "R"] as const).forEach((k, i) => {
+            const m = meshes[i]!;
+            m.position.copy(at(`upper_arm.${k}`)).addScaledVector(up, 9 * u).addScaledVector(hipsAcross, (i ? 3 : -3) * u);
+            aim(m, up, toModel(rig, [0, 0, 1]));
+            m.scale.set(12 * u, 5 * u, 18 * u);
+          });
+        }
+        if (on === "knees") {
+          // Kneeling on it: under the shins, from the knees back.
+          const m = meshes[0]!;
+          const along = mid((l) => l.ankle.clone().sub(l.knee)).setY(0).normalize();
+          m.position.copy(mid((l) => l.knee.clone().lerp(l.ankle, 0.4))).addScaledVector(Y, -7.5 * u);
+          aim(m, Y, along);
+          m.scale.set(44 * u, 5 * u, 30 * u);
+        }
+        if (on === "kneeL") {
+          // Behind the thigh just above the knee (the side the shin folds to): the kickback
+          // machine's arm, which the leg pushes.
+          const d = L.knee.clone().sub(L.hip).normalize();
+          const fold = L.ankle.clone().sub(L.knee);
+          const under = fold.addScaledVector(d, -fold.dot(d)).normalize();
+          const m = meshes[0]!;
+          m.position.copy(L.knee).addScaledVector(d, -14 * u).addScaledVector(under, 9 * u);
+          aim(m, under, d);
+          m.scale.set(16 * u, 4 * u, 14 * u);
+        }
+        if (on === "back") {
+          // A sled's back pad, along the spine behind it, moving with the body.
+          const hip = at("spine");
+          const top = at("spine.004");
+          const up = top.clone().sub(hip).normalize();
+          const fwd = new Vector3().crossVectors(hipsAcross, up).normalize();
+          const m = meshes[0]!;
+          m.position.copy(hip).lerp(top, 0.5).addScaledVector(fwd, -15.5 * u);
+          aim(m, fwd, up);
+          m.scale.set(34 * u, 6 * u, 60 * u);
+        }
+        if (on === "soles") {
+          // Flat under both soles: the foot's underside, from heel to toes.
+          // Along the sole: the rest pose's forward, turned as the foot is (the bone itself
+          // runs down from the ankle to the ball, steeper than the sole).
+          const sole = (k: "L" | "R") =>
+            rig.fwd.clone().applyQuaternion(rig.bones.bone(`foot.${k}`).getWorldQuaternion(new Quaternion()).multiply(restWorld(rig, `foot.${k}`).clone().invert()));
+          const fd = sole("L").add(sole("R")).normalize();
+          let nrm = new Vector3().crossVectors(hipsAcross, fd).normalize();
+          if (nrm.dot(mid((l) => l.knee.clone().sub(l.ankle))) < 0) nrm.negate();
+          const m = meshes[0]!;
+          m.position.copy(mid((l) => l.ankle)).addScaledVector(fd, 6 * u).addScaledVector(nrm, -9 * u);
+          aim(m, nrm, fd);
+          m.scale.set(60 * u, 3 * u, 42 * u);
+        }
+      }
+      for (const { pivots, handles, arms } of levers)
+        (["L", "R"] as const).forEach((k, i) => {
+          const g = gripPoint(rig, k);
+          const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
+          handles[i]!.position.copy(g);
+          aim(handles[i]!, along);
+          // The arm leaves from the handle's end nearer its pivot.
+          const ends = [-7, 7].map((e) => g.clone().addScaledVector(along, e * u));
+          arms[i]?.(ends[0]!.distanceTo(pivots[i]!) < ends[1]!.distanceTo(pivots[i]!) ? ends[0]! : ends[1]!, pivots[i]!);
+        });
       for (const { pulley, grip, rope, rods } of cables) {
         const gl = gripPoint(rig, "L");
         const gr = gripPoint(rig, "R");
@@ -855,6 +996,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
   try {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const rig = await loadRig(colors);
+    rig.startAnkle = demo.frame ? skeleton(poseAt(demo, 0)).legs[0]!.end : undefined;
     const shade = showMuscles(rig, muscles, colors.muscle, demo.oneSide);
     const scene = new Scene();
     scene.add(new HemisphereLight(0xffffff, 0x888888, 1.6));
