@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BODY, LOOP_MS, camera, dot, len, mix, progress, skeleton, standing, sub, type Pose } from "./pose3d";
+import { BODY, LOOP_MS, add, camera, dot, len, mix, progress, skeleton, standing, sub, type ArmPlace, type Pose, type V } from "./pose3d";
 
 const STAND: Pose = {
   torso: 0,
@@ -69,7 +69,20 @@ describe("the loop", () => {
     const m = mix(a, b, 0.5);
     expect(m.torso).toBe(20);
     expect(m.hip).toEqual([0, 70, -10]);
-    expect(m.arms).toEqual({ hand: [5, 10, 15], pole: [0, -1, 0] });
+    expect(m.arms).toMatchObject({ pole: [0, -1, 0] });
+  });
+
+  it("swings a placed hand around the shoulder, so a straight arm stays straight", () => {
+    const shoulder: V = [BODY.shoulderSpan, BODY.torso - BODY.shoulderDrop, 0];
+    const reach = 60;
+    const a: Pose = { ...STAND, arms: { hand: add(shoulder, [0, -reach, 0]), pole: [0, 0, -1] } };
+    const b: Pose = { ...STAND, arms: { hand: add(shoulder, [0, 0, reach]), pole: [0, 0, -1] } };
+    for (const t of [0.25, 0.5, 0.75]) {
+      const hand = (mix(a, b, t).arms as ArmPlace).hand;
+      expect(len(sub(hand, shoulder))).toBeCloseTo(reach);
+    }
+    const half = (mix(a, b, 0.5).arms as ArmPlace).hand;
+    close(sub(half, shoulder), [0, -reach * Math.SQRT1_2, reach * Math.SQRT1_2]);
   });
 
   it("holds at each end, eases between, and comes back", () => {

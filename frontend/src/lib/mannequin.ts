@@ -29,8 +29,8 @@ import {
 } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
-import type { Demo } from "./demos";
-import { DEFAULT_VIEW, VIEWS, camera, mix, skeleton, type Skeleton, type V, type View } from "./pose3d";
+import { poseAt, type Demo } from "./demos";
+import { DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
 
 export interface Colors {
   body: string;
@@ -304,7 +304,7 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
 /** Where the demo is between start (0) and end (1). */
 function at(demo: Demo, t: number): { s: Skeleton; palm: V } {
   const [a, b] = demo.palm;
-  return { s: skeleton(mix(demo.start, demo.end, t)), palm: a.map((x, i) => x + (b[i]! - x) * t) as V };
+  return { s: skeleton(poseAt(demo, t)), palm: a.map((x, i) => x + (b[i]! - x) * t) as V };
 }
 
 /** Set up a demo on a canvas. Throws when the device has no WebGL. */

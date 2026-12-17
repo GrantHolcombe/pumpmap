@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEMOS } from "./demos";
-import { BODY, len, mix, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
+import { DEMOS, keyframes, poseAt } from "./demos";
+import { BODY, len, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
 
 // Catalog names, first column of exercises.csv (quoted when it has a comma).
 const csv = readFileSync(new URL("../../../backend/catalog/exercises.csv", import.meta.url), "utf8");
@@ -46,12 +46,11 @@ describe("exercise demos", () => {
   });
 
   it.each(entries)("%s stays within what a body can do", (_, demo) => {
-    expect(outOfLimits(demo.start)).toEqual([]);
-    expect(outOfLimits(demo.end)).toEqual([]);
+    for (const p of keyframes(demo)) expect(outOfLimits(p)).toEqual([]);
   });
 
   it.each(entries)("%s: placed hands and feet are where the pose says (within reach)", (_, demo) => {
-    for (const p of [demo.start, demo.end]) {
+    for (const p of keyframes(demo)) {
       const s = skeleton(p);
       if ("hand" in p.arms) {
         const reach = len(sub(s.arms[0]!.tip, s.arms[0]!.root));
@@ -64,7 +63,7 @@ describe("exercise demos", () => {
   it.each(entries)("%s keeps both feet flat on the floor, where they started", (_, demo) => {
     const first = standing(skeleton(demo.start));
     for (const t of STEPS) {
-      const s = standing(skeleton(mix(demo.start, demo.end, t)));
+      const s = standing(skeleton(poseAt(demo, t)));
       for (const [i, leg] of s.legs.entries()) {
         expect(leg.end[1], `ankle ${i} at ${t}`).toBeCloseTo(BODY.ankle, 0);
         expect(len(sub(leg.end, first.legs[i]!.end)), `ankle ${i} moved at ${t}`).toBeLessThan(1);
@@ -80,7 +79,7 @@ describe("exercise demos", () => {
   it.each(entries)("%s follows its cues through the whole rep", (_, demo) => {
     const problems: string[] = [];
     for (const t of STEPS) {
-      const s = standing(skeleton(mix(demo.start, demo.end, t)));
+      const s = standing(skeleton(poseAt(demo, t)));
       for (const c of demo.cues) {
         const p = c.check?.(s, t);
         if (p) problems.push(`${c.says} At ${t}: ${p}`);
