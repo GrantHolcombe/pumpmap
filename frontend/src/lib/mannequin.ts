@@ -236,6 +236,18 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hol
     if (!b || !d) continue;
     b.updateWorldMatrix(true, false);
     b.getWorldQuaternion(wq);
+    if (bone.startsWith("upper_arm") && s.shrug) {
+      // A shrug: the collarbone turns so the shoulder joint rises along the spine.
+      const sh = rig.bones.bone(`shoulder.${bone.slice(-1)}`);
+      sh.updateWorldMatrix(true, false);
+      const from = sh.getWorldPosition(new Vector3());
+      const joint = b.getWorldPosition(new Vector3());
+      const lift = toModel(rig, s.axes.y).normalize().multiplyScalar(s.shrug * (rig.height / HEIGHT_CM));
+      const turn = new Quaternion().setFromUnitVectors(joint.clone().sub(from).normalize(), joint.clone().add(lift).sub(from).normalize());
+      setWorld(sh, turn.multiply(sh.getWorldQuaternion(new Quaternion())));
+      b.updateWorldMatrix(true, false);
+      b.getWorldQuaternion(wq);
+    }
     const cur = Y.clone().applyQuaternion(wq);
     const along = toModel(rig, d).normalize();
     // An upper arm also turns about its length so the elbow folds toward the biceps (which

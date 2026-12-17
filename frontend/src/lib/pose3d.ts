@@ -79,6 +79,8 @@ export interface Pose {
   armsR?: ArmAngles | ArmPlace;
   /** Where the pelvis is, for planted legs (floor frame). */
   hip?: V;
+  /** How far both shoulders rise toward the ears (a shrug), along the spine. */
+  shrug?: number;
 }
 /** How far the toes turn out. */
 export const TOE_OUT = 8;
@@ -130,6 +132,8 @@ export interface Skeleton {
   legs: Limb[]; // left, right
   /** Bone directions for the model, by its bone names. */
   dirs: Record<string, V>;
+  /** How far the shoulders are raised (Pose.shrug). */
+  shrug: number;
 }
 
 const X: V = [1, 0, 0];
@@ -160,7 +164,7 @@ export function skeleton(p: Pose): Skeleton {
 
   const arms = ([1, -1] as const).map((s): Limb => {
     const k = s === 1 ? "L" : "R";
-    const root = tilt([s * B.shoulderSpan, B.torso - B.shoulderDrop, 0]);
+    const root = tilt([s * B.shoulderSpan, B.torso - B.shoulderDrop + (p.shrug ?? 0), 0]);
     let U: V;
     let F: V;
     const spec = s === 1 ? p.arms : (p.armsR ?? p.arms);
@@ -241,7 +245,7 @@ export function skeleton(p: Pose): Skeleton {
     return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch, planted: flatFoot !== undefined };
   });
 
-  return { hip, chest, neck, head, axes, arms, legs, dirs };
+  return { hip, chest, neck, head, axes, arms, legs, dirs, shrug: p.shrug ?? 0 };
 }
 
 /** The same skeleton moved so its left ankle stands at the ankle's height over the origin
@@ -309,6 +313,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
     legs: mixRecord(a.legs, b.legs, t),
     ...(a.legsR && b.legsR ? { legsR: mixRecord(a.legsR, b.legsR, t) } : {}),
     ...(a.hip && b.hip ? { hip: a.hip.map((x, i) => lerp(x, b.hip![i]!, t)) as V } : {}),
+    ...(a.shrug !== undefined || b.shrug !== undefined ? { shrug: lerp(a.shrug ?? 0, b.shrug ?? 0, t) } : {}),
   };
 }
 
