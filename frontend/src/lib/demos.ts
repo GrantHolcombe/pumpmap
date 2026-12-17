@@ -18,6 +18,8 @@ export type Prop =
   | "kettlebell-rack" // one kettlebell in the left hand, the bell resting on the back of the forearm
   | "goblet-dumbbell" // one dumbbell held upright at the chest, both hands under its top plate
   | "kettlebell" // one kettlebell held by its horns at the chest
+  | "kettlebell-carry" // one kettlebell carried at the side in the left hand
+  | "medicine-ball" // a medicine ball between the palms
   | "none"; // nothing in the hands
 
 /** Equipment that stays put through the rep, in the floor frame the cue checks see (the left
@@ -29,9 +31,12 @@ export type Gear =
   /** A cable column behind a pulley (its stack `stack` from the pulley, default behind it, -z),
    * the cable running to what the hands hold: a rope (default), a bar between the hands, or one
    * handle in the left or right hand. `post`: a slim upright instead of the weight stack, for a
-   * pulley in front of the figure, so the front view still shows the body. */
-  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "left" | "right"; stack?: V; post?: boolean }
-  | { kind: "wall"; z: number } // a wall behind the figure, its face at z
+   * pulley in front of the figure, so the front view still shows the body. `rope`: how long the
+   * rope's two tails are (default 14), so they part around the head when held beside it. */
+  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "left" | "right"; stack?: V; post?: boolean; rope?: number }
+  /** A wall, its face at z, `height` tall (default 190). `from`: drawn only above that height
+   * (a target high on a wall in front, so the front view still sees the body). */
+  | { kind: "wall"; z: number; height?: number; from?: number }
   | { kind: "smith" }; // a Smith machine's rails at the bar's ends: the bar rides up and down them
 
 export interface Cue {
@@ -52,6 +57,12 @@ export interface Demo {
   end: Pose;
   prop: Prop;
   gear?: Gear[];
+  /** On the floor: lying, kneeling or resting on forearms and toes. The lowest point of the
+   * body rests on the floor instead of the left foot standing on it. */
+  ground?: boolean;
+  /** A loop that runs start to end and round again (a walk in place), not out and back; the end
+   * repeats the start. With `ground`, the hips keep their place and the feet move under them. */
+  cycle?: boolean;
   /** How far above the floor the figure is, on a machine (its feet on a footplate). */
   raise?: number;
   /** Where the left hand's grip stays, in the floor frame, when the figure holds itself up by
@@ -66,6 +77,12 @@ export interface Demo {
   hands?: "flat";
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
    * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. */
+  /** The right palm, when it stays put while the left works (a one-arm exercise): given like
+   * `palm`, x out to its own side. */
+  palmR?: V;
+  /** A thrown ball (prop "medicine-ball"): it leaves the hands at t = `from`, reaches `at` (floor
+   * frame, the target) halfway, and is back in the hands at t = `to`. */
+  flight?: { from: number; to: number; at: V };
   palm: [V, V];
   cues: Cue[];
 }
@@ -1813,6 +1830,7 @@ const kettlebellPress: Demo = {
   end: { torso: 0, head: 0, hip: KB_HIP, arms: overShoulder(0, 20, [0.8, -0.2, 0.2]), armsR: HANG_AT_SIDES, legs: KB_FEET },
   prop: "kettlebell-rack",
   oneSide: true,
+  palmR: [-1, 0, 0], // the free hand stays as it hangs
   palm: [
     [-1, 0, 0],
     [-0.5, 0, 1],
@@ -2001,6 +2019,7 @@ const concentrationCurl: Demo = (() => {
     end: keys[keys.length - 1]!,
     prop: "dumbbell",
     oneSide: true,
+    palmR: [0, -1, 0], // the free hand stays flat on its thigh
     viewFrom: "left",
     gear: [seat(CONC_BASE)],
     palm: [
@@ -2743,11 +2762,15 @@ const facePull: Demo = {
 
 // Cable lateral raise: a handle on the low pulley, standing close to it (on the right), raised
 // out to the side until the upper arm is horizontal.
-const CABLE_LATERAL_BASE: Pose = { torso: 0, head: 0, arms: { hand: [0, 0, 0], pole: [0, 0, 1] }, armsR: { hand: [12, 8, 8], pole: [1, 0, -0.5] }, legs: { flex: 0, abd: 6, knee: 4, ankle: 0 } };
+// The free arm hangs relaxed at its side; the working hand starts across the front of the body,
+// in front of the hips rather than against them.
+const CABLE_LATERAL_BASE: Pose = { torso: 0, head: 0, arms: { hand: [0, 0, 0], pole: [0, 0, 1] }, armsR: { abd: 7, flex: 3, turn: 0, elbow: 8 }, legs: { flex: 0, abd: 6, knee: 4, ankle: 0 } };
 const cableLateralRaise: Demo = {
-  ...fromKeys(sweep(CABLE_LATERAL_BASE, [-0.42, -1, 0.3], [1, 0.02, 0.15], 59.5, [0, 0.4, -1])),
+  ...fromKeys(sweep(CABLE_LATERAL_BASE, [-0.3, -1, 0.62], [1, 0.02, 0.15], 59.5, [0, 0.4, -1])),
   prop: "none",
   oneSide: true,
+  viewFrom: "left", // the working arm is the left
+  palmR: [-1, 0, 0],
   gear: [{ kind: "cable", pulley: nearHips(CABLE_LATERAL_BASE, 12, 16, -52), grip: "left", stack: [-1, 0, 0] }],
   palm: [
     [-0.6, 0, 0.6],
@@ -2905,6 +2928,332 @@ const cableCurl: Demo = {
   ],
 };
 
+// --- Core, carries and full body --------------------------------------------------------------
+
+const SL_SIT_UP = "StrengthLog, Sit-Up: https://www.strengthlog.com/sit-up/";
+const SL_PLANK = "StrengthLog, Plank: https://www.strengthlog.com/plank/";
+const SL_SIDE_PLANK = "StrengthLog, Side Plank: https://www.strengthlog.com/side-plank/";
+const SL_CABLE_CRUNCH = "StrengthLog, Cable Crunch: https://www.strengthlog.com/cable-crunch/";
+const SL_WOOD_CHOP = "StrengthLog, Cable Machine Wood Chop (High to Low): https://www.strengthlog.com/cable-machine-wood-chop-high-to-low/";
+const SL_FARMERS_WALK = "StrengthLog, Farmers Walk: https://www.strengthlog.com/farmers-walk/";
+const LIFE_ONE_ARM_CARRY = "Experience Life, How to Do a Kettlebell Carry (one-arm carry): https://experiencelife.lifetime.life/article/break-it-down-how-to-do-a-kettlebell-carry/";
+const CF_WALL_BALL = "CrossFit, The Wall-Ball Shot: https://www.crossfit.com/essentials/the-wall-ball";
+
+const NO_ARMS = { abd: 0, flex: 0, turn: 0, elbow: 0 };
+/** Body in one line from head to heels: how far the hips bend off it, either way. */
+const hipBendOff = (s: Skeleton) => {
+  const l = s.legs[0]!;
+  return deg(mul(s.axes.y, -1), sub(l.end, l.root));
+};
+/** The torso-frame point of a figure-frame point, for any lean, roll and twist. */
+const intoTorso = (p: Pose, w: V): V => {
+  const s = skeleton(p);
+  const d = sub(w, s.hip);
+  return [dot(d, s.axes.x), dot(d, s.axes.y), dot(d, s.axes.z)];
+};
+/** The right arm's own frame mirrors x: a point for the right hand, given in the left's. */
+const mirrorX = (v: V): V => [-v[0], v[1], v[2]];
+
+// Plank: on the forearms and toes, elbows under the shoulders, one straight line head to heels.
+const PLANK_LEGS = { flex: 0, abd: 3, knee: 0, ankle: 0 };
+const PLANK_BODY = (lean: number): Pose => ({ torso: lean, head: 0, arms: NO_ARMS, legs: PLANK_LEGS });
+/** The lean that puts the shoulders an upper arm (and an elbow's thickness) over the toes. */
+const PLANK_LEAN = (() => {
+  let [lo, hi] = [60, 90];
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const s = skeleton(PLANK_BODY(mid));
+    if (s.arms[0]!.root[1] - s.legs[0]!.tip[1] > BODY.upperArm + 3) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+})();
+/** Forearms flat on the floor: the elbow straight under the shoulder, the forearm toward the head. */
+function onForearm(p: Pose, side: 0 | 1): ArmPlace {
+  const s = skeleton(p);
+  const sh = s.arms[side]!.root;
+  const elbow = add(sh, [0, -BODY.upperArm, 0]);
+  const ahead = norm(flat(s.axes.y));
+  const hand = add(elbow, mul(ahead, BODY.forearm + BODY.hand / 2)); // the hand point is the grip
+  const local = intoTorso(p, hand);
+  // The elbow bends back from the hand and down to the floor.
+  const pw = sub([0, -1, 0], mul(ahead, 0.4));
+  const pole: V = [dot(pw, s.axes.x), dot(pw, s.axes.y), dot(pw, s.axes.z)];
+  return { hand: side ? mirrorX(local) : local, pole: side ? mirrorX(pole) : pole };
+}
+const plankPose: Pose = (() => {
+  const p = PLANK_BODY(PLANK_LEAN);
+  return { ...p, head: -8, arms: onForearm(p, 0) };
+})();
+const plank: Demo = {
+  start: plankPose,
+  end: plankPose,
+  prop: "none",
+  ground: true,
+  hands: "flat",
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    {
+      says: "Rest on your elbows and feet, elbows directly under your shoulders.",
+      source: SL_PLANK,
+      check: (s) => {
+        const a = s.arms[0]!;
+        const off = len(flat(sub(a.mid, a.root)));
+        return off > 6 ? `elbow ${f1(off)} from under the shoulder` : undefined;
+      },
+    },
+    { says: "Make a straight line from head to heels: don't let your hips drop or rise.", source: SL_PLANK, check: (s) => (hipBendOff(s) > 8 ? `hips bent ${f1(hipBendOff(s))}° off the line` : undefined) },
+    { says: "Brace your stomach as if about to take a punch, and hold.", source: SL_PLANK },
+  ],
+};
+
+// Side plank: on the left forearm, feet stacked (Grant's call: StrengthLog staggers them, the
+// top foot in front), straight from head to feet.
+// The legs drawn together so the feet rest one on the other.
+const SIDE_PLANK_BODY = (roll: number): Pose => ({ torso: 0, roll, head: 0, arms: NO_ARMS, legs: { flex: 0, abd: -3, knee: 0, ankle: 0 } });
+const SIDE_PLANK_ROLL = (() => {
+  let [lo, hi] = [60, 90];
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    const s = skeleton(SIDE_PLANK_BODY(mid));
+    const feet = s.legs[0]!.end[1];
+    if (s.arms[0]!.root[1] - feet > BODY.upperArm + 1) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
+})();
+const sidePlankPose: Pose = (() => {
+  const p = SIDE_PLANK_BODY(SIDE_PLANK_ROLL);
+  // The top hand rests on the top hip.
+  return { ...p, arms: onForearm(p, 0), armsR: { hand: [17, 4, 4], pole: [1, 0, -0.6] } };
+})();
+const sidePlank: Demo = {
+  start: sidePlankPose,
+  end: sidePlankPose,
+  prop: "none",
+  ground: true,
+  hands: "flat",
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    {
+      says: "Lie on your side, leaning on one elbow.",
+      source: SL_SIDE_PLANK,
+      check: (s) => {
+        const a = s.arms[0]!;
+        const off = len(flat(sub(a.mid, a.root)));
+        return off > 6 ? `elbow ${f1(off)} from under the shoulder` : undefined;
+      },
+    },
+    { says: "Lift your hips and hold a straight line from your head to your feet, core braced.", source: SL_SIDE_PLANK, check: (s) => (hipBendOff(s) > 10 ? `hips bent ${f1(hipBendOff(s))}° off the line` : undefined) },
+  ],
+};
+
+// Sit-up: lying on the back, knees bent about 90°, feet anchored, hands in front of the chest;
+// the torso curls up and forward as far as it goes.
+const SIT_UP_LEGS: LegPlant = { ankle: [11, BODY.ankle, 52], pole: [0.1, 1, 0.3] };
+const SIT_UP_HANDS: ArmPlace = { hand: [6, 30, 17], pole: [1, -0.4, -0.2] };
+const sitUpPose = (torso: number, head: number): Pose => ({ torso, head, hip: [0, 11, 0], legs: SIT_UP_LEGS, arms: SIT_UP_HANDS });
+const sitUp: Demo = {
+  start: sitUpPose(-86, 4),
+  via: [sitUpPose(-40, -18)],
+  end: sitUpPose(12, -12),
+  prop: "none",
+  ground: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Lie on your back, knees bent to about 90°, feet anchored under something, hands in front of your chest.",
+      source: SL_SIT_UP,
+      check: (s) => (kneeBend(s) < 70 || kneeBend(s) > 110 ? `knee bent ${f1(kneeBend(s))}°` : undefined),
+    },
+    {
+      says: "Lift your upper body with your abs, bending forward as far as you can.",
+      source: SL_SIT_UP,
+      check: (s, t) => {
+        if (t === 0 && s.axes.y[1] > 0.2) return "not lying back at the start";
+        return t === 1 && s.axes.y[2] < 0 ? "torso not past upright at the top" : undefined;
+      },
+    },
+    { says: "Then lower back to the start.", source: SL_SIT_UP },
+  ],
+};
+
+// Cable crunch: kneeling a few feet from a high pulley, facing it, the rope at either side of
+// the head; the upper body bends forward by the abs, the hips staying put.
+// Kneeling with the toes tucked under: the foot stands on the balls of the toes.
+const KNEEL_LEGS: LegPlant = { ankle: [11, BODY.ankle + BODY.ball * Math.sin((75 * Math.PI) / 180), -41], pole: [0.1, -0.2, 1], pitch: 75 };
+const KNEEL_HIP: V = [0, 49, -1];
+const crunchPose = (torso: number): Pose => ({ torso, head: torso / 4, hip: KNEEL_HIP, legs: KNEEL_LEGS, arms: { hand: [10, 68, 12], pole: [0.2, -1, 0.6] } });
+const cableCrunch: Demo = {
+  start: crunchPose(10),
+  end: crunchPose(64),
+  prop: "none",
+  ground: true,
+  gear: [{ kind: "cable", pulley: nearHips(crunchPose(10), 205, 130), stack: [0, 0, 1], post: true, rope: 34 }],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Fasten a rope high on the pulley and kneel a few feet away, facing it.", source: SL_CABLE_CRUNCH, check: (s) => (kneeBend(s) < 70 ? `knee bent only ${f1(kneeBend(s))}°` : undefined) },
+    {
+      says: "Hold the rope on either side of your head the whole way.",
+      source: SL_CABLE_CRUNCH,
+      check: (s) => {
+        const d = len(sub(s.arms[0]!.tip, s.head));
+        return d > 18 ? `hand ${f1(d)} from the head` : undefined;
+      },
+    },
+    { says: "Bend your upper body forward by contracting your abs, then return with control.", source: SL_CABLE_CRUNCH, check: (s, t) => (t === 1 && leanOf(s) < 55 ? `torso only ${f1(leanOf(s))}° forward` : undefined) },
+  ],
+};
+
+// Wood chop, high to low: side-on to a high pulley (on the right), the handle in both hands;
+// almost straight arms sweep it diagonally down across the body as the torso turns.
+const CHOP_LEGS: LegPlant = { ankle: [24, BODY.ankle, 0], pole: [0.4, 0, 1], toeOut: 12 };
+/** Where both hands meet on one handle, along a torso-frame direction from between the
+ * shoulders, the arms nearly straight (each reaches `reach` from its shoulder). */
+const meetAt = (dir: V, reach = 60.4): V => add([0, SHOULDER[1], 0], mul(norm(dir), Math.sqrt(reach * reach - SHOULDER[0] * SHOULDER[0])));
+/** Both hands on the one handle, at a torso-frame point. */
+const bothHands = (p: Pose, at: V): Pose => ({ ...p, arms: { hand: at, pole: [0.5, -0.8, -0.3] }, armsR: { hand: mirrorX(at), pole: [-0.5, -0.8, -0.3] } });
+const chopPose = (twist: number, at: V, torso: number): Pose => bothHands({ torso, twist, head: 0, hip: [0, 86, 0], legs: CHOP_LEGS, arms: NO_ARMS }, at);
+const CHOP_START = chopPose(-50, meetAt([0, 0.62, 0.78]), 0);
+const cableWoodchopper: Demo = {
+  start: CHOP_START,
+  end: chopPose(40, meetAt([0, -0.82, 0.57]), 14),
+  prop: "none",
+  viewFrom: "left",
+  gear: [{ kind: "cable", pulley: nearHips(CHOP_START, 200, 10, -80), grip: "left", stack: [-1, 0, 0] }],
+  palm: [
+    [-0.5, 0, 1],
+    [0, -0.3, -1],
+  ],
+  cues: [
+    { says: "Fasten a handle as high as it goes, grip it with both hands and stand side-on to the pulley.", source: SL_WOOD_CHOP },
+    { says: "Keep your arms almost straight.", source: SL_WOOD_CHOP, check: (s) => (elbowBend(s) > 35 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+    {
+      says: "Sweep the handle diagonally down across your body, like chopping, then return under control.",
+      source: SL_WOOD_CHOP,
+      check: (s, t) => {
+        if (t === 0 && barAt(s)[1] < s.neck[1]) return "hands not above the shoulders at the start";
+        if (t === 1 && barAt(s)[0] < s.hip[0]) return "hands not across to the far side at the end";
+        return undefined;
+      },
+    },
+  ],
+};
+
+// Carries: walking in place, short steps, standing tall. Keys: the left heel down, passing on
+// the left, the right heel down, passing on the right, and round again.
+const stride = (front: number, back: number) => ({
+  strike: { flex: front, abd: 3, knee: 3, ankle: 8 },
+  push: { flex: -back, abd: 3, knee: 12, ankle: -12 },
+  stance: { flex: 0, abd: 3, knee: 5, ankle: 0 },
+  swing: { flex: front * 0.9, abd: 3, knee: 40, ankle: 4 },
+});
+function walk(base: Omit<Pose, "legs">, front = 16, back = 12): Pick<Demo, "start" | "via" | "end"> {
+  const w = stride(front, back);
+  const at = (l: object, r: object): Pose => ({ ...base, legs: l as Pose["legs"], legsR: r as Pose["legs"] });
+  const a = at(w.strike, w.push);
+  return { start: a, via: [at(w.stance, w.swing), at(w.push, w.strike), at(w.swing, w.stance)], end: a };
+}
+const CARRY_ARMS = { abd: 7, flex: 2, turn: 0, elbow: 4 };
+const tallCue = (source: string) => ({
+  says: "Keep your body straight, without leaning forward.",
+  source,
+  check: (s: Skeleton) => (leanOf(s) > 6 ? `torso ${f1(leanOf(s))}° forward` : undefined),
+});
+const farmersCarry: Demo = {
+  ...walk({ torso: 1, head: 0, arms: CARRY_ARMS }),
+  prop: "dumbbells",
+  ground: true,
+  cycle: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Grip the handles, brace your core slightly and lift the weights.", source: SL_FARMERS_WALK },
+    tallCue(SL_FARMERS_WALK),
+    { says: "Walk forward in small steps, taking longer strides as you speed up.", source: SL_FARMERS_WALK },
+    { says: "Lower the weights in a controlled way at the end.", source: SL_FARMERS_WALK },
+  ],
+};
+const suitcaseCarry: Demo = {
+  ...walk({ torso: 1, head: 0, arms: { ...CARRY_ARMS, abd: 13 }, armsR: { abd: 6, flex: 4, turn: 0, elbow: 10 } }),
+  prop: "kettlebell-carry",
+  ground: true,
+  cycle: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Carry a weight in one hand only, at your side.", source: LIFE_ONE_ARM_CARRY },
+    {
+      says: "Stand tall and brace your core: don't let the weight pull you into a side bend.",
+      source: LIFE_ONE_ARM_CARRY,
+      check: (s) => {
+        const tip = Math.abs(s.arms[0]!.root[1] - s.arms[1]!.root[1]);
+        return tip > 2 ? `shoulders ${f1(tip)} apart in height` : undefined;
+      },
+    },
+    { says: "Take small, quick steps, heel to toe, then set the weight down with control.", source: LIFE_ONE_ARM_CARRY },
+  ],
+};
+
+// Wall-ball shot: from the bottom of a front squat, the ball low at the chest with the elbows
+// down; the legs drive up, the hips and knees extend, and the arms push the ball up to the target.
+const WALL_BALL_RACK: ArmPlace = { hand: [12, 30, 24], pole: [0.25, -1, 0] };
+const WALL_BALL_LEGS = GOBLET_STANCE;
+/** Where the wall's face is, an arm's length or so in front. */
+const WALL_BALL_FACE = 71;
+const wallBallBottom: Pose = { torso: 24, head: -18, hip: [0, 38, -14], arms: WALL_BALL_RACK, legs: WALL_BALL_LEGS };
+const wallBallMid: Pose = { torso: 6, head: -10, hip: [0, 80, -3], arms: { hand: [12, 52, 26], pole: [0.4, -1, 0] }, legs: WALL_BALL_LEGS };
+const wallBallTop: Pose = { torso: -2, head: -20, hip: [0, 90.7, 1], arms: { hand: [12, 99, 17], pole: [1, -0.4, 0] }, legs: WALL_BALL_LEGS };
+// One loop: drive up out of the squat, release, the ball flies to the target and back while the
+// arms stay up, catch, and straight back down into the squat (and round again).
+const WALL_BALL_TARGET: V = (() => {
+  const h = bodyOf(wallBallTop).hip;
+  return [h[0], 274, WALL_BALL_FACE - 12]; // 9 feet up, the ball touching the wall
+})();
+const wallBall: Demo = {
+  start: wallBallBottom,
+  via: [wallBallMid, wallBallTop, wallBallTop, wallBallTop, wallBallMid],
+  end: wallBallBottom,
+  cycle: true,
+  flight: { from: 2 / 6, to: 4 / 6, at: WALL_BALL_TARGET },
+  prop: "medicine-ball",
+  gear: [{ kind: "wall", z: WALL_BALL_FACE + 4, height: 300, from: 215 }],
+  palm: [
+    [-0.6, 0.6, 0.4],
+    [-0.6, 0.6, 0.4],
+  ],
+  cues: [
+    {
+      says: "Start in the bottom of a front squat, feet flat, hip crease below the tops of the knees.",
+      source: CF_WALL_BALL,
+      check: (s, t) => (t === 0 && s.hip[1] > s.legs[0]!.mid[1] ? `hips ${f1(s.hip[1] - s.legs[0]!.mid[1])} above the knees` : undefined),
+    },
+    { says: "Hold the ball low at your chest, cradled in your hands, elbows down.", source: CF_WALL_BALL, check: (s, t) => (t === 0 && s.arms[0]!.mid[1] > s.arms[0]!.end[1] ? "elbows above the hands" : undefined) },
+    {
+      says: "Drive up with your legs, fully extend your hips and legs, and push the ball up to the target, 9 to 10 feet high.",
+      source: CF_WALL_BALL,
+      check: (s, t) => (t === 0.5 && kneeBend(s) > 15 ? `knee still bent ${f1(kneeBend(s))}° at the top` : undefined),
+    },
+    { says: "Catch it as it rebounds and go straight down into the next squat.", source: CF_WALL_BALL },
+  ],
+};
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -2985,6 +3334,16 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Triceps Pushdown": tricepsPushdown,
     "Overhead Cable Triceps Extension": overheadCableTricepsExtension,
     "Cable Curl": cableCurl,
+  },
+  core: {
+    "Cable Crunch": cableCrunch,
+    "Cable Woodchopper": cableWoodchopper,
+    "Sit-Up": sitUp,
+    Plank: plank,
+    "Side Plank": sidePlank,
+    "Farmer's Carry": farmersCarry,
+    "Suitcase Carry": suitcaseCarry,
+    "Wall Ball": wallBall,
   },
 };
 

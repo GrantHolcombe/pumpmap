@@ -81,6 +81,12 @@ export interface Pose {
   hip?: V;
   /** How far both shoulders rise toward the ears (a shrug), along the spine. */
   shrug?: number;
+  /** The torso tipped onto its side, in degrees after the lean: positive drops the left
+   * shoulder toward the floor (a side plank on the left forearm at 90). */
+  roll?: number;
+  /** The torso turned about the vertical, in degrees after the lean and roll: positive turns
+   * the chest to the figure's left. Arms and angle-set legs turn with it; planted feet stay. */
+  twist?: number;
 }
 /** How far the toes turn out. */
 export const TOE_OUT = 8;
@@ -153,11 +159,12 @@ function reach(root: V, target: V, pole: V, l1: number, l2: number): { mid: V; e
 export function skeleton(p: Pose): Skeleton {
   const B = BODY;
   const hip: V = p.hip ?? [0, 0, 0];
-  const tilt = (v: V) => add(hip, rot(v, X, p.torso)); // a torso-frame point in the figure's frame
-  const turn = (v: V) => rot(v, X, p.torso); // a torso-frame direction
-  const axes = { x: X, y: turn([0, 1, 0]), z: turn([0, 0, 1]) };
+  // A torso-frame direction in the figure's frame: the lean, then the roll, then the twist.
+  const turn = (v: V) => rot(rot(rot(v, X, p.torso), [0, 0, 1], -(p.roll ?? 0)), [0, 1, 0], p.twist ?? 0);
+  const tilt = (v: V) => add(hip, turn(v)); // a torso-frame point in the figure's frame
+  const axes = { x: turn(X), y: turn([0, 1, 0]), z: turn([0, 0, 1]) };
   const chest = add(hip, mul(axes.y, B.torso));
-  const headDir = rot(axes.y, X, p.head);
+  const headDir = rot(axes.y, axes.x, p.head);
   const neck = add(chest, mul(headDir, B.neck));
   const head = add(neck, mul(headDir, B.head));
   const dirs: Record<string, V> = { spine: axes.y, head: headDir };
@@ -314,6 +321,8 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
     ...(a.legsR && b.legsR ? { legsR: mixRecord(a.legsR, b.legsR, t) } : {}),
     ...(a.hip && b.hip ? { hip: a.hip.map((x, i) => lerp(x, b.hip![i]!, t)) as V } : {}),
     ...(a.shrug !== undefined || b.shrug !== undefined ? { shrug: lerp(a.shrug ?? 0, b.shrug ?? 0, t) } : {}),
+    ...(a.roll !== undefined || b.roll !== undefined ? { roll: lerp(a.roll ?? 0, b.roll ?? 0, t) } : {}),
+    ...(a.twist !== undefined || b.twist !== undefined ? { twist: lerp(a.twist ?? 0, b.twist ?? 0, t) } : {}),
   };
 }
 
@@ -324,9 +333,10 @@ export const ease = (t: number) => 0.5 - Math.cos(Math.PI * Math.min(1, Math.max
 export const LOOP_MS = 3200;
 const HOLD = 0.12; // share of the loop held at each end
 /** How far from start (0) to end (1) the loop is at phase 0..1. */
-export function progress(phase: number): number {
+export function progress(phase: number, cycle = false): number {
   const go = 0.5 - HOLD;
   const p = ((phase % 1) + 1) % 1;
+  if (cycle) return p; // round and round, no holds (a walk)
   if (p < HOLD) return 0;
   if (p < HOLD + go) return ease((p - HOLD) / go);
   if (p < 2 * HOLD + go) return 1;
@@ -336,9 +346,10 @@ export function progress(phase: number): number {
 /** How strongly the working muscles show at a phase of the loop (lib/muscle-map.ts): brightest
  * halfway through each movement, lowering and lifting alike, and down to HELD at the holds. */
 export const HELD = 0.35;
-export function effort(phase: number): number {
+export function effort(phase: number, cycle = false): number {
   const go = 0.5 - HOLD;
   const p = ((phase % 1) + 1) % 1;
+  if (cycle) return 1; // working the whole way (a carry)
   const moving = (u: number) => HELD + (1 - HELD) * Math.sin(Math.PI * u);
   if (p < HOLD) return HELD;
   if (p < HOLD + go) return moving((p - HOLD) / go);
