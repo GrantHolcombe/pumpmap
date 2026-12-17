@@ -16,6 +16,7 @@ from app.models import Exercise, LogEntry, LogSet, User, Workout
 from app.schemas import (
     AMOUNT_FIELD,
     CARDIO,
+    ExerciseDetailOut,
     ExerciseIn,
     ExerciseListOut,
     ExerciseOut,
@@ -30,6 +31,7 @@ from app.schemas import (
     SetIn,
     check_load,
 )
+from app.steps import steps_for
 
 router = APIRouter(prefix="/api", tags=["exercises"])
 
@@ -320,8 +322,11 @@ def _exercise_or_404(db: DB, user: User, exercise_id: int) -> Exercise:
 
 
 @router.get("/exercises/{exercise_id}")
-def get_exercise(exercise_id: int, user: CurrentUser, db: DB) -> ExerciseOut:
-    return ExerciseOut.model_validate(_exercise_or_404(db, user, exercise_id))
+def get_exercise(exercise_id: int, user: CurrentUser, db: DB) -> ExerciseDetailOut:
+    exercise = _exercise_or_404(db, user, exercise_id)
+    out = ExerciseDetailOut.model_validate(exercise)
+    out.steps = steps_for(exercise.name, custom=exercise.user_id is not None)
+    return out
 
 
 @router.get("/exercises/{exercise_id}/logs")

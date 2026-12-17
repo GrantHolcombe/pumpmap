@@ -1,0 +1,13 @@
+import { expect, test } from "./fixtures";
+
+test("an exercise shows how to do it, collapsed until tapped", async ({ page, signIn }) => {
+  await signIn();
+  await page.getByLabel("Find an exercise").fill("Plank");
+  await page.getByRole("link", { name: /^Plank/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Plank" })).toBeVisible();
+
+  const steps = page.getByRole("group").filter({ hasText: "How to do it" });
+  await expect(steps.getByRole("listitem").first()).toBeHidden();
+  await page.getByText("How to do it").click();
+  await expect(steps.getByRole("listitem").first()).toHaveText(/forearms and toes/);
+});

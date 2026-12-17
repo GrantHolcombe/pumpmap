@@ -3,6 +3,7 @@ import BackButton from "../components/BackButton.vue";
 import { computed, onMounted, ref, watch } from "vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import DateField from "../components/DateField.vue";
+import ExerciseSteps from "../components/ExerciseSteps.vue";
 import EditEntryDialog, { type EntryPatch } from "../components/EditEntryDialog.vue";
 import ExerciseFormDialog from "../components/ExerciseFormDialog.vue";
 import PrCelebration from "../components/PrCelebration.vue";
@@ -562,6 +563,8 @@ const time = (iso: string) =>
         Done · see the day ›
       </RouterLink>
     </div>
+
+    <ExerciseSteps v-if="exercise?.steps" :steps="exercise.steps" />
 
     <section class="card last" aria-live="polite">
       <template v-if="last">

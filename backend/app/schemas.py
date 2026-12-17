@@ -223,6 +223,13 @@ class ExerciseOut(BaseModel):
     imported: bool = False
 
 
+class ExerciseDetailOut(ExerciseOut):
+    """GET /api/exercises/{id}: one exercise plus how to do it (catalog/steps.json; [] for
+    custom exercises). Steps stay out of the cached catalog, which every screen loads."""
+
+    steps: list[str] = []
+
+
 class ExerciseListOut(ExerciseOut):
     """A row of GET /api/exercises: how many entries this user has logged against it."""
 

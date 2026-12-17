@@ -82,6 +82,8 @@ export interface Exercise {
   measure?: Measure;
   /** Muscles it works most and also works (catalog exercises; custom ones have none yet). */
   primary_muscles?: Muscle[];
+  /** How to do it, step by step; only api.exercise() sends it ([] for custom exercises). */
+  steps?: string[];
   secondary_muscles?: Muscle[];
   /** Added by the free-exercise-db import; search ranks our own first on the same match. */
   imported?: boolean;
