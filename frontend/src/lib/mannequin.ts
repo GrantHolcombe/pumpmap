@@ -200,7 +200,7 @@ const FINGERS = ["f_index", "f_middle", "f_ring", "f_pinky"];
 const FINGER_CURL = [70, 95, 70]; // degrees at each knuckle: a fist around a bar
 const THUMB_CURL = [15, 35, 45];
 
-function poseRig(rig: Rig, s: Skeleton, palm: V) {
+function poseRig(rig: Rig, s: Skeleton, palm: V, raise = 0) {
   for (const [name, q] of rig.rest) rig.bones.get(name)!.quaternion.copy(q);
   rig.root.position.set(0, 0, 0);
   rig.root.updateMatrixWorld(true);
@@ -231,22 +231,24 @@ function poseRig(rig: Rig, s: Skeleton, palm: V) {
     THUMB_CURL.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
     rig.bones.bone(`hand.${k}`).updateWorldMatrix(false, true);
   }
-  // Feet flat on the floor: only turned about the vertical, to where the leg points the toes.
-  // A tipped foot (up on the toes, or lying on a bench) then turns from flat to where it points.
+  // Feet: turned about the vertical to where the leg points the toes, then tipped from flat to
+  // where the foot points (a planted foot stays flat unless it's up on its toes or on a bench; a
+  // foot set by angles, as on a machine's footplate, follows its leg).
   for (const k of ["L", "R"] as const) {
     const flat = (v: Vector3) => v.setY(0).normalize();
     const r = restWorld(rig, `foot.${k}`);
     const dir = toModel(rig, s.dirs[`foot.${k}`]!).normalize();
     const want = flat(dir.clone());
     const yaw = new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want);
-    const pitch = s.legs[k === "L" ? 0 : 1]!.pitch ?? 0;
+    const leg = s.legs[k === "L" ? 0 : 1]!;
     setWorld(rig.bones.bone(`foot.${k}`), new Quaternion().setFromUnitVectors(want, dir).multiply(yaw).multiply(r));
     // Up on the toes, they bend at the ball and lie flat.
-    if (pitch > 0 && pitch < 90) setWorld(rig.bones.bone(`toe.${k}`), yaw.clone().multiply(restWorld(rig, `toe.${k}`)));
+    if (leg.pitch && leg.pitch < 90) setWorld(rig.bones.bone(`toe.${k}`), yaw.clone().multiply(restWorld(rig, `toe.${k}`)));
   }
   // Keep the left ankle where it stands at rest, so the feet stay put.
   const ankle = rig.bones.bone("foot.L").getWorldPosition(new Vector3());
   rig.root.position.sub(ankle.sub(rig.ankleRest));
+  rig.root.position.y += raise * (rig.height / HEIGHT_CM); // on a machine
   rig.root.updateMatrixWorld(true);
 }
 
@@ -277,6 +279,64 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
     c.quaternion.setFromUnitVectors(Y, axis);
   };
   if (demo.prop === "none") return { group, plates: [], place() {} };
+  /** A cylinder between two points. */
+  const rod = (r: number, m: Material) => {
+    const c = new Mesh(new CylinderGeometry(r, r, 1, 16), m);
+    group.add(c);
+    return (a: Vector3, b: Vector3) => {
+      const d = b.clone().sub(a);
+      c.position.copy(a).addScaledVector(d, 0.5);
+      c.quaternion.setFromUnitVectors(Y, d.clone().normalize());
+      c.scale.set(1, d.length(), 1);
+    };
+  };
+  if (demo.prop === "trap-bar") {
+    // Handles at the grips, running front to back; a frame around them; sleeves out to the sides.
+    const handles = [rod(1.4 * u, barMat), rod(1.4 * u, barMat)];
+    const frame = Array.from({ length: 8 }, () => rod(1.6 * u, barMat));
+    const sleeves = [rod(2.5 * u, barMat), rod(2.5 * u, barMat)];
+    const plates = [0, 1, 2, 3].map(() => cyl(22 * u, 5 * u, plateMat));
+    return {
+      group,
+      plates,
+      place() {
+        const gl = gripPoint(rig, "L");
+        const gr = gripPoint(rig, "R");
+        const c = gl.clone().add(gr).multiplyScalar(0.5);
+        const across = gl.clone().sub(gr).setY(0).normalize();
+        const fwd = rig.fwd.clone();
+        const w = gl.clone().sub(c).dot(across); // half the grip width
+        const p = (x: number, z: number) => c.clone().addScaledVector(across, x * u).addScaledVector(fwd, z * u);
+        const pw = (x: number, z: number) => c.clone().addScaledVector(across, x).addScaledVector(fwd, z * u);
+        handles[0]!(pw(w, -9), pw(w, 9));
+        handles[1]!(pw(-w, -9), pw(-w, 9));
+        const side = w / u + 9;
+        const ring = [p(side, -16), p(side, 16), p(16, 34), p(-16, 34), p(-side, 16), p(-side, -16), p(-16, -34), p(16, -34)];
+        frame.forEach((f, i) => f(ring[i]!, ring[(i + 1) % ring.length]!));
+        sleeves[0]!(p(side, 0), p(side + 40, 0));
+        sleeves[1]!(p(-side, 0), p(-side - 40, 0));
+        [side + 24, side + 30, -side - 24, -side - 30].forEach((x, i) => put(plates[i]!, p(x, 0), across));
+      },
+    };
+  }
+  if (demo.prop === "kettlebell-swing") {
+    // Held by the handle, the bell carried on along the line of the arms.
+    const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
+    const horn = new Mesh(new TorusGeometry(7 * u, 1.2 * u, 12, 32), barMat);
+    group.add(bell, horn);
+    return {
+      group,
+      plates: [bell, horn],
+      place(rig, s) {
+        const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
+        const along = toModel(rig, s.dirs["forearm.L"]!).add(toModel(rig, s.dirs["forearm.R"]!)).normalize();
+        const across = toModel(rig, s.axes.x).normalize();
+        horn.position.copy(c).addScaledVector(along, 4 * u);
+        horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, along).normalize());
+        bell.position.copy(c).addScaledVector(along, 17 * u);
+      },
+    };
+  }
   const mid = () => gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
   if (demo.prop === "goblet-dumbbell") {
     // Upright, the top plate resting on the cupped hands.
@@ -358,8 +418,33 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
     return m;
   };
   const rails: Mesh[] = [];
+  const rods: ((a: Vector3, b: Vector3) => void)[] = [];
+  const rod = (r: number) => {
+    const c = new Mesh(new CylinderGeometry(r * u, r * u, 1, 12), mat);
+    group.add(c);
+    return (a: Vector3, b: Vector3) => {
+      const d = b.clone().sub(a);
+      c.position.copy(a).addScaledVector(d, 0.5);
+      c.quaternion.setFromUnitVectors(Y, d.clone().normalize());
+      c.scale.set(1, d.length(), 1);
+    };
+  };
+  let pulley: Vector3 | undefined;
   for (const g of demo.gear ?? []) {
-    if (g.kind === "bench") fixed.push(box(28, g.top[1], 40, [g.top[0], g.top[1] / 2, g.top[2]]));
+    if (g.kind === "bench") {
+      const [w, d] = g.size ?? [28, 40];
+      fixed.push(box(w, g.top[1], d, [g.top[0], g.top[1] / 2, g.top[2]]));
+    }
+    if (g.kind === "block") {
+      const m = box(g.size[0], g.size[1], g.size[2], g.at);
+      if (g.tilt) m.quaternion.setFromAxisAngle(rig.left.clone().normalize(), (g.tilt * Math.PI) / 180);
+      fixed.push(m);
+    }
+    if (g.kind === "cable") {
+      box(34, 200, 24, [g.pulley[0], 100, g.pulley[2] - 14]);
+      pulley = floorAt(g.pulley);
+      rods.push(rod(0.4), rod(1.2), rod(1.2));
+    }
     if (g.kind === "wall") box(110, 190, 4, [-BODY.hipSpan, 95, g.z - 2]);
     if (g.kind === "smith")
       for (let i = 0; i < 2; i++) {
@@ -372,6 +457,16 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
     group,
     fixed,
     place(rig) {
+      if (pulley) {
+        // The cable to a knot just past the hands, then the rope's two tails to the grips.
+        const gl = gripPoint(rig, "L");
+        const gr = gripPoint(rig, "R");
+        const c = gl.clone().add(gr).multiplyScalar(0.5);
+        const knot = c.clone().addScaledVector(pulley.clone().sub(c).normalize(), 14 * u);
+        rods[0]!(pulley, knot);
+        rods[1]!(knot, gl);
+        rods[2]!(knot, gr);
+      }
       if (!rails.length) return;
       const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
       const across = gripPoint(rig, "L").sub(gripPoint(rig, "R")).setY(0).normalize();
@@ -416,7 +511,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const count = rig.mesh.geometry.attributes.position!.count;
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {
       const f = at(demo, t);
-      poseRig(rig, f.s, f.palm);
+      poseRig(rig, f.s, f.palm, demo.raise);
       props.place(rig, f.s);
       gear.place(rig);
       props.group.updateMatrixWorld(true);
@@ -462,7 +557,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const stage: Stage = {
       render(t) {
         const f = at(demo, t);
-        poseRig(rig, f.s, f.palm);
+        poseRig(rig, f.s, f.palm, demo.raise);
         props.place(rig, f.s);
         gear.place(rig);
         renderer.render(scene, view);

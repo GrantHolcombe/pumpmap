@@ -77,6 +77,7 @@ describe("exercise demos", () => {
         const pitch = leg.pitch ?? 0;
         // The renderer stands the figure on its left foot, so that one stays flat.
         if (i === 0) expect(pitch, `${at}: the left foot tipped`).toBe(0);
+        if (demo.raise) continue; // on a machine's footplate, not the floor
         if (pitch === 0) expect(leg.end[1], `${at}: flat, ankle off the floor`).toBeCloseTo(BODY.ankle, 0);
         else if (pitch < 90) expect(leg.tip[1], `${at}: on its toes, toes off the floor`).toBeCloseTo(BODY.ankle, 0);
         else {
