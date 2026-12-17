@@ -8,6 +8,10 @@ import { STATIC_PAGES, staticPages } from "./pages/plugin.ts";
 // must be absolute). Change it here when the app moves to its final domain.
 const SITE_URL = process.env.SITE_URL ?? "https://pumpmap.app";
 
+// The exercise demo's lazily loaded files (src/lib/mannequin.ts, three.js and the model): the
+// build gives them one chunk (below) so the service worker can leave them out of the install.
+const DEMO_CHUNK = "assets/mannequin-*.js";
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -47,7 +51,24 @@ export default defineConfig({
       workbox: {
         // /help/ pages are real pages, not app routes: never answer them with the app shell.
         navigateFallbackDenylist: [/^\/api\//, STATIC_PAGES],
+        // The exercise demo's renderer and three.js (lib/mannequin.ts, about 150 KB gzipped)
+        // aren't installed with the app: most visits never open a demo. They're cached the
+        // first time one opens (the "demo" rule below). Precaching them instead is a matter of
+        // deleting this line (and the model is then needed in globPatterns too).
+        globIgnores: [DEMO_CHUNK],
         runtimeCaching: [
+          {
+            // Hashed file names, so a copy is never out of date. Kept to the current build's
+            // few files; an older one is dropped first. (Written out here, not a constant: the
+            // service worker gets this function's source text, not the config around it.)
+            urlPattern: ({ url }) => /^\/assets\/mannequin-[\w-]+\.(js|glb)$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "demo",
+              expiration: { maxEntries: 6 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             // The exercise catalog, by version (lib/catalog.ts): a version never changes, so a
             // copy is used without asking. A new one is a new URL; the last two are kept.

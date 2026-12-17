@@ -1,4 +1,4 @@
-// The loader's animation must survive the production build: a minifier once turned its shared
+// The loader's animation (LoaderMark.vue) must survive the production build: a minifier once turned its shared
 // animation shorthand into "animation: none", so on pumpmap.app the barbell stood still and only
 // the end-of-loop fade showed. Dev doesn't minify, so this compiles the component's CSS and
 // minifies it with Lightning CSS, as `vite build` does (build.cssMinify's default).
@@ -9,7 +9,7 @@ import { transform } from "lightningcss";
 import { describe, expect, it } from "vitest";
 
 function builtCss(): string {
-  const file = path.join(import.meta.dirname, "AppLoader.vue");
+  const file = path.join(import.meta.dirname, "LoaderMark.vue");
   const { descriptor } = parse(fs.readFileSync(file, "utf8"), { filename: file });
   const scoped = compileStyle({ source: descriptor.styles[0]!.content, filename: file, id: "data-v-test", scoped: true });
   return transform({ filename: "loader.css", code: Buffer.from(scoped.code), minify: true }).code.toString();
@@ -22,7 +22,7 @@ function rule(css: string, selector: string): string {
   return new RegExp(`${escaped}\\[data-v-test\\]\\{([^}]*)\\}`).exec(outside)?.[1] ?? "";
 }
 
-describe("AppLoader after minifying", () => {
+describe("LoaderMark (the loader's animation) after minifying", () => {
   const css = builtCss();
 
   it.each([

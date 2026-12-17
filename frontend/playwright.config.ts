@@ -54,6 +54,8 @@ export default defineConfig({
     baseURL: "http://localhost:5190",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
+    // The exercise demo needs WebGL; CI runners have no GPU, so allow Chrome's software one.
+    launchOptions: { args: ["--enable-unsafe-swiftshader"] },
   },
   projects: [
     // Locally, the installed Chrome (no browser download); in CI, Playwright's Chromium.

@@ -1,0 +1,301 @@
+// The exercise demo skeleton (Grant, 2026-12-17): joint positions in 3D from a pose, with no
+// drawing in it. lib/mannequin.ts points a rigged 3D model's bones along it; demos.ts holds
+// the poses; the tests check form cues against it.
+//
+// Units are about a centimetre. Axes: X is the figure's left, Y up, Z the way it faces. The
+// hip (pelvis centre) is the origin unless a keyframe pins a foot. Angles are degrees.
+//
+//   torso   lean forward from upright (0 standing, 90 face down)
+//   head    nod forward from the torso line
+//   legs    either angles (flex: thigh forward; abd: thigh out to the side; knee: bend; ankle:
+//           + points the toes down), or planted: where the ankle stands on the floor and which
+//           way the knee points (pole), with `hip` saying where the pelvis is. Planted feet stay
+//           put through the rep, flat, toes turned out a little.
+//   arms    either angles (abd: raise to the side; flex: raise forward, negative behind;
+//           turn: rotate the upper arm, moving which way the elbow bends; elbow: bend), or a hand
+//           placement: where the hand goes, in the torso's frame from the hip, and which way the
+//           elbow points (pole). A coach's cue reads as a placement ("hands on the bar").
+//
+// Both sides mirror: a placement's x is the left side's. With planted feet the origin is the
+// floor below the middle of the stance; otherwise it's the hip.
+
+export type V = [number, number, number];
+export const add = (a: V, b: V): V => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+export const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const mul = (a: V, k: number): V => [a[0] * k, a[1] * k, a[2] * k];
+export const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const cross = (a: V, b: V): V => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+export const len = (a: V) => Math.hypot(a[0], a[1], a[2]);
+export const norm = (a: V): V => mul(a, 1 / (len(a) || 1));
+export const lerpV = (a: V, b: V, k: number): V => add(a, mul(sub(b, a), k));
+const rad = (d: number) => (d * Math.PI) / 180;
+/** Rotate v about the unit axis k by deg (right-handed). */
+export function rot(v: V, k: V, deg: number): V {
+  const c = Math.cos(rad(deg));
+  const s = Math.sin(rad(deg));
+  return add(add(mul(v, c), mul(cross(k, v), s)), mul(k, dot(k, v) * (1 - c)));
+}
+
+export interface ArmAngles {
+  abd: number;
+  flex: number;
+  turn: number;
+  elbow: number;
+}
+export interface ArmPlace {
+  hand: V;
+  pole: V;
+}
+export interface LegAngles {
+  flex: number;
+  abd: number;
+  knee: number;
+  ankle: number;
+}
+export interface LegPlant {
+  /** The left ankle, on the floor frame (its y is BODY.ankle for a flat foot). */
+  ankle: V;
+  pole: V;
+}
+export interface Pose {
+  torso: number;
+  head: number;
+  arms: ArmAngles | ArmPlace;
+  legs: LegAngles | LegPlant;
+  /** Where the pelvis is, for planted legs (floor frame). */
+  hip?: V;
+}
+/** How far the toes turn out. */
+export const TOE_OUT = 8;
+
+/** Segment lengths: Winter's anthropometric table (after Drillis & Contini) for a figure about
+ * 172 tall. The model has its own lengths; these place hands and check cues. */
+export const BODY = {
+  torso: 50,
+  neck: 9,
+  head: 11.5,
+  shoulderSpan: 18,
+  shoulderDrop: 6,
+  hipSpan: 9,
+  upperArm: 31,
+  forearm: 25.5,
+  hand: 10,
+  thigh: 42.5,
+  shin: 42,
+  heel: 5,
+  toe: 19,
+  /** The ankle's height above the floor with the foot flat. */
+  ankle: 7,
+};
+
+export interface Limb {
+  side: 1 | -1;
+  root: V;
+  mid: V; // elbow or knee
+  end: V; // wrist or ankle
+  /** The middle of the hand (a grip) or the toes. */
+  tip: V;
+  heel?: V;
+}
+export interface Skeleton {
+  hip: V;
+  /** The top of the torso line, between the shoulders. */
+  chest: V;
+  neck: V;
+  head: V;
+  /** The torso's own axes: across (to the figure's left), up the spine, and forward. */
+  axes: { x: V; y: V; z: V };
+  arms: Limb[]; // left, right
+  legs: Limb[]; // left, right
+  /** Bone directions for the model, by its bone names. */
+  dirs: Record<string, V>;
+}
+
+const X: V = [1, 0, 0];
+
+/** Two-bone reach from `root` toward `target`: the middle joint (elbow, knee) bends toward
+ * `pole`. If the target is out of reach, the chain points at it as far as it goes. */
+function reach(root: V, target: V, pole: V, l1: number, l2: number): { mid: V; end: V } {
+  const to = sub(target, root);
+  const d = Math.min(l1 + l2 - 0.01, Math.max(Math.abs(l1 - l2) + 0.01, len(to)));
+  const dir = norm(to);
+  const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  const perp = norm(sub(pole, mul(dir, dot(pole, dir))));
+  return { mid: add(add(root, mul(dir, x)), mul(perp, h)), end: add(root, mul(dir, d)) };
+}
+
+export function skeleton(p: Pose): Skeleton {
+  const B = BODY;
+  const hip: V = p.hip ?? [0, 0, 0];
+  const tilt = (v: V) => add(hip, rot(v, X, p.torso)); // a torso-frame point in the figure's frame
+  const turn = (v: V) => rot(v, X, p.torso); // a torso-frame direction
+  const axes = { x: X, y: turn([0, 1, 0]), z: turn([0, 0, 1]) };
+  const chest = add(hip, mul(axes.y, B.torso));
+  const headDir = rot(axes.y, X, p.head);
+  const neck = add(chest, mul(headDir, B.neck));
+  const head = add(neck, mul(headDir, B.head));
+  const dirs: Record<string, V> = { spine: axes.y, head: headDir };
+
+  const arms = ([1, -1] as const).map((s): Limb => {
+    const k = s === 1 ? "L" : "R";
+    const root = tilt([s * B.shoulderSpan, B.torso - B.shoulderDrop, 0]);
+    let U: V;
+    let F: V;
+    if ("hand" in p.arms) {
+      // Two-bone reach: the hand goes to the placement (or as near as the arm reaches), the
+      // elbow bends toward the pole.
+      const a = p.arms;
+      const target = tilt([s * a.hand[0], a.hand[1], a.hand[2]]);
+      const pole = turn([s * a.pole[0], a.pole[1], a.pole[2]]);
+      const r = reach(root, target, pole, B.upperArm, B.forearm + B.hand / 2);
+      U = norm(sub(r.mid, root));
+      F = norm(sub(r.end, r.mid));
+    } else {
+      const a = p.arms;
+      let up: V = [0, -1, 0];
+      let hinge: V = [-1, 0, 0]; // the elbow folds the forearm forward when the arm hangs
+      const out: V = [0, 0, s];
+      up = rot(up, out, a.abd);
+      hinge = rot(hinge, out, a.abd);
+      up = rot(up, [-1, 0, 0], a.flex);
+      hinge = rot(hinge, [-1, 0, 0], a.flex);
+      hinge = rot(hinge, up, s * a.turn);
+      U = turn(up);
+      F = turn(rot(up, hinge, a.elbow));
+    }
+    dirs[`upper_arm.${k}`] = U;
+    dirs[`forearm.${k}`] = F;
+    const mid = add(root, mul(U, B.upperArm));
+    const end = add(mid, mul(F, B.forearm));
+    return { side: s, root, mid, end, tip: add(end, mul(F, B.hand / 2)) };
+  });
+
+  const legs = ([1, -1] as const).map((s): Limb => {
+    const k = s === 1 ? "L" : "R";
+    const root = tilt([s * B.hipSpan, 0, 0]);
+    let T: V;
+    let S: V;
+    let Fo: V;
+    if ("ankle" in p.legs && Array.isArray(p.legs.ankle)) {
+      const l = p.legs as LegPlant;
+      const r = reach(root, [s * l.ankle[0], l.ankle[1], l.ankle[2]], [s * l.pole[0], l.pole[1], l.pole[2]], B.thigh, B.shin);
+      T = norm(sub(r.mid, root));
+      S = norm(sub(r.end, r.mid));
+      Fo = rot([0, 0, 1], [0, 1, 0], s * TOE_OUT); // flat on the floor
+    } else {
+      const l = p.legs as LegAngles;
+      let th: V = [0, -1, 0];
+      let hinge: V = [1, 0, 0]; // the knee folds the shin back
+      const out: V = [0, 0, s];
+      th = rot(th, out, l.abd);
+      hinge = rot(hinge, out, l.abd);
+      th = rot(th, [-1, 0, 0], l.flex);
+      hinge = rot(hinge, [-1, 0, 0], l.flex);
+      const shin = rot(th, hinge, l.knee);
+      // The foot points where the knee does (toes a little out), flat unless the ankle says not.
+      let foot = rot(shin, mul(hinge, -1), 90 - l.ankle);
+      foot = rot(foot, [0, 1, 0], s * TOE_OUT);
+      T = turn(th);
+      S = turn(shin);
+      Fo = turn(foot);
+    }
+    dirs[`thigh.${k}`] = T;
+    dirs[`shin.${k}`] = S;
+    dirs[`foot.${k}`] = Fo;
+    const mid = add(root, mul(T, B.thigh));
+    const end = add(mid, mul(S, B.shin));
+    return { side: s, root, mid, end, tip: add(end, mul(Fo, B.toe)), heel: add(end, mul(Fo, -B.heel)) };
+  });
+
+  return { hip, chest, neck, head, axes, arms, legs, dirs };
+}
+
+/** The same skeleton moved so its left ankle stands at the ankle's height over the origin
+ * (planted feet already stand there; only the stance's offset moves). */
+export function standing(s: Skeleton): Skeleton {
+  const left = s.legs[0]!.end;
+  const d: V = [-left[0], BODY.ankle - left[1], -left[2]];
+  const m = (v: V) => add(v, d);
+  const limb = (l: Limb): Limb => ({
+    ...l,
+    root: m(l.root),
+    mid: m(l.mid),
+    end: m(l.end),
+    tip: m(l.tip),
+    heel: l.heel && m(l.heel),
+  });
+  return {
+    ...s,
+    hip: m(s.hip),
+    chest: m(s.chest),
+    neck: m(s.neck),
+    head: m(s.head),
+    arms: s.arms.map(limb),
+    legs: s.legs.map(limb),
+  };
+}
+
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+function mixRecord<T extends object>(a: T, b: T, t: number): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, va] of Object.entries(a)) {
+    const vb = (b as Record<string, unknown>)[k];
+    out[k] = Array.isArray(va)
+      ? va.map((x: number, i) => lerp(x, (vb as number[])[i]!, t))
+      : lerp(va as number, vb as number, t);
+  }
+  return out as T;
+}
+/** Between two poses. Both must place the arms (and legs) the same way. */
+export function mix(a: Pose, b: Pose, t: number): Pose {
+  return {
+    torso: lerp(a.torso, b.torso, t),
+    head: lerp(a.head, b.head, t),
+    arms: mixRecord(a.arms, b.arms, t),
+    legs: mixRecord(a.legs, b.legs, t),
+    ...(a.hip && b.hip ? { hip: a.hip.map((x, i) => lerp(x, b.hip![i]!, t)) as V } : {}),
+  };
+}
+
+/** Slow out of one keyframe and into the next. */
+export const ease = (t: number) => 0.5 - Math.cos(Math.PI * Math.min(1, Math.max(0, t))) / 2;
+
+/** One rep, in ms: hold the start, move, hold the end, come back. */
+export const LOOP_MS = 3200;
+const HOLD = 0.12; // share of the loop held at each end
+/** How far from start (0) to end (1) the loop is at phase 0..1. */
+export function progress(phase: number): number {
+  const go = 0.5 - HOLD;
+  const p = ((phase % 1) + 1) % 1;
+  if (p < HOLD) return 0;
+  if (p < HOLD + go) return ease((p - HOLD) / go);
+  if (p < 2 * HOLD + go) return 1;
+  return 1 - ease((p - 2 * HOLD - go) / go);
+}
+
+/** The demo's views (Grant, 2026-12-17), in the order its buttons show them. Side and the
+ * three-quarter view look from the figure's right, so it faces screen right. */
+export const VIEWS = {
+  front: { label: "Front", yaw: 0, elev: 8 },
+  side: { label: "Side", yaw: -90, elev: 8 },
+  threeQuarter: { label: "¾", yaw: -50, elev: 12 },
+} as const;
+export type View = keyof typeof VIEWS;
+export const DEFAULT_VIEW: View = "threeQuarter";
+
+/** The camera, in the figure's frame: by default a three-quarter view from the front and the
+ * figure's right (it faces screen right), a little above. `c` points toward the camera. */
+export function camera(yaw = -50, elev = 12): { c: V; right: V; up: V } {
+  const c: V = [
+    Math.sin(rad(yaw)) * Math.cos(rad(elev)),
+    Math.sin(rad(elev)),
+    Math.cos(rad(yaw)) * Math.cos(rad(elev)),
+  ];
+  const right = norm(cross([0, 1, 0], c));
+  return { c, right, up: cross(c, right) };
+}

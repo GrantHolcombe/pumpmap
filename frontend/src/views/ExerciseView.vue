@@ -581,6 +581,7 @@ const time = (iso: string) =>
 
     <ExerciseSteps
       v-if="exercise"
+      :name="exercise.name"
       :steps="exercise.steps"
       :custom="exercise.custom"
       :retrying="retryingSteps"
