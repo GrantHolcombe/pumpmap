@@ -13,6 +13,28 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-17: Exercise demos: showing which muscles to feel
+
+**Situation:** The demos showed how a lift moves, but not where to feel it. The catalog already
+listed every exercise's primary and secondary muscles for the body map.
+
+**Decision:**
+- **Light the working muscles on the mannequin:** primaries in the accent colour, secondaries
+  in a lighter shade, glowing most mid-movement, lowering and lifting alike. That's a
+  mind-muscle cue, and it uses data the app already had.
+- **Trial it on one batch first.** I had it built on the presses (12 exercises) and watched it
+  animate on my phone before keeping it. Because the glow reads the catalog, the finished
+  batches get it too and only need a look at the end.
+- **Fix what reads wrong, even when small.** The first chest region looked like a vest across
+  the whole torso. I asked for the pecs instead, and it now sits below the collarbones and
+  stops at the armpits.
+
+**Why:** Coaches cue where to feel a lift as much as how to move. Reusing the body map's
+regions keeps the two screens consistent, and trialling on one batch kept the cost low if it
+hadn't worked.
+
+---
+
 ## 2026-12-17: Exercise demos: stopping a tweak loop and prototyping instead
 
 **Situation:** The first demos were a hand-built 2D SVG figure posed from joint angles. Each

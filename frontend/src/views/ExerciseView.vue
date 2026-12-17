@@ -584,6 +584,8 @@ const time = (iso: string) =>
       :name="exercise.name"
       :steps="exercise.steps"
       :custom="exercise.custom"
+      :primary-muscles="exercise.primary_muscles"
+      :secondary-muscles="exercise.secondary_muscles"
       :retrying="retryingSteps"
       @retry="retrySteps"
     />

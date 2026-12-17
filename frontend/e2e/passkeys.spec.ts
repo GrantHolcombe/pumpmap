@@ -144,7 +144,9 @@ test("the email field offers passkeys in the keyboard, and stops asking once a c
   await expect.poll(requests).toEqual([{ mediation: "conditional" }]);
 
   // Sending a code cancels the waiting request quietly (no error on the screen).
-  await page.getByLabel("Email").fill("someone@example.com");
+  // A new address each run: the test database outlives a run, and an address can only ask for
+  // so many codes a day.
+  await page.getByLabel("Email").fill(`e2e-passkey-${Date.now()}@example.com`);
   await page.getByRole("button", { name: "Email me a code" }).click();
   await expect(page.getByLabel("Digit 1 of 6")).toBeVisible();
   await expect.poll(requests).toEqual([{ mediation: "conditional", ended: "aborted" }]);

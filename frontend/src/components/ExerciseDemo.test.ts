@@ -78,9 +78,16 @@ describe("ExerciseDemo", () => {
 
   it("loops the rep, and a tap pauses and plays it", async () => {
     motion(false);
-    const w = mount(ExerciseDemo, { props: { demo } });
+    const muscles = { primary: ["chest" as const], secondary: ["triceps" as const] };
+    const w = mount(ExerciseDemo, { props: { demo, muscles } });
     await flushPromises();
-    expect(createStage).toHaveBeenCalledWith(expect.any(HTMLCanvasElement), demo, expect.any(Object));
+    // The exercise's muscles go to the renderer, to glow in the accent colour.
+    expect(createStage).toHaveBeenCalledWith(
+      expect.any(HTMLCanvasElement),
+      demo,
+      expect.objectContaining({ muscle: expect.any(String) }),
+      muscles,
+    );
     const button = w.get("button.play");
     expect(button.attributes("aria-label")).toBe("Pause the demo");
     expect(w.get("canvas").attributes("aria-hidden")).toBe("true");

@@ -7,6 +7,7 @@
 // The API always sends steps ([] for custom exercises), so none at all means this copy came
 // from the phone's offline cache, saved before steps existed: say so and offer to retry.
 import { computed, ref } from "vue";
+import type { Muscle } from "../lib/api";
 import { DEMOS } from "../lib/demos";
 import ExerciseDemo from "./ExerciseDemo.vue";
 
@@ -15,6 +16,9 @@ const props = defineProps<{
   steps?: string[];
   custom: boolean;
   retrying?: boolean;
+  /** Shown on the demo's body (lib/muscle-map.ts). */
+  primaryMuscles?: Muscle[];
+  secondaryMuscles?: Muscle[];
 }>();
 defineEmits<{ retry: [] }>();
 
@@ -47,7 +51,10 @@ const showDemo = ref(false);
     </ol>
     <div v-if="demo && open" class="demo">
       <template v-if="showDemo">
-        <ExerciseDemo :demo="demo" />
+        <ExerciseDemo
+          :demo="demo"
+          :muscles="{ primary: primaryMuscles ?? [], secondary: secondaryMuscles ?? [] }"
+        />
         <button type="button" class="btn btn-block hide" @click="showDemo = false">
           Hide the demo
         </button>
