@@ -2146,6 +2146,244 @@ const tricepsKickback: Demo = {
   ],
 };
 
+// --- Raises, flys, rows and shrugs ------------------------------------------------------------
+
+const SL_BB_SHRUG = "StrengthLog, Barbell Shrug: https://www.strengthlog.com/barbell-shrug/";
+const SL_DB_SHRUG = "StrengthLog, Dumbbell Shrug: https://www.strengthlog.com/dumbbell-shrug/";
+const SL_FLY = "StrengthLog, Dumbbell Chest Fly: https://www.strengthlog.com/dumbbell-chest-fly/";
+const SL_FRONT_RAISE = "StrengthLog, Dumbbell Front Raise: https://www.strengthlog.com/dumbbell-front-raise/";
+const SL_REAR_FLY = "StrengthLog, Reverse Dumbbell Flyes: https://www.strengthlog.com/reverse-dumbbell-flyes/";
+const SL_DB_ROW = "StrengthLog, Dumbbell Row: https://www.strengthlog.com/dumbbell-row/";
+const SL_PULLOVER = "StrengthLog, Dumbbell Pullover: https://www.strengthlog.com/dumbbell-pullover/";
+
+/** Keyframes of a nearly straight arm sweeping about the shoulder, from `from` to `to`
+ * (torso-frame directions), `reach` from shoulder to grip, the elbow bending toward `pole`. */
+function sweep(base: Pose, from: V, to: V, reach: number, pole: V, steps = 4): Pose[] {
+  const a = norm(from);
+  const b = norm(to);
+  const axis = norm(cross(a, b));
+  const total = deg(a, b);
+  return Array.from({ length: steps + 1 }, (_, i) => ({
+    ...base,
+    arms: { hand: add(SHOULDER, mul(rot(a, axis, (total * i) / steps), reach)), pole },
+  }));
+}
+const fromKeys = (keys: Pose[]) => ({ start: keys[0]!, via: keys.slice(1, -1), end: keys[keys.length - 1]! });
+/** How far the shoulder joints have risen along the spine. */
+const shrugOf = (s: Skeleton) => dot(sub(s.arms[0]!.root, s.hip), s.axes.y) - SHOULDER[1];
+const softElbows = (lo: number, hi: number) => (s: Skeleton) => {
+  const b = elbowBend(s);
+  return b < lo || b > hi ? `elbow bent ${f1(b)}°` : undefined;
+};
+
+// Shrugs: tall, arms straight; only the shoulders move, straight up.
+const SHRUG = 6;
+const shrugCues = (source: string, hold: string): Cue[] => [
+  { says: hold, source, check: straightArms },
+  {
+    says: "Lift your shoulders straight up toward your ears, as high as they go.",
+    source,
+    check: (s, t) => (t === 1 && shrugOf(s) < SHRUG - 0.5 ? `shoulders up only ${f1(shrugOf(s))}` : undefined),
+  },
+  { says: "Keep your arms straight: the lift comes from your shoulders, not your arms.", source },
+  { says: "Pause at the top, then lower your shoulders all the way down.", source },
+];
+const BAR_SHRUG_ARMS = { abd: 6, flex: 12, turn: 0, elbow: 6 };
+const barbellShrug: Demo = {
+  start: { torso: 0, head: 0, arms: BAR_SHRUG_ARMS, legs: CURL_LEGS, shrug: 0 },
+  end: { torso: 0, head: 0, arms: BAR_SHRUG_ARMS, legs: CURL_LEGS, shrug: SHRUG },
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [...shrugCues(SL_BB_SHRUG, "Hold the bar on straight arms in front of your thighs, overhand."), { says: "The bar stays in front of your thighs.", source: SL_BB_SHRUG, check: barInFront }],
+};
+const DB_SHRUG_ARMS = { abd: 8, flex: 0, turn: 0, elbow: 6 };
+const dumbbellShrug: Demo = {
+  start: { torso: 0, head: 0, arms: DB_SHRUG_ARMS, legs: CURL_LEGS, shrug: 0 },
+  end: { torso: 0, head: 0, arms: DB_SHRUG_ARMS, legs: CURL_LEGS, shrug: SHRUG },
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    ...shrugCues(SL_DB_SHRUG, "Hold the dumbbells at your sides on straight arms."),
+    { says: "Your shoulders go straight up and down, not forward or back.", source: SL_DB_SHRUG },
+  ],
+};
+
+// Fly: lying on a flat bench, the arms sweep from over the chest out to the sides in a wide
+// arc, the elbows slightly bent the whole way.
+const FLY_REACH = 59.5; // shoulder to grip: elbows bent about 25°
+const FLY_BASE: Pose = { ...FLAT, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } };
+const dumbbellFly: Demo = {
+  ...fromKeys(sweep(FLY_BASE, [-0.1, 0, 1], [1, 0, -0.08], FLY_REACH, [0.6, -0.2, -0.8])),
+  prop: "dumbbells",
+  gear: [flatBench({ ...FLAT, arms: { hand: [18, 44, 60], pole: [0, 0, 1] } })],
+  palm: [
+    [-1, 0, 0],
+    [0, 1, 0],
+  ],
+  cues: [
+    { says: "Lie flat on the bench with your whole feet on the ground.", source: SL_FLY },
+    { says: "Start with the dumbbells over your chest.", source: SL_FLY, check: (s, t) => (t === 0 && gripHalf(s) > 18 ? `hands ${f1(gripHalf(s))} from the middle` : undefined) },
+    { says: "Keep your elbows slightly bent, the same bend the whole way.", source: SL_FLY, check: softElbows(10, 40) },
+    {
+      says: "Lower the dumbbells out to your sides in a wide arc, as deep as is comfortable.",
+      source: SL_FLY,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const h = s.arms[0]!.tip[1] - s.arms[0]!.root[1];
+        return h > 5 ? `hands ${f1(h)} above the shoulders at the bottom` : undefined;
+      },
+    },
+    { says: "Tuck your shoulder blades and keep your chest up.", source: SL_FLY },
+  ],
+};
+
+// Front raise: from in front of the hips to shoulder height, arms straight.
+const frontRaise: Demo = {
+  start: { torso: 0, head: 0, arms: { abd: 6, flex: 14, turn: 0, elbow: 8 }, legs: CURL_LEGS },
+  end: { torso: 0, head: 0, arms: { abd: 6, flex: 90, turn: 0, elbow: 8 }, legs: CURL_LEGS },
+  prop: "dumbbells",
+  palm: [
+    [0, 0, -1],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Hold the dumbbells in front of your hips on straight arms, palms facing you.", source: SL_FRONT_RAISE, check: straightArms },
+    {
+      says: "Lift them forward with straight arms until they're at shoulder height.",
+      source: SL_FRONT_RAISE,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const w = s.arms[0]!.end[1] - s.arms[0]!.root[1];
+        return Math.abs(w) > 6 ? `wrist ${f1(w)} from shoulder height at the top` : undefined;
+      },
+    },
+    { says: "Lower them with control.", source: SL_FRONT_RAISE },
+  ],
+};
+
+// Rear delt fly: hinged forward, the arms hang, then rise out to the sides to level with the
+// back, a slight bend held in the elbows.
+const REAR_LEAN = 72;
+const REAR_BASE: Pose = { torso: REAR_LEAN, head: -40, hip: ROW_HIP, legs: ROW_LEGS, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } };
+const worldDown = inTorso([0, -1, 0], REAR_LEAN);
+const rearDeltFly: Demo = {
+  ...fromKeys(sweep(REAR_BASE, add(worldDown, [-0.08, 0, 0]), add([1, 0, 0], mul(worldDown, 0.1)), FLY_REACH, add(mul(worldDown, -0.7), [0.4, 0, 0]))),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    {
+      says: "Lean forward by tilting your hips, keeping your spine straight; let the dumbbells hang.",
+      source: SL_REAR_FLY,
+      check: (s) => (leanOf(s) < 60 ? `torso only ${f1(leanOf(s))}° forward` : undefined),
+    },
+    { says: "Keep a slight bend in your elbows, the same the whole way.", source: SL_REAR_FLY, check: softElbows(10, 40) },
+    {
+      says: "Raise your arms out to the sides until they're about level with your body, no higher.",
+      source: SL_REAR_FLY,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        const up = dot(sub(a.tip, a.root), mul(s.axes.z, -1));
+        return Math.abs(up) > 10 ? `hand ${f1(up)} off the level of the back` : undefined;
+      },
+    },
+    { says: "Draw your shoulder blades together without shrugging.", source: SL_REAR_FLY },
+  ],
+};
+
+// One-arm dumbbell row: the right knee and hand on a bench, the left foot on the floor; the
+// left arm rows. The back is flat, rising a little toward the shoulders.
+const ROW1_LEAN = 76;
+const ROW1_BENCH = 45;
+const ROW1_HIP: V = [0, 89.5, 0];
+const row1Base = (arms: ArmPlace): Pose => ({
+  torso: ROW1_LEAN,
+  head: -45,
+  hip: ROW1_HIP,
+  legs: { ankle: [16, BODY.ankle, 6], pole: [0.15, 0, 1] },
+  legsR: { ankle: [8, ROW1_BENCH + 6, -42], pole: [0, -1, 0.15], pitch: 172 },
+  arms,
+  armsR: { hand: [0, 0, 0], pole: [0, 0, 1] },
+});
+/** The right hand flat on the bench under the right shoulder, arm straight. */
+function row1Brace(p: Pose): ArmPlace {
+  const sh = skeleton(p).arms[1]!.root;
+  const on = toTorso(p, [sh[0], ROW1_BENCH + 2, sh[2] + 2]);
+  return { hand: [-on[0], on[1], on[2]], pole: [0, 0, -1] };
+}
+const ROW1_START = row1Base({ hand: belowShoulder(ROW1_LEAN, 61), pole: [0.3, 0, -1] });
+const ROW1_END = row1Base({ hand: [22, 20, 14], pole: [0.3, -0.2, -1] });
+/** A bench under the right knee and hand. */
+function row1Bench(p: Pose): Gear {
+  const s = bodyOf(p);
+  const knee = s.legs[1]!.mid;
+  const back = s.legs[1]!.end[2] - 10; // past the foot, so the shin lies along it
+  const front = s.arms[1]!.tip[2] + 10;
+  return { kind: "bench", top: [knee[0], ROW1_BENCH, (back + front) / 2], size: [30, front - back] };
+}
+const dumbbellRow: Demo = (() => {
+  const start = { ...ROW1_START, armsR: row1Brace(ROW1_START) };
+  const end = { ...ROW1_END, armsR: row1Brace(ROW1_END) };
+  return {
+    start,
+    end,
+    prop: "dumbbell",
+    oneSide: true,
+    viewFrom: "left",
+    gear: [row1Bench(start)],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Put one knee and the same hand on the bench, the other foot on the floor, back flat.", source: SL_DB_ROW, check: (s) => (leanOf(s) < 65 ? `torso only ${f1(leanOf(s))}° forward` : undefined) },
+      { says: "Start with the working arm hanging straight.", source: SL_DB_ROW, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+      {
+        says: "Pull the dumbbell up toward your hip by driving your elbow toward the ceiling, close to your side.",
+        source: SL_DB_ROW,
+        check: (s, t) => {
+          if (t !== 1) return undefined;
+          const a = s.arms[0]!;
+          const up = dot(sub(a.mid, a.root), mul(s.axes.z, -1));
+          return up < 0 ? "elbow below the back at the top" : undefined;
+        },
+      },
+      { says: "Let your shoulder blade slide forward at the bottom and pull it back at the top.", source: SL_DB_ROW },
+    ],
+  };
+})();
+
+// Pullover: lying along a flat bench, one dumbbell in both hands over the chest; it lowers back
+// over the head on nearly straight arms.
+const PULLOVER_BASE: Pose = { ...FLAT, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } };
+const dumbbellPullover: Demo = {
+  ...fromKeys(sweep(PULLOVER_BASE, [-0.22, 0, 1], [-0.22, 0.88, 0.47], 61.1, [0.8, 0.2, 0], 3)),
+  prop: "goblet-dumbbell",
+  gear: [flatBench(PULLOVER_BASE)],
+  palm: [
+    [-0.6, 0.8, 0],
+    [-0.6, 0.2, -0.8],
+  ],
+  cues: [
+    { says: "Lie on the bench and hold the dumbbell over you on almost straight arms.", source: SL_PULLOVER, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    { says: "Keep just a slight bend in your elbows the whole way.", source: SL_PULLOVER, check: softElbows(8, 30) },
+    {
+      says: "Lower the dumbbell back behind your head, then bring it back over your chest along the same arc.",
+      source: SL_PULLOVER,
+      check: (s, t) => (t === 1 && dot(sub(barAt(s), s.head), s.axes.y) < 0 ? "the dumbbell isn't behind the head" : undefined),
+    },
+  ],
+};
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -2199,6 +2437,15 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Skull Crusher": skullCrusher,
     "Overhead Triceps Extension": overheadTricepsExtension,
     "Triceps Kickback": tricepsKickback,
+  },
+  raises: {
+    "Barbell Shrug": barbellShrug,
+    "Dumbbell Shrug": dumbbellShrug,
+    "Dumbbell Fly": dumbbellFly,
+    "Front Raise": frontRaise,
+    "Rear Delt Fly": rearDeltFly,
+    "Dumbbell Row": dumbbellRow,
+    "Dumbbell Pullover": dumbbellPullover,
   },
 };
 
