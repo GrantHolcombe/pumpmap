@@ -121,6 +121,10 @@ interface Build {
   hips: { side: number; front: number };
   /** Where the arms hang from and the legs start, off the midline, in the front view. */
   shoulderSpan: number;
+  /** Front view: how far below the top of the torso line the arms attach. Set so the top of
+   * the arm sits inside the torso's rounded shoulder, and collarbone to shoulder reads as one
+   * smooth slope (not a peak at the arm). */
+  shoulderDrop: number;
   hipSpan: number;
 }
 
@@ -143,14 +147,16 @@ export const BUILDS: Record<BodyShape, Build> = {
     ...BASE,
     chest: { side: 14.5, front: 21 },
     hips: { side: 10, front: 15 },
-    shoulderSpan: 22,
+    shoulderSpan: 19,
+    shoulderDrop: 8,
     hipSpan: 9,
   },
   hips: {
     ...BASE,
     chest: { side: 13, front: 17 },
     hips: { side: 11.5, front: 18.5 },
-    shoulderSpan: 18,
+    shoulderSpan: 15,
+    shoulderDrop: 8,
     hipSpan: 11,
   },
 };
@@ -198,7 +204,10 @@ function skeleton(pose: Pose, view: View, b: Build): Skeleton {
   const arms = (["near", "far"] as const).map((side) => {
     const a = side === "near" ? pose.armNear : pose.armFar;
     const m = view === "front" && side === "far" ? -1 : 1;
-    const from = across(shoulder, b.shoulderSpan, m);
+    const from =
+      view === "front"
+        ? step(across(shoulder, b.shoulderSpan, m), t + 180, b.shoulderDrop)
+        : shoulder;
     const upper = t + m * (180 - a.shoulder);
     const lower = upper - m * a.elbow;
     const elbow = step(from, upper, b.upperArm);
@@ -476,9 +485,10 @@ function attached(props: Prop[], s: Skeleton, view: View, side: "near" | "far"):
       const layer = side === "near" ? "prop" : "prop-back";
       if (view === "side") out.push({ layer, d: circle(hand, 7.5) });
       else {
-        out.push({ layer, d: rect(hand[0] - 9, hand[1] - 3.5, 18, 7, 2) });
-        out.push({ layer, d: rect(hand[0] - 13, hand[1] - 7, 5, 14, 1.5) });
-        out.push({ layer, d: rect(hand[0] + 8, hand[1] - 7, 5, 14, 1.5) });
+        // Upright in the fist (Grant, 2026-12-17): handle up and down, a plate at each end.
+        out.push({ layer, d: rect(hand[0] - 3.5, hand[1] - 9, 7, 18, 2) });
+        out.push({ layer, d: rect(hand[0] - 7, hand[1] - 13, 14, 5, 1.5) });
+        out.push({ layer, d: rect(hand[0] - 7, hand[1] + 8, 14, 5, 1.5) });
       }
     } else if (p.kind === "kettlebell" && side === "near") {
       // Held in the near hand, or by both (a swing, a goblet squat): the bell hangs below.
