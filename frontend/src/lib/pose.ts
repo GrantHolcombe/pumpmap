@@ -119,8 +119,7 @@ interface Build {
   /** Half-widths: side view depth, front view width. */
   chest: { side: number; front: number };
   hips: { side: number; front: number };
-  /** Where the arms hang from and the legs start, off the midline, in the front view. The
-   * arms hang just outside the chest, so they read as separate from the torso. */
+  /** Where the arms hang from and the legs start, off the midline, in the front view. */
   shoulderSpan: number;
   hipSpan: number;
 }
@@ -144,14 +143,14 @@ export const BUILDS: Record<BodyShape, Build> = {
     ...BASE,
     chest: { side: 14.5, front: 21 },
     hips: { side: 10, front: 15 },
-    shoulderSpan: 27,
+    shoulderSpan: 22,
     hipSpan: 9,
   },
   hips: {
     ...BASE,
     chest: { side: 13, front: 17 },
     hips: { side: 11.5, front: 18.5 },
-    shoulderSpan: 23,
+    shoulderSpan: 18,
     hipSpan: 11,
   },
 };
@@ -357,7 +356,18 @@ export function at(demo: Demo, t: number, shape: BodyShape): Skeleton {
 
 /** A shape to draw: layer says how (ExerciseDemo.vue and the contact sheet style each). */
 export interface Shape {
-  layer: "far" | "body" | "arm" | "prop" | "prop-line" | "prop-back" | "floor";
+  layer:
+    | "far"
+    | "body"
+    // An arm's edge, drawn again where it lies over the body ("over") but not at the
+    // shoulder ("joint"), so arm and torso stay one silhouette that blends at the armpit.
+    | "arm"
+    | "over"
+    | "joint"
+    | "prop"
+    | "prop-line"
+    | "prop-back"
+    | "floor";
   d: string;
 }
 
@@ -539,17 +549,24 @@ export function shapes(demo: Demo, s: Skeleton, shape: BodyShape): Shape[] {
   const b = BUILDS[shape];
   const side = demo.view === "side";
   const as = (layer: Shape["layer"]) => (d: string) => ({ layer, d });
+  const front = side ? arms(s, "near") : [...arms(s, "near"), ...arms(s, "far")];
+  const roots = s.arms.filter((a) => !side || a.side === "near").map((a) => a.shoulder);
   return [
     { layer: "floor", d: `M-200 ${FLOOR + 1} H${SIZE + 200}` }, // the view box trims it
     ...fixed(demo.props),
     ...attached(demo.props, s, demo.view, "far"),
-    // Side view: the far limbs, shaded, behind the body. Facing the viewer, both legs are part
-    // of the body and both arms sit over it.
+    // Side view: the far limbs, shaded, behind the body. Facing the viewer, both sides are
+    // part of the body.
     ...(side ? [...legs(s, "far", "side"), ...arms(s, "far")].map(as("far")) : []),
-    ...[...trunk(s, demo.view, b), ...legs(s, "near", demo.view)].map(as("body")),
-    ...(side ? [] : legs(s, "far", "front").map(as("body"))),
-    // Arms get their own outline pass, so an arm beside the body still shows its edge.
-    ...(side ? arms(s, "near") : [...arms(s, "near"), ...arms(s, "far")]).map(as("arm")),
+    ...[
+      ...trunk(s, demo.view, b),
+      ...legs(s, "near", demo.view),
+      ...(side ? [] : legs(s, "far", "front")),
+      ...front,
+    ].map(as("body")),
+    ...front.map(as("arm")),
+    ...[...trunk(s, demo.view, b), ...legs(s, "near", demo.view)].map(as("over")),
+    ...roots.map((r) => ({ layer: "joint" as const, d: circle(r, R.upperArm[0] + 5) })),
     ...attached(demo.props, s, demo.view, "near"),
   ];
 }

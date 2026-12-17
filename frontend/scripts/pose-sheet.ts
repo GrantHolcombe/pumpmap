@@ -17,6 +17,8 @@ const THEMES = {
   dark: { bg: "#14161a", surface: "#1e2127", surface2: "#272b33", muted: "#9aa1ad", border: "#343944", text: "#f2f3f5" },
 };
 
+let masks = 0;
+
 /** One frame as SVG, styled the way ExerciseDemo.vue styles it. */
 export function svg(demo: Demo, t: number, shape: BodyShape): string {
   const list: Shape[] = shapes(demo, at(demo, t, shape), shape);
@@ -34,8 +36,13 @@ export function svg(demo: Demo, t: number, shape: BodyShape): string {
     paths("far", "far") +
     paths("body", "body-o") +
     paths("body", "body") +
-    paths("arm", "body-o") +
+    `<mask id="m${++masks}" maskUnits="userSpaceOnUse" x="-500" y="-500" width="1200" height="1200">` +
+    paths("over", "mask-in") +
+    paths("joint", "mask-out") +
+    `</mask><g mask="url(#m${masks})">` +
+    paths("arm", "edge") +
     paths("arm", "body") +
+    `</g>` +
     paths("prop", "prop") +
     `</svg>`
   );
@@ -78,6 +85,9 @@ export const STYLE = `
 .far-o, .body-o { fill: var(--text-muted); stroke: var(--text-muted); stroke-width: 3.2; stroke-linejoin: round; }
 .far { fill: color-mix(in srgb, var(--surface-2) 70%, var(--text-muted)); }
 .body { fill: var(--surface-2); }
+.edge { fill: none; stroke: var(--text-muted); stroke-width: 3.2; }
+.mask-in { fill: #fff; }
+.mask-out { fill: #000; }
 `;
 
 if (import.meta.main) {
