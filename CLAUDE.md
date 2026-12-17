@@ -149,7 +149,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   flat feet. Look at every new or changed pose on the contact sheet (`npm run poses:sheet` in
   `frontend/`, then open `pose-sheet.png`) before it ships. The renderer and three.js load
   only when a demo first opens and are cached then, not precached (`globIgnores` and the
-  "demo" rule in `vite.config.ts`).
+  "demo" rule in `vite.config.ts`); `src/lib/demo-warmup.ts` fetches them when the phone is idle
+  (signed in, a service worker in control, no data saver or 2G). Rendering stays on the phone
+  for switchable views and bodies; prerendering to video is an optional Backlog card.
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.

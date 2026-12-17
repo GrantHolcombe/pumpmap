@@ -95,6 +95,12 @@ function loadGlb(): Promise<ArrayBuffer> {
   return glb;
 }
 
+/** Fetch the model ahead of time (lib/demo-warmup.ts): importing this module has already
+ * fetched the code, and the service worker keeps both. */
+export async function warm(): Promise<void> {
+  await loadGlb();
+}
+
 /** A direction in the figure's frame (X left, Y up, Z forward) in the model's space. */
 const toModel = (rig: Rig, v: V) =>
   rig.left

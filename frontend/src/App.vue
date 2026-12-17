@@ -8,6 +8,7 @@ import RestTimer from "./components/RestTimer.vue";
 import UpdateBanner from "./components/UpdateBanner.vue";
 import UpgradeDialog from "./components/UpgradeDialog.vue";
 import { api, sendQueued } from "./lib/api";
+import { scheduleWarmup } from "./lib/demo-warmup";
 import { installOption, promptInstall } from "./lib/install";
 import { enhanceLanding, showsLanding, startSlideshow, syncLanding } from "./lib/landing";
 import { flush, startOutbox } from "./lib/outbox";
@@ -25,6 +26,12 @@ startOutbox(() => flush(session.user?.id, sendQueued));
 
 // A rest timer that was running before a reload carries on.
 resumeRest();
+
+// Signed in: fetch the exercise demo's files when idle, so a demo works offline before it's
+// first opened (lib/demo-warmup.ts). Visitors on the landing page don't pay for it.
+watchEffect(() => {
+  if (session.token) scheduleWarmup();
+});
 const route = useRoute();
 const router = useRouter();
 const showRestPill = computed(() => !!session.token && !/^\/exercise\/[^/]+$/.test(route.path));

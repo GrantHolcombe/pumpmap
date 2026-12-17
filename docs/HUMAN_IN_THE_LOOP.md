@@ -35,6 +35,17 @@ exercises to go.
   mid-foot", "thighs past parallel at the bottom", "elbows and wrists at shoulder height".
   Pinning the feet and solving for the hips made the squat pass. A new pose has to pass too.
 
+- **Render on the phone, not ahead of time.** Prerendering each demo to video on my PC would
+  drop the 3D library from the phone entirely and save battery, and I weighed it seriously. I
+  kept live rendering because it can switch views (side and front for complex lifts) and show
+  more body builds without multiplying files. Prerendering is an optional Backlog card for if
+  phones struggle or people complain, by which time we'll know which views, colours and builds
+  are worth rendering.
+- **Load the demo lazily, then warm it.** The 3D code isn't installed with the app; it's cached
+  the first time a demo opens, and fetched quietly when the phone is idle, skipping data saver
+  and very slow connections. Installs stay small, and demos still work offline before their
+  first open.
+
 **Why:** A figure that needs hand-tuning per pose costs more with every exercise, while a real
 body model gets anatomy right for free and leaves only the poses to get right. Tests on the
 cues mean the next 96 poses can't quietly drift from good form, and the sources keep it honest.
