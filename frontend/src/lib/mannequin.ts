@@ -616,7 +616,6 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
     return m;
   };
   const rails: Mesh[] = [];
-  const rods: ((a: Vector3, b: Vector3) => void)[] = [];
   const rod = (r: number) => {
     const c = new Mesh(new CylinderGeometry(r * u, r * u, 1, 12), mat);
     group.add(c);
@@ -627,7 +626,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
       c.scale.set(1, d.length(), 1);
     };
   };
-  let pulley: Vector3 | undefined;
+  const cables: { pulley: Vector3; grip: "rope" | "bar" | "left" | "right"; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   for (const g of demo.gear ?? []) {
     if (g.kind === "bench") {
       const [w, d] = g.size ?? [28, 40];
@@ -639,9 +638,14 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
       fixed.push(m);
     }
     if (g.kind === "cable") {
-      box(34, 200, 24, [g.pulley[0], 100, g.pulley[2] - 14]);
-      pulley = floorAt(rig, g.pulley);
-      rods.push(rod(0.4), rod(1.2), rod(1.2));
+      const back = g.stack ?? [0, 0, -1];
+      if (g.post) {
+        box(6, 200, 6, [g.pulley[0] + 6 * back[0], 100, g.pulley[2] + 6 * back[2]]);
+        box(9, 12, 9, [g.pulley[0] + 3 * back[0], g.pulley[1], g.pulley[2] + 3 * back[2]]);
+      } else box(Math.abs(back[0]) > 0.5 ? 24 : 34, 200, Math.abs(back[0]) > 0.5 ? 34 : 24, [g.pulley[0] + 14 * back[0], 100, g.pulley[2] + 14 * back[2]]);
+      const grip = g.grip ?? "rope";
+      // The cable, then: the rope's two tails, the bar, or the handle across the fist.
+      cables.push({ pulley: floorAt(rig, g.pulley), grip, rods: grip === "rope" ? [rod(0.4), rod(1.2), rod(1.2)] : [rod(0.4), rod(1.3)] });
     }
     if (g.kind === "wall") box(110, 190, 4, [-BODY.hipSpan, 95, g.z - 2]);
     if (g.kind === "smith")
@@ -655,15 +659,32 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
     group,
     fixed,
     place(rig) {
-      if (pulley) {
-        // The cable to a knot just past the hands, then the rope's two tails to the grips.
+      for (const { pulley, grip, rods } of cables) {
         const gl = gripPoint(rig, "L");
         const gr = gripPoint(rig, "R");
-        const c = gl.clone().add(gr).multiplyScalar(0.5);
-        const knot = c.clone().addScaledVector(pulley.clone().sub(c).normalize(), 14 * u);
-        rods[0]!(pulley, knot);
-        rods[1]!(knot, gl);
-        rods[2]!(knot, gr);
+        if (grip === "rope") {
+          // The cable to a knot just past the hands, then the rope's two tails to the grips.
+          const c = gl.clone().add(gr).multiplyScalar(0.5);
+          const knot = c.clone().addScaledVector(pulley.clone().sub(c).normalize(), 14 * u);
+          rods[0]!(pulley, knot);
+          rods[1]!(knot, gl);
+          rods[2]!(knot, gr);
+        } else if (grip === "bar") {
+          // A short bar through both fists, the cable clipped to its middle.
+          const c = gl.clone().add(gr).multiplyScalar(0.5);
+          const across = gl.clone().sub(gr).normalize();
+          const half = gl.distanceTo(gr) / 2 + 8 * u;
+          rods[0]!(pulley, c);
+          rods[1]!(c.clone().addScaledVector(across, -half), c.clone().addScaledVector(across, half));
+        } else {
+          // One handle across the fist, along the knuckles.
+          const k = grip === "left" ? "L" : "R";
+          const g = k === "L" ? gl : gr;
+          const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+          const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
+          rods[0]!(pulley, g);
+          rods[1]!(g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u));
+        }
       }
       if (!rails.length) return;
       const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);

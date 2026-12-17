@@ -5,7 +5,7 @@
 // Each demo lists the coaching cues its poses follow, with a source, and every cue that a
 // skeleton can show is a check: demos.test.ts runs it on every frame of the rep. Every demo is
 // still looked at on the contact sheet (`npm run poses:sheet`) before it ships.
-import { BODY, add, cross, dot, len, lerpV, mix, mul, norm, rot, skeleton, standing, sub, type ArmPlace, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
+import { BODY, add, cross, dot, len, lerpV, mix, mul, norm, rot, skeleton, standing, sub, type ArmPlace, type LegAngles, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
 
 export type Prop =
   | "barbell-back" // a barbell across the upper back, in both hands
@@ -26,7 +26,11 @@ export type Prop =
 export type Gear =
   | { kind: "bench"; top: V; size?: [number, number] } // the middle of a bench's top; width (x) and depth (z), default 28 × 40
   | { kind: "block"; at: V; size: V; tilt?: number } // a pad or plate: its middle, size, and how far its top tips forward (degrees)
-  | { kind: "cable"; pulley: V } // a cable column behind a pulley; the cable runs to a rope in the hands
+  /** A cable column behind a pulley (its stack `stack` from the pulley, default behind it, -z),
+   * the cable running to what the hands hold: a rope (default), a bar between the hands, or one
+   * handle in the left or right hand. `post`: a slim upright instead of the weight stack, for a
+   * pulley in front of the figure, so the front view still shows the body. */
+  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "left" | "right"; stack?: V; post?: boolean }
   | { kind: "wall"; z: number } // a wall behind the figure, its face at z
   | { kind: "smith" }; // a Smith machine's rails at the bar's ends: the bar rides up and down them
 
@@ -2592,6 +2596,315 @@ const invertedRow: Demo = {
   ],
 };
 
+// --- Cables -----------------------------------------------------------------------------------
+
+const SL_CLOSE_ROW = "StrengthLog, Cable Close Grip Seated Row: https://www.strengthlog.com/cable-close-grip-seated-row/";
+const SL_STRAIGHT_ARM = "StrengthLog, Straight Arm Lat Pulldown: https://www.strengthlog.com/straight-arm-lat-pulldown/";
+const SL_FACE_PULL = "StrengthLog, Face Pull: https://www.strengthlog.com/face-pull/";
+const SL_CABLE_LATERAL = "StrengthLog, Cable Lateral Raise: https://www.strengthlog.com/cable-lateral-raise/";
+const SL_SEATED_CABLE_FLY = "StrengthLog, Seated Cable Chest Fly: https://www.strengthlog.com/seated-cable-chest-fly/";
+const SL_STANDING_CABLE_FLY = "StrengthLog, Standing Cable Chest Fly: https://www.strengthlog.com/standing-cable-chest-fly/";
+const SL_PUSHDOWN = "StrengthLog, Tricep Pushdown With Bar: https://www.strengthlog.com/tricep-pushdown/";
+const SL_OVERHEAD_CABLE = "StrengthLog, Overhead Cable Triceps Extension: https://www.strengthlog.com/overhead-cable-triceps-extension/";
+const SL_CABLE_CURL = "StrengthLog, Cable Curl With Bar: https://www.strengthlog.com/cable-curl/";
+
+/** A floor-frame point `ahead` in front of the hips (negative: behind), `y` high, `x` to the
+ * figure's left of them. */
+const nearHips = (p: Pose, y: number, ahead: number, x = 0): V => {
+  const h = bodyOf(p).hip;
+  return [h[0] + x, y, h[2] + ahead];
+};
+/** Standing legs for a forward lean: the lean is a hinge at the hips, so the ankles stay under
+ * them, and the ankle angle keeps the feet flat on the floor (leg angles turn with the torso,
+ * so a lean on its own would tip the whole figure, toes into the floor). */
+function leanLegs(base: Pose, knee: number, abd = 6): LegAngles {
+  const at = (flex: number, ankle: number) => skeleton({ ...base, legs: { flex, abd, knee, ankle } }).legs[0]!;
+  const solve = (f: (x: number) => number, lo: number, hi: number) => {
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (f(mid) * f(lo) > 0) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  const sk = skeleton({ ...base, legs: { flex: 0, abd, knee, ankle: 0 } });
+  const hipZ = sk.legs[0]!.root[2];
+  const flex = solve((x) => at(x, 0).end[2] - hipZ, -60, 120);
+  const ankle = solve((x) => at(flex, x).tip[1] - at(flex, x).heel![1], -60, 60);
+  return { flex: Math.round(flex * 10) / 10, abd, knee, ankle: Math.round(ankle * 10) / 10 };
+}
+/** A straight arm reaching from the shoulder along a torso-frame direction. */
+const reachAlong = (dir: V, pole: V, reach = 61): ArmPlace => ({ hand: add(SHOULDER, mul(norm(dir), reach)), pole });
+const leanAt = (when: number, lo: number, hi: number, what: string) => (s: Skeleton, t: number) => {
+  if (t !== when) return undefined;
+  const a = s.axes.y[2] > 0 ? leanOf(s) : -leanOf(s); // forward +, back -
+  return a < lo || a > hi ? `torso ${f1(a)}° ${what}` : undefined;
+};
+
+// Close-grip seated row: on the seat, knees slightly bent, sitting upright; leaning slightly
+// forward at the start, the narrow handle comes to the lower stomach as the torso leans
+// slightly back, elbows close to the body.
+const ROW_SEAT_HIP: V = [0, 45, -50];
+const SEATED_ROW_LEGS: LegPlant = { ankle: [12, 25, 29], pole: [0.15, 0.3, 1] };
+const seatedRowPose = (torso: number, arms: ArmPlace): Pose => ({ torso, head: -torso, hip: ROW_SEAT_HIP, legs: SEATED_ROW_LEGS, arms });
+const seatedRowStart = seatedRowPose(10, reachAlong([-0.12, -0.32, 1], [0.4, -0.3, -1]));
+const seatedRowEnd = seatedRowPose(-8, { hand: [5, 18, 20], pole: [0.3, -0.4, -1] });
+const seatedCableRow: Demo = {
+  start: seatedRowStart,
+  end: seatedRowEnd,
+  prop: "none",
+  gear: [
+    { kind: "cable", pulley: nearHips(seatedRowStart, 22, 110), grip: "bar", stack: [0, 0, 1], post: true },
+    seat(seatedRowStart),
+    { kind: "block", at: [nearHips(seatedRowStart, 0, 0)[0], 12, 11], size: [44, 24, 4] },
+  ],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Attach a narrow handle and sit with a slight bend in your knees.", source: SL_CLOSE_ROW, check: (s) => (kneeBend(s) < 5 || kneeBend(s) > 45 ? `knee bent ${f1(kneeBend(s))}°` : undefined) },
+    { says: "Start leaning slightly forward, arms straight.", source: SL_CLOSE_ROW, check: (s, t) => (t === 0 ? (straightArms(s) ?? leanAt(0, 3, 20, "forward at the start")(s, t)) : undefined) },
+    {
+      says: "Pull the handle toward your lower stomach while leaning slightly back, elbows close to your body.",
+      source: SL_CLOSE_ROW,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const lean = leanAt(1, -15, -2, "at the end")(s, t);
+        if (lean) return lean;
+        return s.arms[0]!.mid[2] > s.arms[0]!.root[2] ? "elbows not behind the shoulders" : undefined;
+      },
+    },
+    { says: "Keep your back straight, then extend your arms and lean forward to return.", source: SL_CLOSE_ROW },
+  ],
+};
+
+// Straight-arm pulldown: palms away on a bar a little wider than the shoulders, leaning slightly
+// forward with the knees bent; the bar pushed down in front on straight arms.
+const SAP_LEAN = 20;
+const SAP_LEGS = leanLegs({ torso: SAP_LEAN, head: 0, arms: { abd: 0, flex: 0, turn: 0, elbow: 0 }, legs: STAND }, 12);
+const sapPose = (flex: number): Pose => ({ torso: SAP_LEAN, head: -15, arms: { abd: 8, flex, turn: 0, elbow: 8 }, legs: SAP_LEGS });
+const straightArmPulldown: Demo = {
+  start: sapPose(118),
+  end: sapPose(12), // the bar stops just in front of the thighs
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(sapPose(118), 200, 95), grip: "bar", stack: [0, 0, 1], post: true }],
+  palm: [
+    [0, -0.3, 1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Grip the bar palms away, a little wider than your shoulders.",
+      source: SL_STRAIGHT_ARM,
+      check: (s) => {
+        const w = gripHalf(s);
+        return w < 18 || w > 32 ? `hands ${f1(w)} from the middle` : undefined;
+      },
+    },
+    { says: "Lean slightly forward and bend your knees a little.", source: SL_STRAIGHT_ARM, check: (s) => (leanOf(s) < 10 || leanOf(s) > 35 ? `torso ${f1(leanOf(s))}° forward` : kneeBend(s) < 5 ? "knees straight" : undefined) },
+    {
+      says: "Keeping your arms straight, push the bar down in front of you with your lats.",
+      source: SL_STRAIGHT_ARM,
+      check: (s, t) => straightArms(s) ?? (t === 1 && barToLeg(s) > 18 ? `bar ${f1(barToLeg(s))} in front of the thighs` : undefined),
+    },
+  ],
+};
+
+// Face pull: a rope on a high pulley, a couple of steps back; overhand on the rope, pulled toward
+// the forehead with the elbows high.
+const facePullStart: Pose = { torso: -4, head: 0, arms: reachAlong([-0.2, 0.26, 1], [1, -0.3, -0.4]), legs: { flex: 0, abd: 6, knee: 6, ankle: 0 } };
+const facePullEnd: Pose = { ...facePullStart, arms: { hand: [15, 66, 6], pole: [1, -0.1, -0.7] } };
+const facePull: Demo = {
+  start: facePullStart,
+  end: facePullEnd,
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(facePullStart, 185, 120), stack: [0, 0, 1], post: true }],
+  palm: [
+    [0, -1, 0],
+    [0, -0.4, 1],
+  ],
+  cues: [
+    { says: "Set a rope on a high pulley, grip it overhand and stand a couple of steps back.", source: SL_FACE_PULL, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    {
+      says: "Pull the rope toward your forehead, elbows held high.",
+      source: SL_FACE_PULL,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        if (a.mid[1] < a.root[1] - 6) return "elbows below shoulder height";
+        const fh = s.head[1] + 4;
+        return Math.abs(a.tip[1] - fh) > 12 ? `hands ${f1(a.tip[1] - fh)} from forehead height` : undefined;
+      },
+    },
+    { says: "Let your forearms rotate up as you pull, then return under control.", source: SL_FACE_PULL },
+  ],
+};
+
+// Cable lateral raise: a handle on the low pulley, standing close to it (on the right), raised
+// out to the side until the upper arm is horizontal.
+const CABLE_LATERAL_BASE: Pose = { torso: 0, head: 0, arms: { hand: [0, 0, 0], pole: [0, 0, 1] }, armsR: { hand: [12, 8, 8], pole: [1, 0, -0.5] }, legs: { flex: 0, abd: 6, knee: 4, ankle: 0 } };
+const cableLateralRaise: Demo = {
+  ...fromKeys(sweep(CABLE_LATERAL_BASE, [-0.42, -1, 0.3], [1, 0.02, 0.15], 59.5, [0, 0.4, -1])),
+  prop: "none",
+  oneSide: true,
+  gear: [{ kind: "cable", pulley: nearHips(CABLE_LATERAL_BASE, 12, 16, -52), grip: "left", stack: [-1, 0, 0] }],
+  palm: [
+    [-0.6, 0, 0.6],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Grip the handle on the low pulley and stand close to it.", source: SL_CABLE_LATERAL },
+    {
+      says: "Lift your arm out to the side until your upper arm is horizontal, then lower it under control.",
+      source: SL_CABLE_LATERAL,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        const up = deg(sub(a.mid, a.root), s.axes.y);
+        return Math.abs(up - 90) > 10 ? `upper arm ${f1(up - 90)}° from horizontal at the top` : undefined;
+      },
+    },
+  ],
+};
+
+// Seated cable fly: on an upright bench between two pulleys at chest height; neutral grip,
+// elbows slightly bent, the arms brought together in front of the chest.
+const SEATED_FLY = { ...SEATED, arms: { hand: [0, 0, 0] as V, pole: [0, 0, 1] as V } };
+/** The two columns, one each side, `y` high, a little behind the shoulders. */
+const twoCables = (p: Pose, y: number, back = -8): Gear[] => [
+  // Slim posts, so the side view sees past the near one.
+  { kind: "cable", pulley: nearHips(p, y, back, 78), grip: "left", stack: [1, 0, 0], post: true },
+  { kind: "cable", pulley: nearHips(p, y, back, -78), grip: "right", stack: [-1, 0, 0], post: true },
+];
+const softFly = { says: "Keep your elbows slightly bent, the same the whole way.", check: softElbows(10, 40) };
+const cableFly: Demo = {
+  ...fromKeys(sweep(SEATED_FLY, [1, 0.02, -0.12], [-0.24, 0, 0.97], 59.5, [0.3, -0.6, -0.8])),
+  prop: "none",
+  gear: [seat(SEATED_FLY), ...backPad(SEATED_FLY, 0.1, 1), ...twoCables(SEATED_FLY, 118)],
+  palm: [
+    [0, 0, 1],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Sit against an upright backrest between two pulleys at chest height, a handle in each hand, neutral grip.", source: SL_SEATED_CABLE_FLY },
+    { ...softFly, source: SL_SEATED_CABLE_FLY },
+    {
+      says: "Bring your arms together in front of your chest, pause, then lower with control.",
+      source: SL_SEATED_CABLE_FLY,
+      check: (s, t) => (t === 1 && gripHalf(s) > 12 ? `hands ${f1(gripHalf(s))} from the middle at the end` : undefined),
+    },
+  ],
+};
+
+// Crossover (standing cable fly): handles on the top pulleys, a step forward and a slight lean;
+// the handles pushed forward until they meet in front of the body.
+const CROSSOVER_BASE: Pose = { torso: 15, head: -10, arms: { hand: [0, 0, 0], pole: [0, 0, 1] }, legs: leanLegs({ torso: 15, head: 0, arms: { abd: 0, flex: 0, turn: 0, elbow: 0 }, legs: STAND }, 8, 7) };
+const cableCrossover: Demo = {
+  ...fromKeys(sweep(CROSSOVER_BASE, [1, 0.42, -0.12], [-0.24, -0.45, 0.86], 59.5, [0.3, -0.5, -1])),
+  prop: "none",
+  gear: twoCables(CROSSOVER_BASE, 205, -20),
+  palm: [
+    [0, -0.3, 1],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Grip the handles on the top pulleys, step forward and lean slightly forward.", source: SL_STANDING_CABLE_FLY, check: (s) => (leanOf(s) < 8 || leanOf(s) > 30 ? `torso ${f1(leanOf(s))}° forward` : undefined) },
+    { ...softFly, source: SL_STANDING_CABLE_FLY },
+    {
+      says: "Push the handles forward until they meet in front of your body, then let them go back with control.",
+      source: SL_STANDING_CABLE_FLY,
+      check: (s, t) => (t === 1 && gripHalf(s) > 12 ? `hands ${f1(gripHalf(s))} from the middle at the end` : undefined),
+    },
+  ],
+};
+
+// Pushdown: facing a high cable, an overhand bar starting at upper-chest level, elbows close to
+// the sides; pushed straight down until the arms are fully straight.
+const PUSHDOWN_LEGS = leanLegs({ torso: 8, head: 0, arms: { abd: 0, flex: 0, turn: 0, elbow: 0 }, legs: STAND }, 6);
+const pushdownPose = (elbow: number): Pose => ({ torso: 8, head: 0, arms: { abd: 5, flex: 13, turn: 0, elbow }, legs: PUSHDOWN_LEGS });
+const tricepsPushdown: Demo = {
+  start: pushdownPose(128),
+  end: pushdownPose(6),
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(pushdownPose(128), 205, 34), grip: "bar", stack: [0, 0, 1], post: true }],
+  palm: [
+    [0, -1, 0.3],
+    [0, -0.3, 1],
+  ],
+  cues: [
+    {
+      says: "Facing the machine, grip the bar overhand at upper-chest level, elbows bent and close to your sides.",
+      source: SL_PUSHDOWN,
+      check: (s, t) => elbowsAtSides(15)(s) ?? (t === 0 && s.arms[0]!.tip[1] < s.arms[0]!.root[1] - 22 ? `bar ${f1(s.arms[0]!.root[1] - s.arms[0]!.tip[1])} below the shoulders at the start` : undefined),
+    },
+    { says: "Keep your back straight; if you lean, lean from the hips.", source: SL_PUSHDOWN },
+    { says: "Push the bar straight down until your arms are fully extended.", source: SL_PUSHDOWN, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+  ],
+};
+
+// Overhead cable extension: a rope on the low pulley, back to the machine, a slight forward lean
+// from the hips; from the rope behind the head, upper arms by the ears, to arms extended but not
+// locked out.
+const OVERHEAD_CABLE_BASE: Pose = { torso: 14, head: -12, arms: { hand: [0, 0, 0], pole: [0, 0, 1] }, legs: leanLegs({ torso: 14, head: 0, arms: { abd: 0, flex: 0, turn: 0, elbow: 0 }, legs: STAND }, 10) };
+const overheadCableKeys = (() => {
+  const sh = skeleton(OVERHEAD_CABLE_BASE).arms[0]!.root;
+  const up = rot(norm([-0.2, 0.93, 0.3]), [1, 0, 0], OVERHEAD_CABLE_BASE.torso);
+  const e = add(sh, mul(up, BODY.upperArm));
+  // Not locked out at the top: the forearm stops a little short of the upper arm's line.
+  const top = rot(norm([-0.22, 0.97, 0]), [1, 0, 0], OVERHEAD_CABLE_BASE.torso);
+  return swing(OVERHEAD_CABLE_BASE, e, rot(norm([-0.15, -0.5, -0.85]), [1, 0, 0], OVERHEAD_CABLE_BASE.torso), top);
+})();
+const overheadCableTricepsExtension: Demo = {
+  ...fromKeys(overheadCableKeys),
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(OVERHEAD_CABLE_BASE, 15, -150) }],
+  palm: [
+    [-1, 0.3, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Set a rope on the low pulley, stand with your back to it and lean slightly forward from the hips.", source: SL_OVERHEAD_CABLE, check: (s) => (leanOf(s) < 8 || leanOf(s) > 30 ? `torso ${f1(leanOf(s))}° forward` : undefined) },
+    {
+      says: "Start with the rope behind your head, upper arms next to your ears.",
+      source: SL_OVERHEAD_CABLE,
+      check: (s) => {
+        const a = deg(sub(s.arms[0]!.mid, s.arms[0]!.root), s.axes.y);
+        return a > 30 ? `upper arm ${f1(a)}° off the line of the torso` : undefined;
+      },
+    },
+    {
+      says: "Straighten your elbows until your arms are extended, but not locked out.",
+      source: SL_OVERHEAD_CABLE,
+      check: (s, t) => (t === 1 && (elbowBend(s) > 30 || elbowBend(s) < 5) ? `elbow bent ${f1(elbowBend(s))}° at the top` : undefined),
+    },
+  ],
+};
+
+// Cable curl: a bar on the low pulley, underhand at about shoulder width, a step back; the
+// upper arms still as it curls up.
+const cableCurl: Demo = {
+  start: BAR_CURL_START,
+  end: curlPose(142, 8),
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(BAR_CURL_START, 12, 45), grip: "bar", stack: [0, 0, 1], post: true }],
+  palm: [
+    [0, 0, 1],
+    [0, 0.3, -1],
+  ],
+  cues: [
+    {
+      says: "Grip the bar on the low pulley underhand, hands about shoulder width, and take a step back.",
+      source: SL_CABLE_CURL,
+      check: (s) => {
+        const w = gripHalf(s);
+        return w < 14 || w > 26 ? `hands ${f1(w)} from the middle` : undefined;
+      },
+    },
+    { says: "Keep your upper arms still as you curl the bar up, then lower it under control.", source: SL_CABLE_CURL, check: (s, t) => elbowsAtSides(15)(s) ?? curledUp(s, t) },
+  ],
+};
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -2661,6 +2974,17 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Inverted Row": invertedRow,
     "Hanging Leg Raise": hangingLegRaise,
     "Dead Hang": deadHang,
+  },
+  cables: {
+    "Seated Cable Row": seatedCableRow,
+    "Straight-Arm Pulldown": straightArmPulldown,
+    "Face Pull": facePull,
+    "Cable Lateral Raise": cableLateralRaise,
+    "Cable Fly": cableFly,
+    "Cable Crossover": cableCrossover,
+    "Triceps Pushdown": tricepsPushdown,
+    "Overhead Cable Triceps Extension": overheadCableTricepsExtension,
+    "Cable Curl": cableCurl,
   },
 };
 
