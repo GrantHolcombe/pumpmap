@@ -92,11 +92,30 @@ describe("MuscleHeatCard", () => {
     const hips = card([entry("Chest", 6)]);
     expect(hips.get(".body-map").attributes("data-shape")).toBe("hips");
     expect(outline(hips)).not.toBe(outline(shoulders));
-    // Same regions and shading either way: one path per region per side, Chest shaded.
-    expect(hips.findAll(".region")).toHaveLength(shoulders.findAll(".region").length);
-    const chest = (w: ReturnType<typeof card>) => w.findAll(".region").filter((r) => r.attributes("style") === "--o: 1;").length;
-    expect(chest(hips)).toBe(chest(shoulders));
-    expect(chest(hips)).toBe(2); // left and right, front only
+    // Same regions and shading either way, Chest shaded.
+    const regions = (w: ReturnType<typeof card>) => w.findAll(".region").map((r) => r.attributes("data-region"));
+    expect(regions(hips)).toEqual(regions(shoulders));
+    const shaded = (w: ReturnType<typeof card>) =>
+      w.findAll(".region").filter((r) => r.attributes("style") === "--o: 1;").map((r) => r.attributes("data-region"));
+    expect(shaded(hips)).toEqual(shaded(shoulders));
+    expect(shaded(hips)).toEqual(["chest", "chest"]); // left and right, front only
+  });
+
+  it("shades primary muscles fully and secondary ones partly, and names a group's muscles", () => {
+    const bench = { ...entry("Chest", 4), exercise: { id: 2, name: "Bench Press", muscle_group: "Chest", primary_muscles: ["chest"], secondary_muscles: ["shoulders", "triceps"] } };
+    const squat = { ...entry("Legs", 4), exercise: { id: 3, name: "Squat", muscle_group: "Legs", primary_muscles: ["quadriceps"], secondary_muscles: ["glutes"] } };
+    const w = card([bench, squat]);
+    const level = (region: string) =>
+      Number(w.get(`.region[data-region="${region}"]`).attributes("style")!.match(/--o: ([\d.]+)/)![1]);
+    expect(level("chest")).toBe(1);
+    expect(level("triceps")).toBeCloseTo(0.625); // half the sets: 0.25 + 0.75 x 0.5
+    expect(level("shoulders")).toBeCloseTo(0.625);
+    expect(level("biceps")).toBe(0);
+    const row = (g: string) => w.findAll(".groups li").find((li) => li.text().includes(g))!;
+    expect(row("Legs").get(".muscles").text()).toBe("Quads 4 · Glutes 2");
+    expect(row("Arms").text()).toContain("2 sets");
+    expect(row("Arms").get(".muscles").text()).toBe("Triceps 2");
+    expect(row("Shoulders").find(".muscles").exists()).toBe(false); // one region: the row says it
   });
 
   it("says just \"today\" for a group trained today", () => {

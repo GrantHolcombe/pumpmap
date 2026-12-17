@@ -5,11 +5,16 @@ import { clearPendingShare, pendingShare, routineHeat, setPendingShare, shareUrl
 const ex = (...groups: string[]) => groups.map((muscle_group) => ({ muscle_group }));
 
 describe("routineHeat", () => {
-  it("shades each group against the most-trained one", () => {
-    expect(routineHeat(ex("Back", "Back", "Arms"))).toMatchObject({ Back: 1, Arms: 0.5, Chest: 0 });
+  it("shades every region of a group for exercises without muscles", () => {
+    expect(routineHeat(ex("Back", "Back", "Arms"))).toMatchObject({ lats: 1, traps: 1, biceps: 0.5, chest: 0 });
   });
-  it("counts full body half toward every group", () => {
-    expect(routineHeat(ex("Legs", "Full body"))).toMatchObject({ Legs: 1, Chest: 1 / 3 });
+  it("counts full body without muscles half toward every region", () => {
+    expect(routineHeat(ex("Legs", "Full body"))).toMatchObject({ quadriceps: 1, chest: 1 / 3 });
+  });
+  it("counts primary muscles fully and secondary ones half", () => {
+    const bench = { muscle_group: "Chest", primary_muscles: ["chest"], secondary_muscles: ["shoulders", "triceps"] };
+    const pushdown = { muscle_group: "Arms", primary_muscles: ["triceps"], secondary_muscles: [] };
+    expect(routineHeat([bench, pushdown])).toMatchObject({ triceps: 1, chest: 2 / 3, shoulders: 1 / 3, lats: 0 });
   });
   it("is blank for cardio, Other, or nothing", () => {
     for (const list of [ex("Cardio", "Other"), []]) {

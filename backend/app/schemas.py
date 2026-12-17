@@ -559,6 +559,9 @@ class SharedExerciseOut(BaseModel):
     name: str
     equipment: str
     muscle_group: str
+    # For the body map's shading; catalog data (custom exercises have none).
+    primary_muscles: list[Muscle] = []
+    secondary_muscles: list[Muscle] = []
 
 
 class SharedRoutineOut(BaseModel):

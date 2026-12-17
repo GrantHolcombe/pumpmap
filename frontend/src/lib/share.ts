@@ -1,17 +1,18 @@
 // Sharing a routine by link: /r/<token>. Sending is Pro, receiving is free (backend
 // app/routers/shares.py).
-import { MAIN_GROUPS } from "./summary";
+import { exerciseWeights, REGIONS, type MuscleFields, type Region } from "./muscles";
 
 export const shareUrl = (token: string, origin = location.origin) => `${origin}/r/${token}`;
 
-/** Body map shading for a routine: exercises per muscle group against the most. As in
- *  muscleLoad, full body counts half toward every group and cardio and "Other" toward none. */
-export function routineHeat(exercises: { muscle_group: string }[]): Record<string, number> {
-  const count = (group: string) => exercises.filter((e) => e.muscle_group === group).length;
-  const full = count("Full body") / 2;
-  const counts = MAIN_GROUPS.map((g) => [g, count(g) + full] as const);
-  const max = Math.max(...counts.map(([, n]) => n));
-  return Object.fromEntries(counts.map(([g, n]) => [g, max ? n / max : 0]));
+/** Body map shading for a routine: exercises per region against the most, each counted as one
+ *  set would be in muscleLoad (primary fully, secondary half; lib/muscles.ts). */
+export function routineHeat(exercises: MuscleFields[]): Record<Region, number> {
+  const totals = new Map<Region, number>();
+  for (const e of exercises) {
+    for (const [region, weight] of exerciseWeights(e).regions) totals.set(region, (totals.get(region) ?? 0) + weight);
+  }
+  const max = Math.max(0, ...totals.values());
+  return Object.fromEntries(REGIONS.map((r) => [r, max ? (totals.get(r) ?? 0) / max : 0])) as Record<Region, number>;
 }
 
 // Tapped "Add to my routines" while signed out: the link waits here through sign-in, then

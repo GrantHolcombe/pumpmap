@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convert, dayKey, shiftDay } from "./lifting";
-import { ACUTE_LAMBDA, acuteWindow, compact, daysBetween, FRESHNESS_HALF_LIFE, formatWeek, freshness, groupTrends, loadLabel, muscleLoad, signed, summarizeWeek, totals, trainedDays, trendOf, weekStart, type SummaryEntry } from "./summary";
+import { ACUTE_LAMBDA, acuteWindow, compact, daysBetween, FRESHNESS_HALF_LIFE, formatWeek, freshness, groupTrends, loadLabel, muscleLoad, regionHeat, signed, summarizeWeek, totals, trainedDays, trendOf, weekStart, type SummaryEntry } from "./summary";
 
 let id = 0;
 // Noon local time on a day, so the entry lands on that local day in any time zone.
@@ -217,6 +217,45 @@ describe("muscleLoad", () => {
     expect(muscleLoad([]).every((g) => g.sets === 0 && g.intensity === 0)).toBe(true);
   });
 
+  const muscled = (day: string, name: string, group: string, primary: string[], secondary: string[], sets: number) => {
+    const e = entry(day, name, group, { sets });
+    return { ...e, exercise: { ...e.exercise, primary_muscles: primary, secondary_muscles: secondary } };
+  };
+  const bench = (sets: number) => muscled("2026-11-23", "Bench Press", "Chest", ["chest"], ["shoulders", "triceps"], sets);
+  const squat = (sets: number) => muscled("2026-11-24", "Squat", "Legs", ["quadriceps"], ["glutes", "hamstrings", "adductors"], sets);
+
+  it("counts primary muscles fully and secondary ones half: bench partly shades triceps and shoulders", () => {
+    const l = load([bench(4)]);
+    expect(l.Chest).toMatchObject({ sets: 4, intensity: 1 });
+    expect(l.Shoulders).toMatchObject({ sets: 2, intensity: 0.5, viaFullBody: false });
+    expect(l.Arms).toMatchObject({ sets: 2, muscles: [{ region: "triceps", label: "Triceps", sets: 2 }] });
+    expect(regionHeat([bench(4)])).toMatchObject({ chest: 1, shoulders: 0.5, triceps: 0.5, biceps: 0, lats: 0 });
+  });
+
+  it("gives a group its most-worked muscle's share, and lists its muscles by sets", () => {
+    const l = load([squat(3)]);
+    expect(l.Legs.sets).toBe(3); // one set of legs, not quads + glutes + hamstrings
+    expect(l.Legs.muscles.map((m) => [m.label, m.sets])).toEqual([
+      ["Quads", 3], // adductors fold into quads, which already count fully
+      ["Hamstrings", 1.5],
+      ["Glutes", 1.5],
+    ]);
+    const heat = regionHeat([squat(3)]);
+    expect(heat).toMatchObject({ quadriceps: 1, glutes: 0.5, hamstrings: 0.5, calves: 0 });
+  });
+
+  it("shades a region by freshness-weighted sets with an as-of day", () => {
+    // As of the squat's day, bench's 4 sets the day before count x0.75: 3 for chest.
+    const heat = regionHeat([bench(4), squat(2)], "2026-11-24");
+    expect(heat).toMatchObject({ chest: 1, triceps: 0.5, quadriceps: 2 / 3, glutes: 1 / 3 });
+  });
+
+  it("shades nothing for cardio or no entries", () => {
+    const run = muscled("2026-11-23", "Run", "Cardio", ["quadriceps"], [], 1);
+    expect(Object.values(regionHeat([run])).every((n) => n === 0)).toBe(true);
+    expect(Object.values(regionHeat([])).every((n) => n === 0)).toBe(true);
+  });
+
   it("with an as-of day, weights sets by freshness: x1 that day, x0.75 per day before", () => {
     const l = load2(
       [
@@ -283,6 +322,19 @@ describe("groupTrends", () => {
     expect(trendOf(groupTrends(doubled, SUNDAY, LATER).ratios.Legs!)).toBe("well-above");
     const usual = weekly("Legs", 6, 9, 13); // due on Monday, skipped
     expect(trendOf(groupTrends(usual, SUNDAY, LATER).ratios.Legs!)).toBe("well-below");
+  });
+
+  it("counts secondary muscles half toward their group's trend", () => {
+    const benches = Array.from({ length: 9 }, (_, i) => {
+      const e = entry(shiftDay(SUNDAY, -7 * i), "Bench Press", "Chest", { sets: 4 });
+      return { ...e, exercise: { ...e.exercise, primary_muscles: ["chest"], secondary_muscles: ["triceps"] } };
+    });
+    // A doubled curl week on top of usual bench work: arms read above usual, chest stays usual.
+    const curls = entry(shiftDay(SUNDAY, -1), "Curl", "Arms", { sets: 4 });
+    const { ratios } = groupTrends([...benches, curls], SUNDAY, LATER);
+    expect(trendOf(ratios.Chest!)).toBe("about");
+    expect(trendOf(ratios.Arms!)).not.toBe("about");
+    expect(ratios.Shoulders).toBeUndefined();
   });
 
   it("waits for four weeks of logs, and cardio doesn't count toward them", () => {

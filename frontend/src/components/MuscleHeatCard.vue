@@ -4,8 +4,10 @@
 // is named after it).
 //
 // The page picks the entries: a day summary passes that day's, the week summary the last 7 days
-// (or, for a past week, that week's; lib/summary.ts acuteWindow). Shading is each group's sets relative to the
-// most-trained group in those entries (lib/summary.ts muscleLoad). The week also passes `asOf`
+// (or, for a past week, that week's; lib/summary.ts acuteWindow). The map shades each muscle
+// region by its sets relative to the most-trained region (lib/summary.ts regionHeat); a set counts
+// fully toward its exercise's primary muscles and half toward its secondary ones (lib/muscles.ts).
+// The list keeps the six groups (lib/summary.ts muscleLoad), each naming its trained muscles. The week also passes `asOf`
 // (today, or a past week's Sunday) so recent sets count more (an exponential decay, x0.75 per day
 // before; lib/summary.ts freshness); the list still shows plain set counts and the last day
 // trained. The week can pass `trend` too: each group's last 7 days against its own usual (Pro;
@@ -16,7 +18,7 @@ import BodyMap from "./BodyMap.vue";
 import { today } from "../lib/lifting";
 import { session } from "../lib/session";
 import { askPro } from "../lib/pro";
-import { loadLabel, muscleLoad, TREND_LABELS, trendOf, type GroupTrends, type SummaryEntry, type Trend } from "../lib/summary";
+import { loadLabel, muscleLoad, regionHeat, setCount, TREND_LABELS, trendOf, type GroupTrends, type SummaryEntry, type Trend } from "../lib/summary";
 
 // Show or hide the body map (the list always shows); remembered on this device.
 const SHOW_KEY = "pumpmap.heatmap";
@@ -53,7 +55,13 @@ function lastLabel(day: string | null) {
   if (day === today()) return "today";
   return `last ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}`;
 }
-const shading = computed(() => Object.fromEntries(load.value.map((g) => [g.group, g.intensity])));
+const shading = computed(() => regionHeat(props.entries, props.asOf));
+/** ["Quads 6", "Glutes 2.5"], for groups drawn as more than one region; full body alone shades
+ *  them all the same, so it says nothing. */
+function musclesOf(h: (typeof load.value)[number]) {
+  if (h.viaFullBody || ["Chest", "Shoulders", "Core"].includes(h.group)) return [];
+  return h.muscles.map((m) => `${m.label} ${setCount(m.sets)}`);
+}
 // Most sets first; untrained groups keep body order at the end.
 const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
 </script>
@@ -85,6 +93,10 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
           <small>
             {{ loadLabel(h.sets) }}{{ h.viaFullBody ? " (full body)" : ""
             }}<template v-if="asOf && h.lastDay"> · {{ lastLabel(h.lastDay) }}</template>
+          </small>
+          <!-- Each muscle stays on one line: "Lower back 4.5", never "Lower / back 4.5". -->
+          <small v-if="musclesOf(h).length" class="muscles">
+            <template v-for="(m, i) in musclesOf(h)" :key="m">{{ i ? " · " : "" }}<span>{{ m }}</span></template>
           </small>
           <small v-if="trendFor(h.group)" class="trend">
             <span aria-hidden="true">{{ ARROWS[trendFor(h.group)!] }}</span> {{ TREND_LABELS[trendFor(h.group)!] }}
@@ -223,8 +235,12 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
   font-size: 0.8rem;
   line-height: 1.2;
 }
-.groups .trend {
+.groups .trend,
+.groups .muscles {
   grid-column: 2;
+}
+.muscles span {
+  white-space: nowrap;
 }
 .idle .name {
   color: var(--text-muted);
