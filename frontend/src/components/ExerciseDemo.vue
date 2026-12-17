@@ -38,6 +38,7 @@ function colors(): Colors {
     prop: v("--border", "#343944"),
     bar: v("--text-muted", "#9aa1ad"),
     muscle: v("--accent", "#ff7a1a"),
+    cable: v("--text", "#f2f3f5"),
   };
 }
 
@@ -54,14 +55,15 @@ const scheme = window.matchMedia?.("(prefers-color-scheme: dark)");
 function tick(now: number) {
   if (last !== undefined && !paused.value && visible) phase = (phase + (now - last) / LOOP_MS) % 1;
   last = now;
-  if (visible) stage?.render(progress(phase), effort(phase));
+  if (visible) stage?.render(progress(phase, props.demo.cycle), effort(phase, props.demo.cycle));
   raf = requestAnimationFrame(tick);
 }
 /** Draw again after a change of view or colours (needed when paused, or for the stills). */
 function redraw() {
   if (!stage) return;
-  if (reduced.value) stills.value = [0, 1].map((t) => stage!.snapshot(t, 1)); // still: the muscles at full strength
-  else stage.render(progress(phase), effort(phase));
+  // Stills: the muscles at full strength; a cycle's end is its start, so show its middle.
+  if (reduced.value) stills.value = (props.demo.cycle ? [0, 0.5] : [0, 1]).map((t) => stage!.snapshot(t, 1));
+  else stage.render(progress(phase, props.demo.cycle), effort(phase, props.demo.cycle));
 }
 function onScheme() {
   stage?.setColors(colors());

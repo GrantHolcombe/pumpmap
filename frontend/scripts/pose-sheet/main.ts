@@ -54,9 +54,10 @@ async function main() {
         stage.setView(v);
         const row = document.createElement("div");
         row.innerHTML = `<small>${VIEWS[v].label}</small><br />`;
-        for (const t of [0, 0.5, 1]) {
+        // A cycle's end is its start: show it a quarter and a half of the way round instead.
+        for (const t of demo.cycle ? [0, 0.25, 0.5] : [0, 0.5, 1]) {
           const img = document.createElement("img");
-          img.src = stage.snapshot(t, t === 0.5 ? 1 : HELD);
+          img.src = stage.snapshot(t, demo.cycle || t === 0.5 ? 1 : HELD);
           img.alt = `${exercise}, ${VIEWS[v].label}, at ${t}`;
           row.append(img);
         }
@@ -82,7 +83,7 @@ async function main() {
   }
 }
 function colorsOf(c: (typeof THEMES)[keyof typeof THEMES]) {
-  return { body: c.body, outline: c.muted, prop: c.border, bar: c.muted, muscle: c.accent };
+  return { body: c.body, outline: c.muted, prop: c.border, bar: c.muted, muscle: c.accent, cable: c.text };
 }
 
 /** Each region alone, as a primary, on a standing figure: front, side and behind. */
