@@ -78,7 +78,11 @@ describe("exercise demos", () => {
         // The renderer stands the figure on its left foot, so that one stays flat.
         if (i === 0) expect(pitch, `${at}: the left foot tipped`).toBe(0);
         if (demo.raise || demo.hold) continue; // on a machine's footplate or held up by the hands
-        if (pitch === 0) expect(leg.end[1], `${at}: flat, ankle off the floor`).toBeCloseTo(BODY.ankle, 0);
+        if (pitch === 0) {
+          expect(leg.end[1], `${at}: flat, ankle off the floor`).toBeCloseTo(BODY.ankle, 0);
+          // Flat means the sole too: a lean must not tip the toes into the floor.
+          expect(Math.abs(leg.tip[1] - leg.heel![1]), `${at}: foot tipped, toes and heel apart`).toBeLessThan(2.5);
+        }
         else if (pitch < 90) expect(leg.tip[1], `${at}: on its toes, toes off the floor`).toBeCloseTo(BODY.ankle, 0);
         else {
           // Lying on a bench, laces down: the foot along the bench's top, just above it.
