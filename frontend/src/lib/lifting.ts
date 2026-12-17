@@ -485,28 +485,87 @@ export function relativeDay(iso: string, now = new Date()): string {
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-/** Every search word must appear in the exercise's name, equipment or muscle group. */
-// Other words gyms and people use for the same thing, so a search for "outer thigh" finds the
-// Hip Abductor. Matched against the exercise name; add more as they come up. Shorthand typed
-// in place of a name (RDL, OHP) is ABBREVIATIONS in exercise-list.ts instead.
-const ALIASES: [RegExp, string][] = [
+// Other names gyms and people use for the same thing, so a search for "outer thigh" finds the
+// Hip Abductor. Matched against the exercise name; the words join what search looks through.
+// Shorthand typed in place of a name (RDL, OHP) is ABBREVIATIONS in exercise-list.ts instead.
+// Every pattern must match a catalog name (exercise-list.test.ts checks), and \b keeps a
+// short one from landing inside a longer word (fly is not Swimming (Butterfly)).
+export const ALIASES: [RegExp, string][] = [
+  // Machines and the words people use for them
   [/abductor/i, "outer thigh outward abduction"],
   [/adductor/i, "inner thigh inward adduction"],
-  [/fly|pec deck/i, "pec deck chest fly"],
+  [/\bfly\b|pec deck/i, "pec deck chest fly"],
+  [/^pec deck$/i, "butterfly machine"],
+  [/reverse pec deck|rear delt fly|reverse fly/i, "rear delt reverse fly"],
+  [/crossover/i, "cable fly"],
   [/leg curl/i, "hamstring curl"],
   [/leg extension/i, "quad extension"],
   [/calf raise/i, "calves"],
   [/pulldown/i, "pull down lat"],
-  [/ski erg/i, "skierg ski ergometer"],
-  [/rowing machine/i, "rower erg ergometer"],
-  [/overhead press/i, "military press"],
+  [/straight-arm pulldown/i, "straight arm pushdown lat prayer"],
+  [/seated (cable )?row|seated one-arm cable row/i, "cable row low row"],
+  [/t-bar row/i, "landmine row"],
+  [/back extension|hyperextension/i, "hyperextension hyper back raise roman chair"],
+  [/reverse hyperextension/i, "reverse hyper"],
+  [/captain's chair/i, "captains chair vertical knee raise"],
+  // Free weights
+  [/overhead press|seated barbell military press/i, "military press shoulder press"],
+  [/lateral raise/i, "side raise lat raise"],
   [/skull crusher/i, "lying triceps extension"],
+  [/lying (barbell |dumbbell |cable )?triceps extension|triceps press to chin/i, "skull crusher"],
+  [/overhead (cable )?triceps extension|overhead barbell triceps extension/i, "french press"],
+  [/triceps pushdown/i, "pressdown push down"],
+  [/hammer curl/i, "neutral grip curl"],
+  [/preacher curl/i, "scott curl"],
+  [/trap bar/i, "hex bar"],
+  [/stiff-legged (barbell |dumbbell )?deadlift/i, "straight leg deadlift"],
+  [/kettlebell one-legged deadlift/i, "single leg rdl single leg romanian deadlift"],
+  [/hip thrust/i, "glute thrust"],
+  [/glute kickback/i, "donkey kick"],
+  [/bulgarian split squat/i, "rear foot elevated split squat"],
+  [/pistol squat/i, "single leg squat one leg squat"],
+  [/natural glute-ham raise|floor glute-ham raise/i, "nordic curl nordic hamstring curl"],
+  [/wall sit/i, "wall squat"],
+  [/rack pull/i, "block pull"],
+  [/cable pull-through/i, "pullthrough"],
+  [/svend press/i, "plate press"],
+  [/external rotation|internal rotation/i, "rotator cuff"],
   [/farmer's/i, "farmers farmer walk"],
+  [/turkish get-up/i, "getup"],
+  [/wall ball/i, "wallball"],
+  // One side at a time: names say both
+  [/one-arm/i, "single arm"],
+  [/single-arm/i, "one arm"],
+  [/one-leg/i, "single leg"],
+  [/single-leg/i, "one leg"],
+  // Bodyweight, also spelled as one word
   [/pull-up/i, "pullup"],
   [/chin-up/i, "chinup"],
-  [/push-up/i, "pushup"],
+  [/push-up/i, "pushup press up pressup"],
+  [/muscle-up/i, "muscleup"],
+  [/sit-up/i, "situp"],
+  [/step-up/i, "stepup"],
+  [/^dip$/i, "parallel bar chest dip"],
+  [/inverted row/i, "australian pull up body row"],
+  [/dead bug/i, "deadbug"],
+  [/ab roller|rollout/i, "ab wheel roll out"],
+  [/woodchopper/i, "wood chop woodchop"],
+  [/pallof press/i, "anti rotation press"],
+  [/band pull apart/i, "pullapart"],
+  // Cardio
+  [/ski erg/i, "skierg ski ergometer"],
+  [/rowing machine/i, "rower erg ergometer"],
+  [/air bike/i, "assault bike echo bike fan bike"],
+  [/stationary bike/i, "exercise bike spin bike indoor cycling"],
+  [/stair climber/i, "stairmaster stair stepper stairs"],
+  [/elliptical/i, "cross trainer"],
+  [/treadmill/i, "run walk"],
+  [/jump rope/i, "jumprope skipping rope"],
+  [/prowler/i, "sled push"],
+  [/swimming \(freestyle\)/i, "front crawl"],
 ];
 
+/** Every search word must appear in the exercise's name, equipment or muscle group. */
 export function matches(
   query: string,
   ex: { name: string; equipment: string; muscle_group: string },

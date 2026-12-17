@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ALIASES } from "./lifting";
 import {
   ABBREVIATIONS,
   CUSTOM,
@@ -68,19 +69,39 @@ describe("abbreviations", () => {
       "Dumbbell Romanian Deadlift",
     ]);
   });
+  it("finds lifts by their other names and shorthand", () => {
+    const cases: [string, string][] = [
+      ["sl rdl", "Kettlebell One-Legged Deadlift"],
+      ["sa db row", "One-Arm Dumbbell Row"],
+      ["skull crusher", "Lying Dumbbell Triceps Extension"],
+      ["hex bar", "Trap Bar Deadlift"],
+      ["nordic curl", "Natural Glute-Ham Raise"],
+      ["captains chair", "Captain's Chair Knee Raise"],
+      ["c&j", "Clean and Jerk"],
+      ["ohs", "Overhead Squat"],
+    ];
+    for (const [query, name] of cases) expect(matchTier(query, ex(name)), query).not.toBeNull();
+  });
+  it("keeps a short synonym out of longer words", () => {
+    expect(matchTier("pec deck", ex("Swimming (Butterfly)"))).toBeNull();
+  });
+
+  const csv = readFileSync(new URL("../../../backend/catalog/exercises.csv", import.meta.url), "utf8");
+  const catalog = csv
+    .trim()
+    .split("\n")
+    .slice(1)
+    .map((line) => {
+      const [name, equipment, muscle_group] = line.split(",");
+      return ex(name!, { equipment: equipment!, muscle_group: muscle_group! });
+    });
   it("every abbreviation finds a catalog exercise", () => {
-    const csv = readFileSync(new URL("../../../backend/catalog/exercises.csv", import.meta.url), "utf8");
-    const catalog = csv
-      .trim()
-      .split("\n")
-      .slice(1)
-      .map((line) => {
-        const [name, equipment, muscle_group] = line.split(",");
-        return ex(name!, { equipment: equipment!, muscle_group: muscle_group! });
-      });
     for (const abbr of Object.keys(ABBREVIATIONS)) {
       expect(catalog.some((e) => matchTier(abbr, e) !== null), abbr).toBe(true);
     }
+  });
+  it("every other-names pattern matches a catalog exercise", () => {
+    for (const [re] of ALIASES) expect(catalog.some((e) => re.test(e.name)), String(re)).toBe(true);
   });
 });
 
