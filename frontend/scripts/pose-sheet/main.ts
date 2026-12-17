@@ -29,6 +29,9 @@ const THEMES = {
   dark: { bg: "#14161a", surface: "#1e2127", border: "#343944", text: "#f2f3f5", muted: "#9aa1ad", body: "#4a505c", accent: "#ff7a1a" },
 };
 
+/** How far equipment may sink into the body (soft tissue against a bench) before the sheet flags it. */
+const OVERLAP_CM = 1;
+
 async function main() {
   const batch = new URLSearchParams(location.search).get("batch") ?? "";
   if (batch === "muscles") return regions();
@@ -59,8 +62,20 @@ async function main() {
         }
         card.append(row);
       }
-      if (name === "light")
+      if (name === "light") {
         for (const cue of demo.cues) card.insertAdjacentHTML("beforeend", `<p class="cue">${cue.says}</p>`);
+        // Equipment through the body: the deepest spot over the rep, if more than a centimetre.
+        let worst: { t: number; depth: number; what: string; into: string } | undefined;
+        for (let i = 0; i <= 10; i++) {
+          const o = stage.overlap(i / 10);
+          if (o && o.depth > (worst?.depth ?? OVERLAP_CM)) worst = { t: i / 10, ...o };
+        }
+        if (worst)
+          card.insertAdjacentHTML(
+            "beforeend",
+            `<p class="overlap">${exercise}: ${worst.what} ${worst.depth.toFixed(1)} cm into ${worst.into} at t ${worst.t}</p>`,
+          );
+      }
       sec.append(card);
       stage.dispose();
     }
