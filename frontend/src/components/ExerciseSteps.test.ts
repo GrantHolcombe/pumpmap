@@ -50,9 +50,14 @@ describe("ExerciseSteps demo", () => {
     expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
     // After the steps: read them first.
     expect(w.get("ol").element.compareDocumentPosition(show.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(show.classes()).toEqual(["btn"]); // secondary: "Log it" stays the one primary
     await show.trigger("click");
+    expect(w.get("button").text()).toBe("Hide the demo");
     expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(true);
-    expect(w.find("button").exists()).toBe(false);
+
+    await w.get("button").trigger("click"); // Hide the demo
+    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
+    expect(w.get("button").text()).toBe("Show the demo");
   });
 
   it("offers no demo for an exercise without pose data", async () => {

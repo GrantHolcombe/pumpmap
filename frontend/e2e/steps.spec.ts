@@ -47,4 +47,7 @@ test("an exercise with pose data shows the demo on request, with views, and it p
   await expect(page.getByRole("button", { name: "Side view" })).toHaveAttribute("aria-pressed", "true");
   await demo.click();
   await expect(page.getByRole("button", { name: "Play the demo" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Hide the demo" }).click();
+  await expect(page.getByRole("button", { name: "Play the demo" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Show the demo" })).toBeVisible();
 });

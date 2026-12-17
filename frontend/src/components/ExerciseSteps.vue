@@ -2,7 +2,8 @@
 // How to do an exercise (catalog/steps.json via GET /api/exercises/{id}). Collapsed, so the
 // log form stays the first thing on the screen. Exercises with pose data (lib/demos.ts) offer
 // the demo (a 3D mannequin) under the steps, which are meant to be read first: it loads only
-// when someone taps "Show the demo" (Grant, 2026-12-17), and stops when the section closes.
+// when someone taps "Show the demo" (Grant, 2026-12-17), and stops (freeing the GPU) on "Hide
+// the demo" or when the section closes.
 // The API always sends steps ([] for custom exercises), so none at all means this copy came
 // from the phone's offline cache, saved before steps existed: say so and offer to retry.
 import { computed, ref } from "vue";
@@ -45,8 +46,13 @@ const showDemo = ref(false);
       <li v-for="(step, i) in steps" :key="i">{{ step }}</li>
     </ol>
     <div v-if="demo && open" class="demo">
-      <ExerciseDemo v-if="showDemo" :demo="demo" />
-      <button v-else type="button" class="btn btn-ghost" @click="showDemo = true">
+      <template v-if="showDemo">
+        <ExerciseDemo :demo="demo" />
+        <button type="button" class="btn btn-ghost hide" @click="showDemo = false">
+          Hide the demo
+        </button>
+      </template>
+      <button v-else type="button" class="btn" @click="showDemo = true">
         Show the demo
       </button>
     </div>
@@ -99,6 +105,9 @@ details[open] > summary .caret {
 .demo {
   padding: 0 16px 16px;
   text-align: center;
+}
+.hide {
+  margin-top: 4px;
 }
 ol {
   margin: 0;
