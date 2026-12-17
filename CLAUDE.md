@@ -139,6 +139,12 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   and only uses the shared `BackButton` (`lib/back.ts`); never write a screen's own Back.
   `routes.test.ts` fails if Back could loop or `docs/NAVIGATION.md` is stale. When planning a
   new screen, add its route and Back rule first and run `npm run nav:diagram` in `frontend/`.
+- **Exercise demos** (Grant, 2026-12-16): our own posable SVG figure, never photos or traced
+  images. `frontend/src/lib/pose.ts` draws it from joint angles; `src/lib/demos.ts` holds the
+  pose data, keyed by catalog name (no entry = steps only, from `backend/catalog/steps.json`).
+  Look at every new or changed pose on the contact sheet (`npm run poses:sheet` in `frontend/`,
+  then open `pose-sheet.html`), light and dark, both figures, before it ships; `demos.test.ts`
+  checks names, joint limits and the floor.
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.

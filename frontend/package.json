@@ -15,6 +15,7 @@
     "icons": "pwa-assets-generator",
     "og-image": "node branding/make-og-image.mjs",
     "nav:diagram": "node scripts/nav-diagram.ts",
+    "poses:sheet": "node scripts/pose-sheet.ts",
     "landing:shots": "playwright test -c playwright.shots.config.ts"
   },
   "dependencies": {

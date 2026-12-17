@@ -1,10 +1,25 @@
 <script setup lang="ts">
 // How to do an exercise (catalog/steps.json via GET /api/exercises/{id}). Collapsed, so the
-// log form stays the first thing on the screen; the demo figure will sit inside it later.
+// log form stays the first thing on the screen. Exercises with pose data (lib/demos.ts) show
+// the demo figure above the steps; the figure only runs while the section is open.
 // The API always sends steps ([] for custom exercises), so none at all means this copy came
 // from the phone's offline cache, saved before steps existed: say so and offer to retry.
-defineProps<{ steps?: string[]; custom: boolean; retrying?: boolean }>();
+import { computed, ref } from "vue";
+import { DEMOS } from "../lib/demos";
+import type { BodyShape } from "../lib/session";
+import ExerciseDemo from "./ExerciseDemo.vue";
+
+const props = defineProps<{
+  name: string;
+  steps?: string[];
+  custom: boolean;
+  shape?: BodyShape;
+  retrying?: boolean;
+}>();
 defineEmits<{ retry: [] }>();
+
+const demo = computed(() => (props.custom ? undefined : DEMOS[props.name]));
+const open = ref(false);
 </script>
 
 <template>
@@ -17,11 +32,16 @@ defineEmits<{ retry: [] }>();
       {{ retrying ? "Trying…" : "Try again" }}
     </button>
   </p>
-  <details v-else-if="steps?.length" class="card steps">
+  <details
+    v-else-if="steps?.length"
+    class="card steps"
+    @toggle="open = ($event.target as HTMLDetailsElement).open"
+  >
     <summary>
       <span class="grow">How to do it</span>
       <span aria-hidden="true" class="muted caret">›</span>
     </summary>
+    <ExerciseDemo v-if="demo && open" :demo="demo" :shape="shape ?? 'shoulders'" />
     <ol>
       <li v-for="(step, i) in steps" :key="i">{{ step }}</li>
     </ol>

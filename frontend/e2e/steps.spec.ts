@@ -31,3 +31,14 @@ test("steps that didn't load (an old offline copy) can be fetched again", async 
   await expect(page.getByText("How to do it", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
 });
+
+test("an exercise with pose data shows the demo, which pauses on a tap", async ({ page, signIn }) => {
+  await signIn();
+  await page.getByLabel("Find an exercise").fill("Back Squat");
+  await page.getByRole("link", { name: /^Back Squat/ }).first().click();
+  await page.getByText("How to do it").click();
+  const demo = page.getByRole("button", { name: "Pause the demo" });
+  await expect(demo).toBeVisible();
+  await demo.click();
+  await expect(page.getByRole("button", { name: "Play the demo" })).toHaveAttribute("aria-pressed", "true");
+});
