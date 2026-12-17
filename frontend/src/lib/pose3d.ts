@@ -10,7 +10,7 @@
 //   legs    either angles (flex: thigh forward; abd: thigh out to the side; knee: bend; ankle:
 //           + points the toes down), or planted: where the ankle stands on the floor and which
 //           way the knee points (pole), with `hip` saying where the pelvis is. Planted feet stay
-//           put through the rep, flat, toes turned out a little.
+//           put through the rep, flat, toes turned out a little (or by toeOut).
 //   arms    either angles (abd: raise to the side; flex: raise forward, negative behind;
 //           turn: rotate the upper arm, moving which way the elbow bends; elbow: bend), or a hand
 //           placement: where the hand goes, in the torso's frame from the hip, and which way the
@@ -60,6 +60,8 @@ export interface LegPlant {
   /** The left ankle, on the floor frame (its y is BODY.ankle for a flat foot). */
   ankle: V;
   pole: V;
+  /** How far the toes turn out, in degrees (default TOE_OUT; a sumo stance turns them more). */
+  toeOut?: number;
 }
 export interface Pose {
   torso: number;
@@ -186,7 +188,7 @@ export function skeleton(p: Pose): Skeleton {
       const r = reach(root, [s * l.ankle[0], l.ankle[1], l.ankle[2]], [s * l.pole[0], l.pole[1], l.pole[2]], B.thigh, B.shin);
       T = norm(sub(r.mid, root));
       S = norm(sub(r.end, r.mid));
-      Fo = rot([0, 0, 1], [0, 1, 0], s * TOE_OUT); // flat on the floor
+      Fo = rot([0, 0, 1], [0, 1, 0], s * (l.toeOut ?? TOE_OUT)); // flat on the floor
     } else {
       const l = p.legs as LegAngles;
       let th: V = [0, -1, 0];
@@ -251,12 +253,28 @@ function mixRecord<T extends object>(a: T, b: T, t: number): T {
   }
   return out as T;
 }
+/** Between two hand placements: the hand swings around the shoulder, its distance from it
+ * blending on its own, so a straight arm stays straight (a straight-line blend would pull the
+ * hand in toward the shoulder and bend the elbow). */
+function mixPlace(a: ArmPlace, b: ArmPlace, t: number): ArmPlace {
+  const shoulder: V = [BODY.shoulderSpan, BODY.torso - BODY.shoulderDrop, 0];
+  const va = sub(a.hand, shoulder);
+  const vb = sub(b.hand, shoulder);
+  const angle = Math.acos(Math.max(-1, Math.min(1, dot(norm(va), norm(vb)))));
+  const axis = cross(va, vb);
+  const dir = len(axis) < 1e-9 ? norm(va) : rot(norm(va), norm(axis), (angle * t * 180) / Math.PI);
+  return {
+    hand: add(shoulder, mul(dir, lerp(len(va), len(vb), t))),
+    pole: lerpV(a.pole, b.pole, t),
+  };
+}
+
 /** Between two poses. Both must place the arms (and legs) the same way. */
 export function mix(a: Pose, b: Pose, t: number): Pose {
   return {
     torso: lerp(a.torso, b.torso, t),
     head: lerp(a.head, b.head, t),
-    arms: mixRecord(a.arms, b.arms, t),
+    arms: "hand" in a.arms && "hand" in b.arms ? mixPlace(a.arms, b.arms, t) : mixRecord(a.arms, b.arms, t),
     legs: mixRecord(a.legs, b.legs, t),
     ...(a.hip && b.hip ? { hip: a.hip.map((x, i) => lerp(x, b.hip![i]!, t)) as V } : {}),
   };

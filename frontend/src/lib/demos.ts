@@ -5,7 +5,7 @@
 // Each demo lists the coaching cues its poses follow, with a source, and every cue that a
 // skeleton can show is a check: demos.test.ts runs it on every frame of the rep. Every demo is
 // still looked at on the contact sheet (`npm run poses:sheet`) before it ships.
-import { BODY, add, dot, len, lerpV, mul, norm, rot, sub, type Pose, type Skeleton, type V } from "./pose3d.ts";
+import { BODY, add, dot, len, lerpV, mix, mul, norm, rot, sub, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
 
 export type Prop =
   | "barbell-back" // a barbell across the upper back, in both hands
@@ -23,6 +23,10 @@ export interface Cue {
 
 export interface Demo {
   start: Pose;
+  /** Poses on the way from start to end, evenly spaced, for reps that don't move in a
+   * straight blend (a deadlift straightens the knees before the hips come through). Every
+   * keyframe places arms and legs the same way. */
+  via?: Pose[];
   end: Pose;
   prop: Prop;
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
@@ -30,6 +34,17 @@ export interface Demo {
   palm: [V, V];
   cues: Cue[];
 }
+
+/** The demo's pose at t (0 start, 1 end), through its in-between keyframes. */
+export function poseAt(demo: Demo, t: number): Pose {
+  const keys = [demo.start, ...(demo.via ?? []), demo.end];
+  const n = keys.length - 1;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(t * n)));
+  return mix(keys[i]!, keys[i + 1]!, t * n - i);
+}
+
+/** Every keyframe of a demo, start to end. */
+export const keyframes = (demo: Demo): Pose[] => [demo.start, ...(demo.via ?? []), demo.end];
 
 // --- Helpers for cue checks -------------------------------------------------------------------
 
@@ -48,6 +63,44 @@ const elbowBend = (s: Skeleton) => {
 /** A point on the torso: k of the way up the spine, `depth` in front of it (negative: behind). */
 const onTorso = (s: Skeleton, k: number, depth: number): V =>
   add(add(s.hip, mul(s.axes.y, BODY.torso * k)), mul(s.axes.z, depth));
+/** How far the knee bends: 0 straight. */
+const kneeBend = (s: Skeleton) => {
+  const l = s.legs[0]!;
+  return deg(sub(l.mid, l.root), sub(l.end, l.mid));
+};
+/** How far the torso leans from upright. */
+const leanOf = (s: Skeleton) => deg(s.axes.y, [0, 1, 0]);
+/** How far the bar is in front of the leg's centre line, at the bar's height. */
+const barToLeg = (s: Skeleton) => {
+  const bar = barAt(s);
+  const l = s.legs[0]!;
+  const [lo, hi] = bar[1] < l.mid[1] ? [l.end, l.mid] : [l.mid, l.root];
+  return bar[2] - lerpV(lo, hi, (bar[1] - lo[1]) / (hi[1] - lo[1]))[2];
+};
+
+// --- Straight-arm pulls -----------------------------------------------------------------------
+
+/** Shoulder to grip with straight arms, a little short of full reach so the elbow stays soft. */
+const HANG = 61.15;
+/** A keyframe with straight arms hanging to a grip at `grip` (the left hand, floor frame) and the
+ * shoulders `ahead` in front of it. Give hipY to set the hip's height (the grip's height
+ * follows), or leave it out to keep the grip's height (the hip's follows). */
+function hang(o: { lean: number; head: number; grip: V; ahead: number; hipY?: number; legs: LegPlant }): Pose {
+  const r = (o.lean * Math.PI) / 180;
+  const up = BODY.torso - BODY.shoulderDrop;
+  const dx = o.grip[0] - BODY.shoulderSpan;
+  const down = Math.sqrt(HANG * HANG - o.ahead * o.ahead - dx * dx);
+  const hipY = o.hipY ?? o.grip[1] + down - up * Math.cos(r);
+  const grip: V = [o.grip[0], hipY + up * Math.cos(r) - down, o.grip[2]];
+  const hip: V = [0, hipY, o.grip[2] + o.ahead - up * Math.sin(r)];
+  return {
+    torso: o.lean,
+    head: o.head,
+    hip,
+    arms: { hand: rot(sub(grip, hip), [1, 0, 0], -o.lean), pole: [0.3, 0, -1] },
+    legs: o.legs,
+  };
+}
 
 // --- Sources ----------------------------------------------------------------------------------
 
@@ -58,6 +111,16 @@ const UNMC_RAISE =
   "UNMC Center for Healthy Living, Dumbbell Lateral Raise: https://www.unmc.edu/cfhl/_documents/dumbbell_lateral_raise_transcript.txt";
 const LIFE_RAISE =
   "Experience Life, Break It Down: The Lateral Raise: https://experiencelife.lifetime.life/article/break-it-down-the-lateral-raise/";
+
+const STRONGLIFTS_DEADLIFT = "StrongLifts, How to Deadlift with Proper Form: https://stronglifts.com/deadlift/";
+const BARBELL_LOGIC_SUMO = "Barbell Logic, How to Sumo Deadlift: https://barbell-logic.com/how-to-sumo-deadlift/";
+const ACE_RDL =
+  "ACE, Technique Series: Romanian Deadlift: https://www.acefitness.org/continuing-education/prosource/january-2016/5767/ace-technique-series-romanian-deadlift/";
+const ACE_RDL_LIBRARY = "ACE Exercise Library, Romanian Deadlift: https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/";
+const NASM_DB_RDL = "NASM, Dumbbell Romanian Deadlift: https://www.nasm.org/resource-center/exercise-library/dumbbell-romanian-deadlift";
+const NASM_GOOD_MORNING = "NASM, Good Mornings: https://www.nasm.org/resource-center/exercise-library/good-mornings";
+const LIFE_GOOD_MORNING =
+  "Experience Life, Break It Down: The Barbell Good Morning: https://experiencelife.lifetime.life/article/break-it-down-the-barbell-good-morning/";
 
 // --- Back squat -------------------------------------------------------------------------------
 
@@ -212,8 +275,308 @@ const lateralRaise: Demo = {
   ],
 };
 
+// --- Deadlift ---------------------------------------------------------------------------------
+
+// Heels about hip-width, knees out over the toes; the bar over mid-foot, against the shins.
+const DEADLIFT_LEGS: LegPlant = { ankle: [12, BODY.ankle, 0], pole: [0.35, 0, 1] };
+const DEADLIFT_BAR = 10; // in front of the ankle: over mid-foot
+const deadliftGrip = (y: number): V => [24, y, DEADLIFT_BAR];
+
+// The bar rises in a straight line: the knees straighten with the back angle held until the
+// bar passes them, then the hips come through.
+const deadlift: Demo = {
+  start: hang({ lean: 60, head: -10, grip: deadliftGrip(22), ahead: 3, legs: DEADLIFT_LEGS }),
+  via: [
+    hang({ lean: 57, head: -10, grip: deadliftGrip(48), ahead: 3, legs: DEADLIFT_LEGS }),
+    hang({ lean: 36, head: -6, grip: deadliftGrip(0), ahead: 0, hipY: 89, legs: DEADLIFT_LEGS }),
+    hang({ lean: 18, head: -4, grip: deadliftGrip(0), ahead: -5, hipY: 90.3, legs: DEADLIFT_LEGS }),
+  ],
+  end: hang({ lean: 2, head: 0, grip: deadliftGrip(0), ahead: -9, hipY: 91.3, legs: DEADLIFT_LEGS }),
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Keep the bar over the middle of your feet, rising in a straight line.",
+      source: STRONGLIFTS_DEADLIFT,
+      check: (s) => {
+        const off = barAt(s)[2] - midFoot(s)[2];
+        return Math.abs(off) > 6 ? `bar ${f1(off)} in front of mid-foot` : undefined;
+      },
+    },
+    {
+      says: "Set up with your shoulders over the bar and your shins against it.",
+      source: STRONGLIFTS_DEADLIFT,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const ahead = s.arms[0]!.root[2] - barAt(s)[2];
+        if (ahead < 0 || ahead > 8) return `shoulders ${f1(ahead)} in front of the bar`;
+        const gap = barToLeg(s);
+        return gap > 8 ? `bar ${f1(gap)} in front of the shin` : undefined;
+      },
+    },
+    {
+      says: "Keep your arms straight and vertical from the front, never bent.",
+      source: STRONGLIFTS_DEADLIFT,
+      check: (s) => {
+        const bend = elbowBend(s);
+        if (bend > 15) return `elbow bent ${f1(bend)}°`;
+        const a = s.arms[0]!;
+        const out = a.tip[0] - a.root[0];
+        return Math.abs(out) > 8 ? `hand ${f1(out)} out from the shoulder` : undefined;
+      },
+    },
+    {
+      says: "Keep your back angle the same until the bar passes your knees.",
+      source: STRONGLIFTS_DEADLIFT,
+      check: (s) => {
+        const lean = leanOf(s);
+        return barAt(s)[1] < s.legs[0]!.mid[1] && lean < 54 ? `torso ${f1(lean)}° from upright below the knees` : undefined;
+      },
+    },
+    {
+      says: "Lock your hips and knees at the top, without leaning back.",
+      source: STRONGLIFTS_DEADLIFT,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        if (s.axes.y[2] < 0) return "leaning back at the top";
+        const knee = kneeBend(s);
+        return knee > 10 ? `knee bent ${f1(knee)}° at the top` : undefined;
+      },
+    },
+    { says: "Look at a point on the floor in front of you.", source: STRONGLIFTS_DEADLIFT },
+  ],
+};
+
+// --- Sumo deadlift ----------------------------------------------------------------------------
+
+// A wide stance, toes out past 45°, knees pushed out over the toes; the bar close to the shins.
+const SUMO_LEGS: LegPlant = { ankle: [32, BODY.ankle, 0], pole: [0.8, 0, 0.6], toeOut: 48 };
+const sumoGrip = (y: number, z = 6): V => [17, y, z];
+
+const sumoDeadlift: Demo = {
+  start: hang({ lean: 46, head: -16, grip: sumoGrip(22), ahead: 3, legs: SUMO_LEGS }),
+  via: [hang({ lean: 40, head: -12, grip: sumoGrip(46, 9), ahead: 2, legs: SUMO_LEGS })],
+  end: hang({ lean: 2, head: 0, grip: sumoGrip(0, 9), ahead: -9, hipY: 88, legs: SUMO_LEGS }),
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Take a wide stance, toes turned out past 45°, knees pushed out the way your toes point.",
+      source: BARBELL_LOGIC_SUMO,
+      check: (s, t) => {
+        if (t > 0.5) return undefined; // standing tall, the thigh points nowhere in particular
+        const l = s.legs[0]!;
+        const a = deg(flat(sub(l.mid, l.root)), flat(sub(l.tip, l.heel!)));
+        return a > 15 ? `knee ${f1(a)}° off the toes` : undefined;
+      },
+    },
+    {
+      says: "At the bottom, your shins are vertical (seen from the side).",
+      source: BARBELL_LOGIC_SUMO,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const shin = sub(s.legs[0]!.mid, s.legs[0]!.end);
+        const a = deg([0, shin[1], shin[2]], [0, 1, 0]);
+        return a > 10 ? `shin ${f1(a)}° from vertical, from the side` : undefined;
+      },
+    },
+    {
+      says: "Grip narrow, inside your legs, arms hanging straight like ropes.",
+      source: BARBELL_LOGIC_SUMO,
+      check: (s) => {
+        const bend = elbowBend(s);
+        if (bend > 15) return `elbow bent ${f1(bend)}°`;
+        const a = s.arms[0]!;
+        const knee = s.legs[0]!.mid;
+        return a.tip[0] - s.hip[0] > knee[0] - s.hip[0] ? "hands outside the knees" : undefined;
+      },
+    },
+    {
+      says: "Start with your shoulders slightly in front of the bar, back flat but not upright.",
+      source: BARBELL_LOGIC_SUMO,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const ahead = s.arms[0]!.root[2] - barAt(s)[2];
+        if (ahead < 0 || ahead > 8) return `shoulders ${f1(ahead)} in front of the bar`;
+        const lean = leanOf(s);
+        return lean < 25 ? `torso only ${f1(lean)}° from upright` : undefined;
+      },
+    },
+    {
+      says: "Drag the bar up your legs, close the whole way.",
+      source: BARBELL_LOGIC_SUMO,
+      check: (s) => {
+        const off = barAt(s)[2] - midFoot(s)[2];
+        return Math.abs(off) > 6 ? `bar ${f1(off)} in front of mid-foot` : undefined;
+      },
+    },
+    {
+      says: "Finish tall with a proud chest.",
+      source: BARBELL_LOGIC_SUMO,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const lean = leanOf(s);
+        return lean > 5 ? `torso ${f1(lean)}° from upright at the top` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Romanian deadlift ------------------------------------------------------------------------
+
+// Feet hip-width, a slight bend in the knees held the whole way.
+const RDL_LEGS: LegPlant = { ankle: [12, BODY.ankle, 0], pole: [0.15, 0, 1] };
+
+const slightKnees = (s: Skeleton) => {
+  const knee = kneeBend(s);
+  return knee < 5 || knee > 30 ? `knee bent ${f1(knee)}°` : undefined;
+};
+
+const romanianDeadlift: Demo = {
+  start: hang({ lean: 4, head: -4, grip: [22, 0, 10], ahead: -8, hipY: 90.5, legs: RDL_LEGS }),
+  via: [hang({ lean: 32, head: -10, grip: [22, 0, 7], ahead: 0, hipY: 88, legs: RDL_LEGS })],
+  end: hang({ lean: 58, head: -14, grip: [22, 46, 6], ahead: 3, legs: RDL_LEGS }),
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Hold the bar overhand, hands about shoulder-width, resting on the front of your thighs.",
+      source: ACE_RDL,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const gap = barToLeg(s);
+        return gap > 13 ? `bar ${f1(gap)} in front of the thigh` : undefined;
+      },
+    },
+    { says: "Keep a slight bend in both knees and a straight back.", source: ACE_RDL_LIBRARY, check: slightKnees },
+    {
+      says: "Push your hips back and slide the bar down your legs, keeping it against them.",
+      source: ACE_RDL,
+      check: (s) => {
+        const gap = barToLeg(s);
+        return gap > 14 ? `bar ${f1(gap)} in front of the leg` : undefined;
+      },
+    },
+    {
+      says: "Lower until you feel the backs of your thighs, about knee height.",
+      source: ACE_RDL,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const d = barAt(s)[1] - s.legs[0]!.mid[1];
+        return Math.abs(d) > 10 ? `bar ${f1(d)} from knee height at the bottom` : undefined;
+      },
+    },
+    { says: "Tuck your chin and look at the floor.", source: ACE_RDL },
+  ],
+};
+
+// --- Dumbbell Romanian deadlift ---------------------------------------------------------------
+
+const dumbbellRomanianDeadlift: Demo = {
+  start: hang({ lean: 4, head: -4, grip: [22, 0, 3], ahead: 0, hipY: 90.5, legs: RDL_LEGS }),
+  via: [hang({ lean: 38, head: -10, grip: [22, 0, 7], ahead: 0, hipY: 87.5, legs: RDL_LEGS })],
+  end: hang({ lean: 70, head: -16, grip: [22, 0, 9], ahead: 0, hipY: 82, legs: RDL_LEGS }),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Hold a dumbbell in each hand, arms straight at your sides, palms facing in.",
+      source: NASM_DB_RDL,
+      check: (s) => {
+        const bend = elbowBend(s);
+        if (bend > 15) return `elbow bent ${f1(bend)}°`;
+        const a = s.arms[0]!;
+        const fwd = a.tip[2] - a.root[2];
+        return Math.abs(fwd) > 6 ? `hands ${f1(fwd)} in front of the shoulders` : undefined;
+      },
+    },
+    { says: "Keep your knees slightly bent and push your hips back.", source: NASM_DB_RDL, check: slightKnees },
+    {
+      says: "Lower until you feel the stretch in your hamstrings, about mid-shin or a little above.",
+      source: NASM_DB_RDL,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const l = s.legs[0]!;
+        const y = s.arms[0]!.tip[1];
+        const midShin = (l.end[1] + l.mid[1]) / 2;
+        return y < midShin - 3 || y > l.mid[1] ? `hands at ${f1(y)}, mid-shin ${f1(midShin)}` : undefined;
+      },
+    },
+    {
+      says: "Stop just short of locking your hips at the top.",
+      source: NASM_DB_RDL,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const lean = leanOf(s);
+        return lean < 2 || lean > 12 ? `torso ${f1(lean)}° from upright at the top` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Good morning -----------------------------------------------------------------------------
+
+const GOOD_MORNING_LEGS: LegPlant = { ankle: [12, BODY.ankle, 0], pole: [0.15, 0, 1] };
+// Hands on the bar a little wider than the shoulders.
+const GOOD_MORNING_GRIP = { hand: [40, 47, -9] as V, pole: [0.3, -1, -0.7] as V };
+
+const goodMorning: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 90.5, 1], arms: GOOD_MORNING_GRIP, legs: GOOD_MORNING_LEGS },
+  end: { torso: 80, head: -30, hip: [0, 87, -22], arms: GOOD_MORNING_GRIP, legs: GOOD_MORNING_LEGS },
+  prop: "barbell-back",
+  palm: [
+    [0, 0.3, 1],
+    [0, 0.3, 1],
+  ],
+  cues: [
+    {
+      says: "Rest the bar on your upper traps, just below the back of your neck.",
+      source: LIFE_GOOD_MORNING,
+      check: (s) => {
+        const d = len(sub(barAt(s), upperBack(s)));
+        return d > 4 ? `bar ${f1(d)} from the upper back` : undefined;
+      },
+    },
+    {
+      says: "Stand with your feet hip-width apart, knees only slightly bent.",
+      source: NASM_GOOD_MORNING,
+      check: (s) => {
+        const knee = kneeBend(s);
+        return knee > 30 ? `knee bent ${f1(knee)}°` : undefined;
+      },
+    },
+    {
+      says: "Without rounding your back, hinge your hips back until your torso is nearly parallel to the floor.",
+      source: LIFE_GOOD_MORNING,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const lean = leanOf(s);
+        return lean < 70 ? `torso only ${f1(lean)}° from upright at the bottom` : undefined;
+      },
+    },
+    { says: "Keep your neck neutral and your gaze forward.", source: LIFE_GOOD_MORNING },
+  ],
+};
+
 export const DEMOS: Record<string, Demo> = {
   "Back Squat": backSquat,
   "Barbell Row": barbellRow,
   "Lateral Raise": lateralRaise,
+  Deadlift: deadlift,
+  "Sumo Deadlift": sumoDeadlift,
+  "Romanian Deadlift": romanianDeadlift,
+  "Dumbbell Romanian Deadlift": dumbbellRomanianDeadlift,
+  "Good Morning": goodMorning,
 };
