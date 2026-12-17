@@ -25,6 +25,7 @@ import {
   Scene,
   SkinnedMesh,
   SphereGeometry,
+  Triangle,
   TorusGeometry,
   Vector3,
   WebGLRenderer,
@@ -55,12 +56,24 @@ export interface Muscles {
   secondary: readonly Muscle[];
 }
 
+export interface Overlap {
+  /** How far in, in centimetres. */
+  depth: number;
+  /** The equipment: the demo's prop, or "gear" (bench, pad, wall...). */
+  what: string;
+  /** The body bone around that spot. */
+  into: string;
+}
+
 export interface Stage {
   /** Draw the rep at t (0 start, 1 end), the muscles showing as strongly as `effort` says (0 to
    * 1; pose3d's effort() through the loop). */
   render(t: number, effort?: number): void;
   /** The rep at t as an image (for still frames). */
   snapshot(t: number, effort?: number): string;
+  /** Where equipment cuts deepest into the body at t (for the contact sheet), or nothing when it
+   * clears it. The hands are left out: they close around what they hold. */
+  overlap(t: number): Overlap | undefined;
   /** Look from another side (the next render shows it); "behind" is for the regions sheet. */
   setView(v: View | "behind"): void;
   setColors(c: Colors): void;
@@ -224,7 +237,14 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hol
     b.updateWorldMatrix(true, false);
     b.getWorldQuaternion(wq);
     const cur = Y.clone().applyQuaternion(wq);
-    setWorld(b, new Quaternion().setFromUnitVectors(cur, toModel(rig, d).normalize()).multiply(wq));
+    const along = toModel(rig, d).normalize();
+    // An upper arm also turns about its length so the elbow folds toward the biceps (which
+    // faces forward at rest), as a real elbow does: the shortest turn from rest can twist it
+    // the wrong way round (arms raised overhead), and then the glow lands on the wrong side.
+    const fore = bone.startsWith("upper_arm") ? s.dirs[`forearm.${bone.slice(-1)}`] : undefined;
+    const bend = fore ? toModel(rig, fore).normalize().addScaledVector(along, -toModel(rig, fore).normalize().dot(along)) : undefined;
+    if (bend && bend.length() > 0.05) orient(rig, bone, along, bend.normalize(), rig.fwd);
+    else setWorld(b, new Quaternion().setFromUnitVectors(cur, along).multiply(wq));
   }
   // Hands: the palm faces where the demo says, the forearm shares the twist, the fingers close.
   const curl = (name: string, deg: number) =>
@@ -277,6 +297,92 @@ function poseRig(rig: Rig, s: Skeleton, palm: V, demo: Pick<Demo, "raise" | "hol
     rig.root.position.add(floorAt(rig, demo.hold).sub(gripPoint(rig, "L")));
     rig.root.updateMatrixWorld(true);
   }
+}
+
+/** Bones whose skin is left out of overlap checks: hands close around what they hold. */
+const HELD_BY = /^(hand|f_|thumb|palm)/;
+/** The deepest a posed body vertex sits inside a cylinder, box or sphere among `solids`. */
+function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
+  const u = rig.height / HEIGHT_CM;
+  const g = rig.mesh.geometry;
+  const idx = g.attributes.skinIndex!;
+  const wt = g.attributes.skinWeight!;
+  const bones = rig.mesh.skeleton.bones;
+  const inv = solids.map((m) => m.matrixWorld.clone().invert());
+  const scales = solids.map((m) => new Vector3().setFromMatrixScale(m.matrixWorld));
+  let best: Overlap | undefined;
+  const p = new Vector3();
+  const q = new Vector3();
+  for (let i = 0; i < g.attributes.position!.count; i++) {
+    let top = 0;
+    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, top)) top = k;
+    const bone = bones[idx.getComponent(i, top)]!.name;
+    if (HELD_BY.test(bone)) continue;
+    rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld);
+    solids.forEach((m, j) => {
+      q.copy(p).applyMatrix4(inv[j]!);
+      const sc = scales[j]!;
+      const geo = m.geometry;
+      let depth = 0;
+      if (geo instanceof CylinderGeometry) {
+        const r = geo.parameters.radiusTop;
+        const h = geo.parameters.height / 2;
+        const radial = Math.hypot(q.x, q.z);
+        if (radial < r && Math.abs(q.y) < h) depth = Math.min((r - radial) * sc.x, (h - Math.abs(q.y)) * sc.y);
+      } else if (geo instanceof BoxGeometry) {
+        const d = [0.5 - Math.abs(q.x), 0.5 - Math.abs(q.y), 0.5 - Math.abs(q.z)];
+        if (d.every((x) => x > 0)) depth = Math.min(d[0]! * sc.x, d[1]! * sc.y, d[2]! * sc.z);
+      } else if (geo instanceof SphereGeometry) {
+        const r = geo.parameters.radius;
+        if (q.length() < r) depth = (r - q.length()) * sc.x;
+      }
+      depth /= u;
+      if (depth > (best?.depth ?? 0)) best = { depth, what: m.userData.what as string, into: bone };
+    });
+  }
+  // A thin bar or handle can pass between the body's vertices, so also walk along each one's
+  // axis and test those points against the posed surface (the nearest triangle, and which side
+  // of it the point is on).
+  const tri = g.index!;
+  const n = tri.count / 3;
+  const pos = Array.from({ length: g.attributes.position!.count }, (_, i) => rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld));
+  const boneOf = (i: number) => {
+    let top = 0;
+    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, top)) top = k;
+    return bones[idx.getComponent(i, top)]!.name;
+  };
+  const tris = Array.from({ length: n }, (_, f) => {
+    const [a, b, c] = [tri.getX(3 * f), tri.getX(3 * f + 1), tri.getX(3 * f + 2)];
+    const t = new Triangle(pos[a], pos[b], pos[c]);
+    return { t, normal: t.getNormal(new Vector3()), bone: boneOf(a), held: [a, b, c].some((v) => HELD_BY.test(boneOf(v))) };
+  });
+  const near = new Vector3();
+  const close = new Vector3();
+  solids.forEach((m, j) => {
+    const geo = m.geometry;
+    if (!(geo instanceof CylinderGeometry)) return;
+    const sc = scales[j]!;
+    const r = geo.parameters.radiusTop * sc.x;
+    if (r / u > 4) return; // plates and bells: the vertex test above covers them
+    const h = geo.parameters.height * sc.y;
+    const axis = new Vector3(0, 1, 0).applyQuaternion(m.getWorldQuaternion(new Quaternion()));
+    const centre = m.getWorldPosition(new Vector3());
+    const steps = Math.ceil(h / u);
+    for (let k = 0; k <= steps; k++) {
+      p.copy(centre).addScaledVector(axis, h * (k / steps - 0.5));
+      let d = Infinity;
+      let hit: (typeof tris)[number] | undefined;
+      for (const f of tris) {
+        f.t.closestPointToPoint(p, close);
+        const dd = close.distanceToSquared(p);
+        if (dd < d) [d, hit] = [dd, f], near.copy(close);
+      }
+      if (!hit || hit.held || p.clone().sub(near).dot(hit.normal) >= 0) continue;
+      const depth = (Math.sqrt(d) + r) / u;
+      if (depth < 15 && depth > (best?.depth ?? 0)) best = { depth, what: m.userData.what as string, into: hit.bone };
+    }
+  });
+  return best;
 }
 
 /** A floor-frame point (left ankle at x 0, z 0, y 0 the floor) in the model's space. */
@@ -426,8 +532,8 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  if (demo.prop === "dumbbells") {
-    const parts = ["L", "R"].map((k) => ({ k, handle: cyl(1.3 * u, 16 * u, barMat), ends: [cyl(6.5 * u, 3.5 * u, plateMat), cyl(6.5 * u, 3.5 * u, plateMat)] }));
+  if (demo.prop === "dumbbells" || demo.prop === "dumbbell") {
+    const parts = (demo.prop === "dumbbell" ? ["L"] : ["L", "R"]).map((k) => ({ k, handle: cyl(1.3 * u, 16 * u, barMat), ends: [cyl(6.5 * u, 3.5 * u, plateMat), cyl(6.5 * u, 3.5 * u, plateMat)] }));
     return {
       group,
       plates: parts.flatMap((p) => [p.handle, ...p.ends]),
@@ -440,6 +546,33 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
           put(p.handle, c, axis);
           p.ends.forEach((e, i) => put(e, c.clone().addScaledVector(axis, (i ? -7 : 7) * u), axis));
         }
+      },
+    };
+  }
+  if (demo.prop === "ez-bar") {
+    // A 120 cm bar, bent into a shallow W between the hands: each grip sits on an angled section.
+    const zig = Array.from({ length: 7 }, () => rod(1.4 * u, barMat));
+    const sleeves = [rod(2.5 * u, barMat), rod(2.5 * u, barMat)];
+    const plates = [44, 50, -44, -50].map((off) => ({ off, m: cyl(18 * u, 4 * u, plateMat) }));
+    return {
+      group,
+      plates: plates.map((p) => p.m),
+      place(rig, _s, palm) {
+        const gl = gripPoint(rig, "L");
+        const gr = gripPoint(rig, "R");
+        const c = gl.clone().add(gr).multiplyScalar(0.5);
+        const axis = gl.clone().sub(gr).normalize();
+        const w = gl.distanceTo(gr) / 2;
+        // Bends rise and fall across the palm's facing, squared to the bar.
+        const off = toModel(rig, palm).normalize();
+        off.addScaledVector(axis, -off.dot(axis)).normalize();
+        const at = (x: number, z: number) => c.clone().addScaledVector(axis, x).addScaledVector(off, z * u);
+        const pts = [at(-w - 6 * u, -1.5), at(-w + 6 * u, 1.5), at(-w + 12 * u, -1.5), at(w - 12 * u, -1.5), at(w - 6 * u, 1.5), at(w + 6 * u, -1.5)];
+        const run = [at(-w - 14 * u, -1.5), ...pts, at(w + 14 * u, -1.5)];
+        zig.forEach((z, i) => z(run[i]!, run[i + 1]!));
+        sleeves[0]!(run[run.length - 1]!, c.clone().addScaledVector(axis, 60 * u).addScaledVector(off, -1.5 * u));
+        sleeves[1]!(run[0]!, c.clone().addScaledVector(axis, -60 * u).addScaledVector(off, -1.5 * u));
+        for (const p of plates) put(p.m, c.clone().addScaledVector(axis, p.off * u).addScaledVector(off, -1.5 * u), axis);
       },
     };
   }
@@ -531,7 +664,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: M
 /** Tint the exercise's muscles on the body (lib/muscle-map.ts): each vertex gets its region's
  * strength, measured once in the rest pose; the shader blends the accent colour in by that
  * times the effort uniform. */
-function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string) {
+function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string, oneSide = false) {
   const shade = { color: { value: new Color(color) }, effort: { value: 1 } };
   const g = rig.mesh.geometry;
   const n = g.attributes.position!.count;
@@ -543,7 +676,7 @@ function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string) {
     const mid = at("upper_arm.L").add(at("upper_arm.R")).multiplyScalar(0.5);
     const cm = (p: Vector3) => {
       const d = p.clone().sub(mid);
-      return { out: Math.abs(d.dot(rig.left)) / u, y: (p.y - rig.floorY) / u, z: d.dot(rig.fwd) / u };
+      return { out: Math.abs(d.dot(rig.left)) / u, y: (p.y - rig.floorY) / u, z: d.dot(rig.fwd) / u, right: d.dot(rig.left) < 0 };
     };
     const marks: Landmarks = {
       shoulderY: cm(at("upper_arm.L")).y,
@@ -571,7 +704,7 @@ function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string) {
         along = p.clone().sub(a).dot(axis) / axis.lengthSq();
         front = p.clone().sub(a.addScaledVector(axis, along)).dot(rig.fwd) / u;
       }
-      return { bone, along, front, ...cm(p) };
+      return { bone, side, along, front, ...cm(p) };
     });
     // A torso vertex's front is from the middle of the torso's depth at its height.
     const torso = spots.filter((s) => s.front === undefined);
@@ -581,7 +714,9 @@ function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string) {
     };
     spots.forEach((s, i) => {
       const region = regionAt({ ...s, front: s.front ?? s.z - middle(s.y) }, marks);
-      strength[i] = region ? (levels[region] ?? 0) : 0;
+      // A one-arm exercise lights only the working (left) side.
+      const idle = oneSide && (s.side === "R" || (!s.side && s.right));
+      strength[i] = region && !idle ? (levels[region] ?? 0) : 0;
     });
   }
   g.setAttribute("muscle", new BufferAttribute(strength, 1));
@@ -614,7 +749,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
   try {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const rig = await loadRig(colors);
-    const shade = showMuscles(rig, muscles, colors.muscle);
+    const shade = showMuscles(rig, muscles, colors.muscle, demo.oneSide);
     const scene = new Scene();
     scene.add(new HemisphereLight(0xffffff, 0x888888, 1.6));
     scene.add(new AmbientLight(0xffffff, 0.15));
@@ -660,7 +795,8 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     }
     const fits = Object.fromEntries(
       (Object.keys(VIEWS) as View[]).map((v) => {
-        const cam = camera(VIEWS[v].yaw, VIEWS[v].elev);
+        // A one-arm demo worked on the left is seen from the left, so the working arm is in front.
+        const cam = camera(VIEWS[v].yaw * (demo.viewFrom === "left" ? -1 : 1), VIEWS[v].elev);
         const right = toModel(rig, cam.right);
         const up = toModel(rig, cam.up);
         let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -682,7 +818,20 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     };
     look(DEFAULT_VIEW);
 
+    const solids: Mesh[] = [];
+    props.group.traverse((o) => o instanceof Mesh && solids.push(Object.assign(o, { userData: { what: demo.prop } })));
+    gear.group.traverse((o) => o instanceof Mesh && solids.push(Object.assign(o, { userData: { what: "gear" } })));
     const stage: Stage = {
+      overlap(t) {
+        const f = at(demo, t);
+        poseRig(rig, f.s, f.palm, demo);
+        props.place(rig, f.s, f.palm);
+        gear.place(rig);
+        rig.root.updateMatrixWorld(true);
+        props.group.updateMatrixWorld(true);
+        gear.group.updateMatrixWorld(true);
+        return deepest(rig, solids);
+      },
       render(t, effort = 1) {
         shade.effort.value = effort;
         const f = at(demo, t);

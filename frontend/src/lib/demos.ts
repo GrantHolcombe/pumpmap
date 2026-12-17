@@ -5,12 +5,14 @@
 // Each demo lists the coaching cues its poses follow, with a source, and every cue that a
 // skeleton can show is a check: demos.test.ts runs it on every frame of the rep. Every demo is
 // still looked at on the contact sheet (`npm run poses:sheet`) before it ships.
-import { BODY, add, dot, len, lerpV, mix, mul, norm, rot, skeleton, standing, sub, type ArmPlace, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
+import { BODY, add, cross, dot, len, lerpV, mix, mul, norm, rot, skeleton, standing, sub, type ArmPlace, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
 
 export type Prop =
   | "barbell-back" // a barbell across the upper back, in both hands
   | "barbell" // a barbell in both hands
   | "dumbbells" // one in each hand
+  | "dumbbell" // one dumbbell, in the left hand
+  | "ez-bar" // an EZ curl bar: a short bar bent where the hands hold it
   | "trap-bar" // a hexagonal bar around the body, a handle at each side
   | "kettlebell-swing" // one kettlebell by its handle in both hands, the bell along the arms
   | "kettlebell-rack" // one kettlebell in the left hand, the bell resting on the back of the forearm
@@ -51,6 +53,11 @@ export interface Demo {
   /** Where the left hand's grip stays, in the floor frame, when the figure holds itself up by
    * its hands (parallel bars, the floor in a push-up) instead of standing on its left foot. */
   hold?: V;
+  /** A one-arm exercise worked by the left arm: only the left side's muscles glow. */
+  oneSide?: true;
+  /** See the side and ¾ views from the figure's left rather than its right (a left-arm exercise
+   * whose working arm would be behind the body). */
+  viewFrom?: "left";
   /** Open hands lying flat (a push-up), rather than fists around a bar or handle. */
   hands?: "flat";
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
@@ -242,7 +249,7 @@ const barbellRow: Demo = {
     torso: ROW_LEAN,
     head: -40,
     hip: ROW_HIP,
-    arms: { hand: [24, 24, 13], pole: [0.5, -0.3, -1] },
+    arms: { hand: [24, 24, 15], pole: [0.5, -0.3, -1] },
     legs: ROW_LEGS,
   },
   prop: "barbell",
@@ -331,7 +338,7 @@ const deadlift: Demo = {
     hang({ lean: 36, head: -6, grip: deadliftGrip(0), ahead: 0, hipY: 89, legs: DEADLIFT_LEGS }),
     hang({ lean: 18, head: -4, grip: deadliftGrip(0), ahead: -5, hipY: 90.3, legs: DEADLIFT_LEGS }),
   ],
-  end: hang({ lean: 2, head: 0, grip: deadliftGrip(0), ahead: -9, hipY: 91.3, legs: DEADLIFT_LEGS }),
+  end: hang({ lean: 2, head: 0, grip: deadliftGrip(0), ahead: -13, hipY: 91.3, legs: DEADLIFT_LEGS }),
   prop: "barbell",
   palm: [
     [0, 0, -1],
@@ -399,7 +406,7 @@ const sumoGrip = (y: number, z = 6): V => [17, y, z];
 const sumoDeadlift: Demo = {
   start: hang({ lean: 46, head: -16, grip: sumoGrip(22), ahead: 3, legs: SUMO_LEGS }),
   via: [hang({ lean: 40, head: -12, grip: sumoGrip(46, 9), ahead: 2, legs: SUMO_LEGS })],
-  end: hang({ lean: 2, head: 0, grip: sumoGrip(0, 9), ahead: -9, hipY: 88, legs: SUMO_LEGS }),
+  end: hang({ lean: 2, head: 0, grip: sumoGrip(0, 9), ahead: -13, hipY: 88, legs: SUMO_LEGS }),
   prop: "barbell",
   palm: [
     [0, 0, -1],
@@ -479,7 +486,7 @@ const slightKnees = (s: Skeleton) => {
 };
 
 const romanianDeadlift: Demo = {
-  start: hang({ lean: 4, head: -4, grip: [22, 0, 10], ahead: -8, hipY: 90.5, legs: RDL_LEGS }),
+  start: hang({ lean: 4, head: -4, grip: [22, 0, 10], ahead: -12, hipY: 90.5, legs: RDL_LEGS }),
   via: [hang({ lean: 32, head: -10, grip: [22, 0, 7], ahead: 0, hipY: 88, legs: RDL_LEGS })],
   end: hang({ lean: 58, head: -14, grip: [22, 46, 6], ahead: 3, legs: RDL_LEGS }),
   prop: "barbell",
@@ -638,7 +645,7 @@ const upright = (max: number) => (s: Skeleton) => {
 /** Where a front squat's bar rests: across the front of the shoulders, at the throat. */
 const frontRack = (s: Skeleton) => onTorso(s, 0.95, 9);
 // Hands just outside the shoulders, at the bar; elbows driven forward and up.
-const FRONT_RACK = { hand: [24, 47.5, 9] as V, pole: [0.15, 0.8, 1] as V };
+const FRONT_RACK = { hand: [24, 47.5, 10.5] as V, pole: [0.15, 0.8, 1] as V };
 const FRONT_STANCE: LegPlant = { ankle: [17, BODY.ankle, 0], pole: [0.24, 0, 0.97] };
 
 const frontSquat: Demo = {
@@ -677,7 +684,7 @@ const frontSquat: Demo = {
 
 const GOBLET_STANCE: LegPlant = { ankle: [20, BODY.ankle, 0], pole: [0.35, 0, 0.94], toeOut: 15 };
 // Both hands under the dumbbell's top plate, at the chest, elbows down by the ribs.
-const GOBLET_HOLD = { hand: [5, 35, 20] as V, pole: [0.2, -1, 0] as V };
+const GOBLET_HOLD = { hand: [5, 35, 25] as V, pole: [0.2, -1, 0] as V };
 const elbowsByRibs = (s: Skeleton) => {
   const a = s.arms[0]!;
   const out = Math.abs(a.mid[0] - s.hip[0]);
@@ -814,7 +821,7 @@ const dumbbellLunge: Demo = {
 const SPLIT_BENCH = 45; // about knee height
 const SPLIT_FRONT: LegPlant = { ankle: [11, BODY.ankle, 35], pole: [0.1, 0, 1] };
 // The top of the back foot on the bench, toes pointing back.
-const SPLIT_BACK: LegPlant = { ankle: [11, SPLIT_BENCH + 7, -60], pole: [0.05, -0.3, 1], pitch: 165 };
+const SPLIT_BACK: LegPlant = { ankle: [11, SPLIT_BENCH + 8.5, -60], pole: [0.05, -0.3, 1], pitch: 165 };
 
 const bulgarianSplitSquat: Demo = {
   start: { torso: 4, head: -4, hip: [0, 84, 4], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
@@ -1011,13 +1018,13 @@ function thrustHip(lean: number): V {
 }
 const THRUST_LEGS: LegPlant = { ankle: [16, BODY.ankle, 0], pole: [0.15, 1, 0.4] };
 // Hands on the bar across the hips, elbows out.
-const THRUST_HANDS = { hand: [26, 3, 14] as V, pole: [1, 0.2, 0.3] as V };
+const THRUST_HANDS = { hand: [26, 3, 16] as V, pole: [1, 0.2, 0.3] as V };
 
 const hipThrust: Demo = {
   start: { torso: -58, head: 30, hip: thrustHip(-58), arms: THRUST_HANDS, legs: THRUST_LEGS },
   end: { torso: -90, head: 30, hip: thrustHip(-90), arms: THRUST_HANDS, legs: THRUST_LEGS },
   prop: "barbell",
-  gear: [{ kind: "bench", top: [-BODY.hipSpan - 7, THRUST_BENCH, THRUST_EDGE[2] - 16], size: [110, 32] }],
+  gear: [{ kind: "bench", top: [-BODY.hipSpan - 7, THRUST_BENCH - 1.5, THRUST_EDGE[2] - 16], size: [110, 32] }],
   palm: [
     [0, 0, -1],
     [0, 0, -1],
@@ -1118,9 +1125,9 @@ const kettlebellSwing: Demo = {
 
 // --- Cable pull-through -----------------------------------------------------------------------
 
-const PULL_LEGS: LegPlant = { ankle: [16, BODY.ankle, 0], pole: [0.2, 0, 1] };
+const PULL_LEGS: LegPlant = { ankle: [19, BODY.ankle, 0], pole: [0.2, 0, 1] };
 // The low pulley, a couple of steps behind the heels, between the feet.
-const PULLEY: V = [-16, 10, -95];
+const PULLEY: V = [-19, 10, -95];
 const PULL_BOTTOM = { lean: 66, hip: [0, 86.5, -22] as V };
 const PULL_TOP = { lean: 2, hip: [0, 90, -1] as V };
 
@@ -1191,7 +1198,7 @@ const backExtension: Demo = {
   gear: [
     // The hip pad, along the front of the thighs just below the hip crease, and the footplate,
     // on a frame: a rail along the floor and a post under each.
-    { kind: "block", at: [-9, BACK_EXT_RAISE + 54.4, 65.8], size: [36, 10, 30], tilt: -45 },
+    { kind: "block", at: [-9, BACK_EXT_RAISE + 43.9, 76.3], size: [36, 10, 22], tilt: -45 },
     { kind: "block", at: [-9, BACK_EXT_RAISE - 1, -6], size: [36, 4, 30], tilt: 45 },
     { kind: "block", at: [-9, 2, 30], size: [10, 4, 100], tilt: 0 },
     { kind: "block", at: [-9, (BACK_EXT_RAISE + 44) / 2, 72], size: [8, BACK_EXT_RAISE + 44, 8] },
@@ -1244,7 +1251,7 @@ const SL_KB_PRESS = "StrengthLog, Kettlebell Press: https://www.strengthlog.com/
 /** The left shoulder joint, in the torso's frame. */
 const SHOULDER: V = [BODY.shoulderSpan, BODY.torso - BODY.shoulderDrop, 0];
 /** How far the chest's front is in front of the spine line, where a bar touches it. */
-const CHEST = 13;
+const CHEST = 14.5;
 /** How far the back's surface is behind the spine line. */
 const BACK = 9;
 /** A world direction in the torso's frame, for a lean. */
@@ -1279,7 +1286,7 @@ const straightArms = (s: Skeleton) => {
 /** A flat bench under a lying figure, from just past the hips to past the head. */
 function flatBench(p: Pose): Gear {
   const s = bodyOf(p);
-  return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK, s.hip[2] - 52], size: [28, 120] };
+  return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK - 1, s.hip[2] - 52], size: [28, 120] };
 }
 /** A seat under the hips. */
 function seat(p: Pose): Gear {
@@ -1433,7 +1440,7 @@ const declineBenchPress: Demo = {
 };
 
 const CLOSE_GRIP = 17;
-const CLOSE_POLE: V = [0.3, -1, -1];
+const CLOSE_POLE: V = [0.45, -0.85, -1];
 const closeStart: Pose = { ...FLAT, arms: overShoulder(-90, CLOSE_GRIP, CLOSE_POLE) };
 const closeGripBenchPress: Demo = {
   start: closeStart,
@@ -1801,6 +1808,7 @@ const kettlebellPress: Demo = {
   start: { torso: 0, head: 0, hip: KB_HIP, arms: { hand: [9, 43, 15], pole: [0.3, -1, 0.3] }, armsR: HANG_AT_SIDES, legs: KB_FEET },
   end: { torso: 0, head: 0, hip: KB_HIP, arms: overShoulder(0, 20, [0.8, -0.2, 0.2]), armsR: HANG_AT_SIDES, legs: KB_FEET },
   prop: "kettlebell-rack",
+  oneSide: true,
   palm: [
     [-1, 0, 0],
     [-0.5, 0, 1],
@@ -1831,6 +1839,313 @@ const kettlebellPress: Demo = {
 
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
+// --- Arms with free weights -------------------------------------------------------------------
+
+const SL_BB_CURL = "StrengthLog, Barbell Curl: https://www.strengthlog.com/barbell-curl/";
+const SL_EZ_CURL = "StrengthLog, EZ Curl: https://www.strengthlog.com/ez-curl/";
+const SL_DB_CURL = "StrengthLog, Dumbbell Curl: https://www.strengthlog.com/dumbbell-curl/";
+const SL_HAMMER = "StrengthLog, Hammer Curl: https://www.strengthlog.com/hammer-curl/";
+const SL_CONCENTRATION = "StrengthLog, Concentration Curl: https://www.strengthlog.com/concentration-curl/";
+const SL_LYING_EXTENSION = "StrengthLog, Barbell Lying Triceps Extension: https://www.strengthlog.com/barbell-lying-triceps-extension/";
+const BARBEND_SKULL = "BarBend, How to Do Skull Crushers: https://barbend.com/skull-crushers/";
+const COACH_OVERHEAD =
+  "Coach, How To Do The Overhead Dumbbell Triceps Extension: https://www.coachweb.com/tricep-exercises/6053/how-to-do-an-overhead-dumbbell-tricep-extension";
+const ACE_KICKBACK = "ACE Exercise Library, Triceps Kickback: https://www.acefitness.org/resources/everyone/exercise-library/55/dumbbell-triceps-kickback/";
+
+/** Forearm plus half the hand: elbow to grip. */
+const FORE_GRIP = BODY.forearm + BODY.hand / 2;
+/** A figure-frame point as a point in the pose's torso frame (where arm placements live). */
+const toTorso = (p: Pose, w: V): V => rot(sub(w, skeleton(p).hip), [1, 0, 0], -p.torso);
+/** The left arm with its elbow at `elbow` and the forearm pointing along `dir` (both in the
+ * figure's frame): the elbow is moved to an upper arm's length from the shoulder. */
+function hinged(p: Pose, elbow: V, dir: V): ArmPlace {
+  const sh = toTorso(p, skeleton(p).arms[0]!.root);
+  const e = add(sh, mul(norm(sub(toTorso(p, elbow), sh)), BODY.upperArm));
+  const d = rot(norm(dir), [1, 0, 0], -p.torso);
+  const hand = add(e, mul(d, FORE_GRIP));
+  const line = norm(sub(hand, sh));
+  return { hand, pole: sub(e, add(sh, mul(line, dot(sub(e, sh), line)))) };
+}
+/** Keyframes of the forearm swinging about a still elbow, from `from` to `to` (directions in the
+ * figure's frame), so the hand follows an arc rather than a straight line. */
+function swing(base: Pose, elbow: V, from: V, to: V, steps = 4): Pose[] {
+  const b = norm(to);
+  // "Straight" stops 13° short, as HANG does: the arm can't reach past it.
+  const up = norm(sub(elbow, skeleton(base).arms[0]!.root));
+  const a = deg(up, from) < 13 ? rot(up, norm(cross(up, b)), 13) : norm(from);
+  const axis = norm(cross(a, b));
+  const total = deg(a, b);
+  return Array.from({ length: steps + 1 }, (_, i) => ({ ...base, arms: hinged(base, elbow, rot(a, axis, (total * i) / steps)) }));
+}
+/** The upper arm's angle from hanging along the torso (0: elbow at the side). */
+const upperArmOff = (s: Skeleton) => deg(sub(s.arms[0]!.mid, s.arms[0]!.root), mul(s.axes.y, -1));
+const elbowsAtSides = (max: number) => (s: Skeleton) => {
+  const a = upperArmOff(s);
+  return a > max ? `upper arm ${f1(a)}° off the side` : undefined;
+};
+const curledUp = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const b = elbowBend(s);
+  return b < 120 ? `elbow bent only ${f1(b)}° at the top` : undefined;
+};
+const armsStraightAtStart = (s: Skeleton, t: number) => (t === 0 ? straightArms(s) : undefined);
+
+// Standing curls: tall, knees soft, elbows by the sides; only the forearms move.
+const CURL_LEGS = { flex: 0, abd: 5, knee: 4, ankle: 0 };
+const curlPose = (elbow: number, flex = 0) => ({ torso: 0, head: 0, arms: { abd: 7, flex, turn: 0, elbow }, legs: CURL_LEGS });
+const curlCues = (source: string, start: string): Cue[] => [
+  { says: start, source, check: armsStraightAtStart },
+  {
+    says: "Keep your elbows close to your body; only your arms move, not your torso.",
+    source,
+    check: (s) => elbowsAtSides(15)(s) ?? (leanOf(s) > 5 ? `torso leaning ${f1(leanOf(s))}°` : undefined),
+  },
+  { says: "Curl the weight up toward your shoulders by bending your elbows, then lower it under control.", source, check: curledUp },
+];
+/** A bar can't hang through the thighs: it rests against their front, elbows a little bent. */
+const BAR_CURL_START = curlPose(22, 6);
+const barInFront = (s: Skeleton) => {
+  const gap = barToLeg(s);
+  return gap < 9 ? `bar ${f1(gap)} in front of the thigh's centre line` : undefined;
+};
+const barCurlCues = (source: string, start: string): Cue[] => [
+  {
+    says: start,
+    source,
+    check: (s, t) => {
+      if (t !== 0) return undefined;
+      const b = elbowBend(s);
+      return b > 30 ? `elbow bent ${f1(b)}° at the start` : barInFront(s);
+    },
+  },
+  ...curlCues(source, start).slice(1),
+  { says: "The bar starts resting against the front of your thighs.", source, check: barInFront },
+];
+const barbellCurl: Demo = {
+  start: BAR_CURL_START,
+  end: curlPose(142, 8),
+  prop: "barbell",
+  palm: [
+    [0, 0, 1],
+    [0, 0.3, -1],
+  ],
+  cues: [
+    ...barCurlCues(SL_BB_CURL, "Hold the bar with an underhand grip, hands about shoulder width, arms hanging nearly straight."),
+    { says: "Keep your wrists straight.", source: SL_BB_CURL },
+  ],
+};
+const ezBarCurl: Demo = {
+  ...barbellCurl,
+  prop: "ez-bar",
+  palm: [
+    [-0.45, 0, 1],
+    [-0.45, 0.3, -1],
+  ],
+  cues: [
+    ...barCurlCues(SL_EZ_CURL, "Hold the EZ bar underhand on its angled sections, arms hanging nearly straight."),
+    { says: "Pause at the top without letting your elbows move forward.", source: SL_EZ_CURL },
+  ],
+};
+const dumbbellCurl: Demo = {
+  ...barbellCurl,
+  start: curlPose(8),
+  prop: "dumbbells",
+  cues: [
+    ...curlCues(SL_DB_CURL, "Let the dumbbells hang at your sides, palms facing forward."),
+    { says: "Chest up, shoulders slightly back and down.", source: SL_DB_CURL },
+  ],
+};
+const hammerCurl: Demo = {
+  ...barbellCurl,
+  start: curlPose(8),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    ...curlCues(SL_HAMMER, "Hold the dumbbells at your sides with your palms facing each other."),
+    { says: "Keep your palms facing in the whole way; don't twist your wrists.", source: SL_HAMMER },
+  ],
+};
+
+// Seated, feet wide, leaning forward; the back of the left upper arm against the inner thigh.
+const CONC_LEGS: LegPlant = { ankle: [32, BODY.ankle, 0], pole: [0.7, 0, 1] };
+const CONC_BASE: Pose = { torso: 38, head: 10, hip: [0, BODY.ankle + 45, -40], legs: CONC_LEGS, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } };
+/** Where the left elbow rests: on the inside of the thigh, a little behind the knee. */
+const concElbow = (): V => {
+  const l = skeleton(CONC_BASE).legs[0]!;
+  return add(lerpV(l.root, l.mid, 0.72), [-7, 4, 0]);
+};
+/** The right hand braced on the right thigh. */
+const concRest = (): ArmPlace => {
+  const l = skeleton(CONC_BASE).legs[1]!;
+  const on = toTorso(CONC_BASE, add(lerpV(l.root, l.mid, 0.75), [0, 7, 0]));
+  return { hand: [-on[0], on[1], on[2]], pole: [1, -0.3, -0.5] };
+};
+const concKeys = () => {
+  const e = concElbow();
+  const sh = skeleton(CONC_BASE).arms[0]!.root;
+  const toShoulder = norm(sub(sh, e));
+  return swing({ ...CONC_BASE, armsR: concRest() }, e, sub(e, sh), add(toShoulder, [0, 0, 0.6]));
+};
+const concentrationCurl: Demo = (() => {
+  const keys = concKeys();
+  return {
+    start: keys[0]!,
+    via: keys.slice(1, -1),
+    end: keys[keys.length - 1]!,
+    prop: "dumbbell",
+    oneSide: true,
+    viewFrom: "left",
+    gear: [seat(CONC_BASE)],
+    palm: [
+      [-0.3, 0, 1],
+      [0, 0.4, -1],
+    ],
+    cues: [
+      {
+        says: "Sit with your feet wide and rest your elbow on the inside of your thigh.",
+        source: SL_CONCENTRATION,
+        check: (s) => {
+          const l = s.legs[0]!;
+          const e = s.arms[0]!.mid;
+          const along = dot(sub(e, l.root), norm(sub(l.mid, l.root)));
+          const onLine = add(l.root, mul(norm(sub(l.mid, l.root)), along));
+          const d = len(sub(e, onLine));
+          return d > 12 ? `elbow ${f1(d)} from the thigh` : undefined;
+        },
+      },
+      { says: "Start with your arm straight.", source: SL_CONCENTRATION, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+      { says: "Curl the dumbbell up by bending your elbow, then lower it back down under control.", source: SL_CONCENTRATION, check: curledUp },
+    ],
+  };
+})();
+
+// Skull crusher: lying on a flat bench, the upper arms tipped slightly back toward the head and
+// kept still; the bar lowers past the forehead.
+const SKULL_ARM = { abd: 2, flex: 102, turn: 0 };
+const skullCrusher: Demo = {
+  start: { ...FLAT, arms: { ...SKULL_ARM, elbow: 6 } },
+  end: { ...FLAT, arms: { ...SKULL_ARM, elbow: 118 } },
+  prop: "barbell",
+  gear: [flatBench({ ...FLAT, arms: { ...SKULL_ARM, elbow: 6 } })],
+  palm: [
+    [0, 0, 1],
+    [0, 1, 0.3],
+  ],
+  cues: [
+    {
+      says: "Lie on a flat bench, feet flat, and hold the bar over you on straight arms, hands about shoulder width.",
+      source: SL_LYING_EXTENSION,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const w = gripHalf(s);
+        return w < 15 || w > 30 ? `hands ${f1(w)} from the middle` : straightArms(s);
+      },
+    },
+    {
+      says: "Keep your upper arms still, tipped slightly back toward your head, elbows tucked in.",
+      source: BARBEND_SKULL,
+      check: (s) => {
+        const a = deg(sub(s.arms[0]!.mid, s.arms[0]!.root), [0, 1, 0]);
+        return a > 25 ? `upper arm ${f1(a)}° from vertical` : undefined;
+      },
+    },
+    {
+      says: "Bend your elbows to lower the bar toward your forehead and just past it, then straighten them to press it back up.",
+      source: BARBEND_SKULL,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const past = dot(sub(barAt(s), s.neck), s.axes.y);
+        return past < 0 ? `bar ${f1(-past)} short of the forehead` : undefined;
+      },
+    },
+    { says: "Keep your wrists locked and your lower back from arching.", source: SL_LYING_EXTENSION },
+  ],
+};
+
+// Overhead extension: seated against an upright pad, one dumbbell in both hands under its top
+// plate; the elbows point forward and up and stay put while it lowers behind the head.
+const OVERHEAD_BASE: Pose = { ...SEATED, arms: { hand: [0, 0, 0], pole: [0, 0, 1] } };
+const overheadKeys = () => {
+  const sh = skeleton(OVERHEAD_BASE).arms[0]!.root;
+  const e = add(sh, mul(norm([-0.17, 0.96, 0.17]), BODY.upperArm));
+  const keys = swing(OVERHEAD_BASE, e, [-0.2, 0.96, 0.08], [-0.25, -0.45, -0.86]);
+  return keys;
+};
+const overheadTricepsExtension: Demo = (() => {
+  const keys = overheadKeys();
+  return {
+    start: keys[0]!,
+    via: keys.slice(1, -1),
+    end: keys[keys.length - 1]!,
+    prop: "goblet-dumbbell",
+    gear: [seat(OVERHEAD_BASE), ...backPad(OVERHEAD_BASE, 0.1, 0.85)],
+    palm: [
+      [-0.6, 0.8, 0],
+      [-0.6, 0.8, 0],
+    ],
+    cues: [
+      {
+        says: "Sit and hold one dumbbell overhead in both hands, under its top plate, arms straight.",
+        source: COACH_OVERHEAD,
+        check: (s, t) => (t === 0 ? straightArms(s) : undefined),
+      },
+      {
+        says: "Keep your elbows pointing forward, close to your head, in the same place throughout.",
+        source: COACH_OVERHEAD,
+        check: (s) => {
+          const a = deg(sub(s.arms[0]!.mid, s.arms[0]!.root), [0, 1, 0]);
+          return a > 30 ? `upper arm ${f1(a)}° from vertical` : undefined;
+        },
+      },
+      {
+        says: "Bend your elbows to lower the dumbbell behind your head, then press it back up.",
+        source: COACH_OVERHEAD,
+        check: (s, t) => {
+          if (t !== 1) return undefined;
+          const behind = s.head[2] - barAt(s)[2];
+          return behind < 10 ? `dumbbell only ${f1(behind)} behind the head` : undefined;
+        },
+      },
+    ],
+  };
+})();
+
+// Kickback: hinged forward with a flat back, upper arms along the torso; the forearms hang
+// straight down, then the elbows straighten to push the dumbbells back.
+const KICK_LEAN = 58;
+const kickPose = (elbow: number): Pose => ({ torso: KICK_LEAN, head: -35, hip: ROW_HIP, arms: { abd: 9, flex: -6, turn: 0, elbow }, legs: ROW_LEGS });
+const tricepsKickback: Demo = {
+  start: kickPose(58),
+  end: kickPose(6),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Hinge forward with your back flat and your head in line with your spine.", source: ACE_KICKBACK, check: (s) => (leanOf(s) < 45 ? `torso only ${f1(leanOf(s))}° forward` : undefined) },
+    {
+      says: "Hold your upper arm parallel to and close to your torso, and keep it there.",
+      source: ACE_KICKBACK,
+      check: elbowsAtSides(15),
+    },
+    {
+      says: "Start with the elbow bent so the forearm hangs straight down.",
+      source: ACE_KICKBACK,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const a = s.arms[0]!;
+        const v = deg(sub(a.end, a.mid), [0, -1, 0]);
+        return v > 15 ? `forearm ${f1(v)}° from hanging straight down` : undefined;
+      },
+    },
+    { says: "Straighten your elbow fully to push the dumbbell back, then lower it slowly.", source: ACE_KICKBACK, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+  ],
+};
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -1874,6 +2189,16 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     Dip: dip,
     "Push-Up": pushUp,
     "Kettlebell Press": kettlebellPress,
+  },
+  arms: {
+    "Barbell Curl": barbellCurl,
+    "EZ-Bar Curl": ezBarCurl,
+    "Dumbbell Curl": dumbbellCurl,
+    "Hammer Curl": hammerCurl,
+    "Concentration Curl": concentrationCurl,
+    "Skull Crusher": skullCrusher,
+    "Overhead Triceps Extension": overheadTricepsExtension,
+    "Triceps Kickback": tricepsKickback,
   },
 };
 

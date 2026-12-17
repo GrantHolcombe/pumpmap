@@ -33,6 +33,7 @@ try {
     const file = `pose-sheet-${batch}.png`;
     await page.screenshot({ path: `${root}/${file}`, fullPage: true });
     console.log(error ? `${file} failed:\n${error}` : `Wrote ${file}`);
+    for (const line of await page.locator(".overlap").allTextContents()) console.log(`  overlap: ${line}`);
     if (error) process.exitCode = 1;
     await page.close();
   }
