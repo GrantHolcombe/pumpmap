@@ -112,6 +112,8 @@ export interface Limb {
   heel?: V;
   /** A planted foot's tilt (LegPlant.pitch). */
   pitch?: number;
+  /** Placed on the floor (LegPlant), rather than set by angles. */
+  planted?: boolean;
 }
 export interface Skeleton {
   hip: V;
@@ -232,7 +234,7 @@ export function skeleton(p: Pose): Skeleton {
       flatFoot && pitch && pitch < 90
         ? add(add(end, mul(Fo, B.ball)), mul(flatFoot, B.toe - B.ball))
         : add(end, mul(Fo, B.toe));
-    return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch };
+    return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch, planted: flatFoot !== undefined };
   });
 
   return { hip, chest, neck, head, axes, arms, legs, dirs };

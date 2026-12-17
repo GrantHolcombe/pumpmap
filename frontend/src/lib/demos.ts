@@ -11,14 +11,19 @@ export type Prop =
   | "barbell-back" // a barbell across the upper back, in both hands
   | "barbell" // a barbell in both hands
   | "dumbbells" // one in each hand
+  | "trap-bar" // a hexagonal bar around the body, a handle at each side
+  | "kettlebell-swing" // one kettlebell by its handle in both hands, the bell along the arms
   | "goblet-dumbbell" // one dumbbell held upright at the chest, both hands under its top plate
   | "kettlebell" // one kettlebell held by its horns at the chest
   | "none"; // nothing in the hands
 
 /** Equipment that stays put through the rep, in the floor frame the cue checks see (the left
- * ankle stands at x 0, z 0; X the figure's left, Z forward). */
+ * ankle stands at x 0, z 0; X the figure's left, Z forward; y 0 the floor, even when the
+ * figure is raised). */
 export type Gear =
-  | { kind: "bench"; top: V } // the middle of a bench's top
+  | { kind: "bench"; top: V; size?: [number, number] } // the middle of a bench's top; width (x) and depth (z), default 28 × 40
+  | { kind: "block"; at: V; size: V; tilt?: number } // a pad or plate: its middle, size, and how far its top tips forward (degrees)
+  | { kind: "cable"; pulley: V } // a cable column behind a pulley; the cable runs to a rope in the hands
   | { kind: "wall"; z: number } // a wall behind the figure, its face at z
   | { kind: "smith" }; // a Smith machine's rails at the bar's ends: the bar rides up and down them
 
@@ -40,6 +45,8 @@ export interface Demo {
   end: Pose;
   prop: Prop;
   gear?: Gear[];
+  /** How far above the floor the figure is, on a machine (its feet on a footplate). */
+  raise?: number;
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
    * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. */
   palm: [V, V];
@@ -139,6 +146,12 @@ const ACE_SPLIT_SQUAT =
   "ACE Exercise Library, Bulgarian Split Squat: https://www.acefitness.org/resources/everyone/exercise-library/366/bulgarian-split-squat/";
 const NASM_SPLIT_SQUAT = "NASM, Bulgarian Split Squat: https://www.nasm.org/resource-center/exercise-library/bulgarian-split-squat";
 const FITNESSVOLT_SMITH = "FitnessVolt, Smith Machine Squat: https://fitnessvolt.com/smith-machine-squat/";
+const SUSSEX_TRAP_BAR = "Sussex Sport, Trap Bar Deadlift: https://www.sussex.ac.uk/sport/documents/trap-bar-deadlift.pdf";
+const HERTS_HIP_THRUST = "Performance Herts, Exercise of the Month: Hip Thrust: https://performanceherts.co.uk/news-exercise-of-the-month-hip-thrust-1229";
+const LIFE_SWING = "Experience Life, Break It Down: The Kettlebell Swing: https://experiencelife.lifetime.life/article/break-it-down-the-kettlebell-swing/";
+const STRENGTHLOG_PULL_THROUGH = "StrengthLog, Cable Pull-Through: https://www.strengthlog.com/cable-pull-through/";
+const UNMC_BACK_EXTENSION = "UNMC Center for Healthy Living, Back Extensions: https://www.unmc.edu/cfhl/_documents/back_extensions_transcript.txt";
+const FITNESSVOLT_BACK_EXTENSION = "FitnessVolt, 45-Degree Hyperextension: https://fitnessvolt.com/45-degree-hyperextension/";
 const NASM_WALL_SIT = "NASM, Wall Sits: https://www.nasm.org/resource-center/blog/training/wall-sits";
 const LIFE_GOOD_MORNING =
   "Experience Life, Break It Down: The Barbell Good Morning: https://experiencelife.lifetime.life/article/break-it-down-the-barbell-good-morning/";
@@ -919,6 +932,294 @@ const wallSit: Demo = {
   ],
 };
 
+// --- Straight arms swinging around the shoulder ----------------------------------------------
+
+/** A hand placement for a straight arm pointing at a floor-frame point (the left hand; x is
+ * kept as given, so both hands can meet in the middle). */
+function armToward(lean: number, hip: V, at: V, pole: V): { hand: V; pole: V } {
+  const shoulder: V = [BODY.shoulderSpan, BODY.torso - BODY.shoulderDrop, 0];
+  const local = rot(sub(at, hip), [1, 0, 0], -lean);
+  const d = norm(sub(local, shoulder));
+  return { hand: add(shoulder, mul(d, HANG)), pole };
+}
+
+// --- Trap bar deadlift ------------------------------------------------------------------------
+
+// Feet about shoulder width, facing forward; the handles at the sides, elbows outside the knees.
+const TRAP_LEGS: LegPlant = { ankle: [16, BODY.ankle, 0], pole: [0.2, 0, 1] };
+const trapGrip = (y: number): V => [29, y, 7];
+
+const trapBarDeadlift: Demo = {
+  start: hang({ lean: 42, head: -12, grip: trapGrip(25), ahead: 0, legs: TRAP_LEGS }),
+  via: [hang({ lean: 38, head: -10, grip: trapGrip(48), ahead: 0, legs: TRAP_LEGS })],
+  end: hang({ lean: 2, head: 0, grip: trapGrip(0), ahead: 0, hipY: 90.6, legs: TRAP_LEGS }),
+  prop: "trap-bar",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Step inside the bar, feet about shoulder width, facing forward or turned out slightly.", source: SUSSEX_TRAP_BAR },
+    {
+      says: "Hold the handles with your elbows outside your knees, hips slightly higher than your knees.",
+      source: SUSSEX_TRAP_BAR,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const l = s.legs[0]!;
+        const a = s.arms[0]!;
+        if (a.mid[0] - s.hip[0] < l.mid[0] - s.hip[0]) return "elbow inside the knee";
+        const up = l.root[1] - l.mid[1];
+        return up < 0 || up > 15 ? `hips ${f1(up)} above the knees` : undefined;
+      },
+    },
+    {
+      says: "Keep your back straight and your arms long.",
+      source: SUSSEX_TRAP_BAR,
+      check: (s) => {
+        const bend = elbowBend(s);
+        return bend > 15 ? `elbow bent ${f1(bend)}°` : undefined;
+      },
+    },
+    {
+      says: "Push up through your heels, keeping your back angle the same until the last part of the lift.",
+      source: SUSSEX_TRAP_BAR,
+      check: (s) => {
+        const lean = leanOf(s);
+        return barAt(s)[1] < s.legs[0]!.mid[1] && lean < 34 ? `torso ${f1(lean)}° from upright below the knees` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Hip thrust -------------------------------------------------------------------------------
+
+const THRUST_BENCH = 40;
+// Where the upper back meets the bench's edge, just below the shoulder blades (floor frame).
+const THRUST_EDGE: V = [0, THRUST_BENCH, -80];
+/** The point on the back that rests on the bench's edge. */
+const shoulderBlades = (s: Skeleton) => onTorso(s, 0.75, -9);
+/** The hip for a lean, so the shoulder blades stay on the bench's edge. */
+function thrustHip(lean: number): V {
+  const p = rot([0, BODY.torso * 0.75, -9], [1, 0, 0], lean);
+  return sub(THRUST_EDGE, p);
+}
+const THRUST_LEGS: LegPlant = { ankle: [16, BODY.ankle, 0], pole: [0.15, 1, 0.4] };
+// Hands on the bar across the hips, elbows out.
+const THRUST_HANDS = { hand: [26, 3, 14] as V, pole: [1, 0.2, 0.3] as V };
+
+const hipThrust: Demo = {
+  start: { torso: -58, head: 30, hip: thrustHip(-58), arms: THRUST_HANDS, legs: THRUST_LEGS },
+  end: { torso: -90, head: 30, hip: thrustHip(-90), arms: THRUST_HANDS, legs: THRUST_LEGS },
+  prop: "barbell",
+  gear: [{ kind: "bench", top: [-BODY.hipSpan - 7, THRUST_BENCH, THRUST_EDGE[2] - 16], size: [110, 32] }],
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Rest your back on the bench just below your shoulder blades.",
+      source: HERTS_HIP_THRUST,
+      check: (s) => {
+        const d = len(sub(shoulderBlades(s), add(THRUST_EDGE, [-16, 0, 0])));
+        return d > 4 ? `shoulder blades ${f1(d)} from the bench's edge` : undefined;
+      },
+    },
+    { says: "Set your feet about shoulder width and keep your chin tucked.", source: HERTS_HIP_THRUST },
+    {
+      says: "Drive your hips up until your knees make a 90° angle.",
+      source: HERTS_HIP_THRUST,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const k = kneeBendOf(s, 0);
+        return k < 80 || k > 100 ? `knee bent ${f1(k)}° at the top` : undefined;
+      },
+    },
+    {
+      says: "Keep your ribs down at the top: shoulders, hips and knees in a line, no arch.",
+      source: HERTS_HIP_THRUST,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const l = s.legs[0]!;
+        const thigh = sub(l.mid, l.root);
+        const a = deg(mul(s.axes.y, -1), [0, thigh[1], thigh[2]]); // from the side
+        return a > 10 ? `torso ${f1(a)}° off the line of the thighs` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Kettlebell swing -------------------------------------------------------------------------
+
+const SWING_LEGS: LegPlant = { ankle: [18, BODY.ankle, 0], pole: [0.25, 0, 1] };
+const SWING_HIKE = { lean: 62, hip: [-18, 80, -20] as V };
+const SWING_TOP = { lean: 0, hip: [-18, 91, -2] as V };
+
+const kettlebellSwing: Demo = {
+  start: {
+    torso: SWING_HIKE.lean,
+    head: -34,
+    hip: [0, SWING_HIKE.hip[1], SWING_HIKE.hip[2]],
+    arms: armToward(SWING_HIKE.lean, [0, SWING_HIKE.hip[1], SWING_HIKE.hip[2]], [3, 60, -26], [0, 0, -1]),
+    legs: SWING_LEGS,
+  },
+  end: {
+    torso: SWING_TOP.lean,
+    head: 0,
+    hip: [0, SWING_TOP.hip[1], SWING_TOP.hip[2]],
+    arms: armToward(SWING_TOP.lean, [0, SWING_TOP.hip[1], SWING_TOP.hip[2]], [3, 126, 60], [0, 0, -1]),
+    legs: SWING_LEGS,
+  },
+  prop: "kettlebell-swing",
+  palm: [
+    [-0.3, 0, -1],
+    [-0.3, -1, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet about shoulder width.", source: LIFE_SWING },
+    {
+      says: "Hinge at the hips (don't bend over) and hike the bell back high between your legs, the handle above your knees.",
+      source: LIFE_SWING,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const l = s.legs[0]!;
+        const bar = barAt(s);
+        if (bar[1] < l.mid[1]) return "handle below the knees";
+        return bar[2] > l.mid[2] ? "handle in front of the knees" : undefined;
+      },
+    },
+    {
+      says: "Keep your arms straight: your hips swing the bell, not your arms.",
+      source: LIFE_SWING,
+      check: (s) => {
+        const bend = elbowBend(s);
+        return bend > 15 ? `elbow bent ${f1(bend)}°` : undefined;
+      },
+    },
+    {
+      says: "At the top, stand tall with your shoulders, ribs and hips stacked, the bell no higher than your nose.",
+      source: LIFE_SWING,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const lean = leanOf(s);
+        if (lean > 5) return `torso ${f1(lean)}° from upright at the top`;
+        const above = barAt(s)[1] - s.head[1];
+        return above > -4 ? "bell above the nose" : undefined;
+      },
+    },
+  ],
+};
+
+// --- Cable pull-through -----------------------------------------------------------------------
+
+const PULL_LEGS: LegPlant = { ankle: [16, BODY.ankle, 0], pole: [0.2, 0, 1] };
+// The low pulley, a couple of steps behind the heels, between the feet.
+const PULLEY: V = [-16, 10, -95];
+const PULL_BOTTOM = { lean: 66, hip: [0, 86.5, -22] as V };
+const PULL_TOP = { lean: 2, hip: [0, 90, -1] as V };
+
+const cablePullThrough: Demo = {
+  start: {
+    torso: PULL_TOP.lean,
+    head: 0,
+    hip: PULL_TOP.hip,
+    arms: armToward(PULL_TOP.lean, PULL_TOP.hip, [3, 72, 12], [0, 0, -1]),
+    legs: PULL_LEGS,
+  },
+  end: {
+    torso: PULL_BOTTOM.lean,
+    head: -30,
+    hip: PULL_BOTTOM.hip,
+    arms: armToward(PULL_BOTTOM.lean, PULL_BOTTOM.hip, [3, 48, -14], [0, 0, -1]),
+    legs: PULL_LEGS,
+  },
+  prop: "none",
+  gear: [{ kind: "cable", pulley: PULLEY }],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Face away from the low pulley, the cable between your thighs.",
+      source: STRENGTHLOG_PULL_THROUGH,
+      check: (s) => {
+        const off = Math.abs(barAt(s)[0] - s.hip[0]);
+        return off > 6 ? `hands ${f1(off)} off the middle` : undefined;
+      },
+    },
+    {
+      says: "Hinge at your hips, back flat, knees soft.",
+      source: STRENGTHLOG_PULL_THROUGH,
+      check: (s, t) => {
+        const knee = kneeBend(s);
+        if (knee > 30) return `knee bent ${f1(knee)}°`;
+        const lean = leanOf(s);
+        return t === 1 && lean < 50 ? `torso only ${f1(lean)}° from upright at the bottom` : undefined;
+      },
+    },
+    {
+      says: "Extend your hips again and stand tall.",
+      source: STRENGTHLOG_PULL_THROUGH,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const lean = leanOf(s);
+        return lean > 5 ? `torso ${f1(lean)}° from upright at the top` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Back extension ---------------------------------------------------------------------------
+
+// On a 45° bench: the legs stay on a 45° line, the torso hinges over the hip pad.
+const BENCH_LINE = 45;
+const BACK_EXT_RAISE = 25;
+// Arms crossed over the chest.
+const CROSSED = { hand: [-8, 38, 12] as V, pole: [0.6, -0.6, 0.5] as V };
+const backExtension: Demo = {
+  start: { torso: BENCH_LINE, head: 0, arms: CROSSED, legs: { flex: 0, abd: 3, knee: 0, ankle: 0 } },
+  end: { torso: 95, head: 0, arms: CROSSED, legs: { flex: 95 - BENCH_LINE, abd: 3, knee: 0, ankle: 0 } },
+  prop: "none",
+  raise: BACK_EXT_RAISE,
+  gear: [
+    // The hip pad, along the front of the thighs just below the hip crease, and the footplate,
+    // on a frame: a rail along the floor and a post under each.
+    { kind: "block", at: [-9, BACK_EXT_RAISE + 54.4, 65.8], size: [36, 10, 30], tilt: -45 },
+    { kind: "block", at: [-9, BACK_EXT_RAISE - 1, -6], size: [36, 4, 30], tilt: 45 },
+    { kind: "block", at: [-9, 2, 30], size: [10, 4, 100], tilt: 0 },
+    { kind: "block", at: [-9, (BACK_EXT_RAISE + 44) / 2, 72], size: [8, BACK_EXT_RAISE + 44, 8] },
+    { kind: "block", at: [-9, (BACK_EXT_RAISE - 3) / 2, -6], size: [8, BACK_EXT_RAISE - 3, 8] },
+  ],
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Set the pad right at your hip crease and cross your arms over your chest.", source: UNMC_BACK_EXTENSION },
+    { says: "Keep your spine neutral and your eyes on the ground.", source: UNMC_BACK_EXTENSION },
+    {
+      says: "Lower by bending at the hips until your torso is just below level with the floor.",
+      source: FITNESSVOLT_BACK_EXTENSION,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const lean = leanOf(s);
+        return lean < 90 || lean > 115 ? `torso ${f1(lean)}° from upright at the bottom` : undefined;
+      },
+    },
+    {
+      says: "Rise until your body is in a straight line, and not past it.",
+      source: FITNESSVOLT_BACK_EXTENSION,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const l = s.legs[0]!;
+        const a = deg(mul(s.axes.y, -1), sub(l.mid, l.root));
+        return a > 8 ? `torso ${f1(a)}° off the line of the legs at the top` : undefined;
+      },
+    },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -943,6 +1244,13 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Bulgarian Split Squat": bulgarianSplitSquat,
     "Smith Machine Squat": smithMachineSquat,
     "Wall Sit": wallSit,
+  },
+  glute: {
+    "Trap Bar Deadlift": trapBarDeadlift,
+    "Hip Thrust": hipThrust,
+    "Kettlebell Swing": kettlebellSwing,
+    "Cable Pull-Through": cablePullThrough,
+    "Back Extension": backExtension,
   },
 };
 
