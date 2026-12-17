@@ -1,17 +1,21 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEMOS, DEMO_BATCHES, keyframes, poseAt } from "./demos";
+import { DEMOS, DEMO_BATCHES, STEPS_ONLY, keyframes, poseAt } from "./demos";
 import { BODY, len, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
 
 // Catalog names, first column of exercises.csv (quoted when it has a comma).
 const csv = readFileSync(new URL("../../../backend/catalog/exercises.csv", import.meta.url), "utf8");
-const names = new Set(
-  csv
-    .trim()
-    .split("\n")
-    .slice(1)
-    .map((line) => (line.startsWith('"') ? line.slice(1, line.indexOf('"', 1)) : line.split(",")[0]!)),
-);
+const rows = csv
+  .trim()
+  .split("\n")
+  .slice(1)
+  .map((line) => ({
+    name: line.startsWith('"') ? line.slice(1, line.indexOf('"', 1)) : line.split(",")[0]!,
+    imported: line.trimEnd().split(",").at(-1) !== "", // the last column: where an imported row came from
+  }));
+const names = new Set(rows.map((r) => r.name));
+/** Our own exercises, not imported from an outside list. */
+const own = rows.filter((r) => !r.imported).map((r) => r.name);
 
 const STEPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 const entries = Object.entries(DEMOS);
@@ -49,6 +53,18 @@ describe("exercise demos", () => {
 
   it("are keyed by catalog exercise names", () => {
     for (const name of Object.keys(DEMOS)) expect(names.has(name), name).toBe(true);
+  });
+
+  it("cover every one of our own exercises, or say why one shows steps only", () => {
+    expect(own.length).toBeGreaterThan(90);
+    expect(own.filter((n) => !DEMOS[n] && !STEPS_ONLY[n])).toEqual([]);
+  });
+
+  it("list as steps only only catalog exercises without a demo", () => {
+    for (const name of Object.keys(STEPS_ONLY)) {
+      expect(names.has(name), name).toBe(true);
+      expect(DEMOS[name], name).toBeUndefined();
+    }
   });
 
   it.each(entries)("%s stays within what a body can do", (_, demo) => {
