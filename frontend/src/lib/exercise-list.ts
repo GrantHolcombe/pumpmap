@@ -1,6 +1,6 @@
 // The shared exercise list (components/ExerciseBrowser.vue): search ranking, Your exercises and
 // the collapsed muscle-group sections. Pure functions, so the catalog import can add a ranking tier
-// (our own exercises before imported ones) and the aliases card can feed in aliases.
+// (our own exercises before imported ones), and abbreviations (RDL, OHP) expand before matching.
 import { matches } from "./lifting";
 
 export interface ListExercise {
@@ -36,10 +36,44 @@ export function chipsFor(exercises: ListExercise[]): string[] {
 const norm = (s: string) => s.toLowerCase().replace(/-/g, " ").replace(/\s+/g, " ").trim();
 
 /**
- * How well a name answers the query: 0 exact, 1 starts with it, 2 contains it, 3 matches some other
- * way (words in any order, equipment, muscle group, aliases), or null for no match.
+ * Gym shorthand people type for a whole name or an equipment type. A query word that is exactly
+ * one of these is also searched as the words it stands for, so "RDL" ranks Romanian Deadlift as an
+ * exact match and "db bench" finds Dumbbell Bench Press. Every phrase must still match a catalog
+ * name (exercise-list.test.ts checks), so a rename can't quietly break one.
  */
-export function matchTier(query: string, e: ListExercise): number | null {
+export const ABBREVIATIONS: Record<string, string> = {
+  bb: "barbell",
+  bp: "bench press",
+  bs: "back squat",
+  bss: "bulgarian split squat",
+  "c&j": "clean and jerk",
+  cgbp: "close grip bench press",
+  cj: "clean and jerk",
+  db: "dumbbell",
+  dl: "deadlift",
+  fs: "front squat",
+  ghd: "glute ham",
+  ghr: "glute ham raise",
+  hspu: "handstand push up",
+  kb: "kettlebell",
+  ohp: "overhead press",
+  ohs: "overhead squat",
+  rdl: "romanian deadlift",
+  rfess: "bulgarian split squat",
+  sa: "single arm",
+  sl: "single leg",
+  sldl: "stiff legged deadlift",
+  tgu: "turkish get up",
+};
+
+/** The query with each abbreviation spelled out, or null when it has none. */
+export function expandQuery(query: string): string | null {
+  const words = norm(query).split(" ");
+  if (!words.some((w) => w in ABBREVIATIONS)) return null;
+  return words.map((w) => ABBREVIATIONS[w] ?? w).join(" ");
+}
+
+function tierOf(query: string, e: ListExercise): number | null {
   const q = norm(query);
   if (!q) return null;
   const name = norm(e.name);
@@ -47,6 +81,24 @@ export function matchTier(query: string, e: ListExercise): number | null {
   if (name.startsWith(q)) return 1;
   if (name.includes(q)) return 2;
   return matches(query, e) ? 3 : null;
+}
+
+/**
+ * How well a name answers the query: 0 exact, 1 starts with it, 2 contains it, 3 matches some other
+ * way (words in any order, equipment, muscle group, aliases), or null for no match. Abbreviations
+ * count as the words they stand for; the query as typed still counts too (a custom "My RDL").
+ */
+export function matchTier(query: string, e: ListExercise): number | null {
+  const expanded = expandQuery(query);
+  // As typed, an abbreviation counts only as a whole word of the name, so "rdl" skips Hurdle Hop.
+  const nameWords = new Set(norm(e.name).split(" "));
+  const whole = norm(query)
+    .split(" ")
+    .every((w) => !(w in ABBREVIATIONS) || nameWords.has(w));
+  const typed = whole ? tierOf(query, e) : null;
+  const spelled = expanded === null ? null : tierOf(expanded, e);
+  if (typed === null) return spelled;
+  return spelled === null ? typed : Math.min(typed, spelled);
 }
 
 /** An extra ranking key, lower first, applied after the match tier and before "logged". */

@@ -102,6 +102,13 @@ describe("search", () => {
   it("treats hyphens as spaces", () => {
     expect(matches("pull up", { name: "Pull-Up", equipment: "Bodyweight", muscle_group: "Back" })).toBe(true);
   });
+  it("finds other names for the same lift", () => {
+    const back = { equipment: "Barbell", muscle_group: "Back" };
+    expect(matches("pullup", { ...back, name: "Pull-Up" })).toBe(true);
+    expect(matches("military press", { ...back, name: "Overhead Press" })).toBe(true);
+    expect(matches("lying triceps extension", { ...back, name: "Skull Crusher" })).toBe(true);
+    expect(matches("farmers walk", { ...back, name: "Farmer's Carry" })).toBe(true);
+  });
 });
 
 describe("dates", () => {

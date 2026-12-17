@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { ALIASES } from "./lifting";
 import {
+  ABBREVIATIONS,
   CUSTOM,
+  expandQuery,
   chipsFor,
   matchTier,
   oursFirst,
@@ -35,6 +39,69 @@ describe("matchTier", () => {
   });
   it("treats hyphens as spaces", () => {
     expect(matchTier("pull up", ex("Pull-Up"))).toBe(0);
+  });
+});
+
+describe("abbreviations", () => {
+  it("spells out whole abbreviation words only", () => {
+    expect(expandQuery("RDL")).toBe("romanian deadlift");
+    expect(expandQuery("db  bench")).toBe("dumbbell bench");
+    expect(expandQuery("bench")).toBeNull();
+    expect(expandQuery("rdls")).toBeNull();
+  });
+  it("ranks the spelled-out name as if it were typed", () => {
+    expect(matchTier("RDL", ex("Romanian Deadlift"))).toBe(0);
+    expect(matchTier("ohp", ex("Overhead Press"))).toBe(0);
+    expect(matchTier("rdl", ex("Dumbbell Romanian Deadlift"))).toBe(2);
+    expect(matchTier("db bench", ex("Dumbbell Bench Press"))).toBe(1);
+    expect(matchTier("sldl", ex("Stiff-Legged Barbell Deadlift"))).toBe(3);
+    expect(matchTier("rdl", ex("Deadlift"))).toBeNull();
+  });
+  it("still matches the query as typed", () => {
+    expect(matchTier("rdl", ex("RDL", { custom: true }))).toBe(0);
+    expect(matchTier("rdl", ex("My RDL", { custom: true }))).toBe(2);
+    expect(matchTier("rdl", ex("Hurdle Hop"))).toBeNull();
+  });
+  it("typing RDL finds Romanian Deadlift first", () => {
+    const list = [ex("Dumbbell Romanian Deadlift"), ex("Deadlift"), ex("Romanian Deadlift"), ex("Hurdle Hop")];
+    expect(rankSearch("RDL", list, [oursFirst]).map((e) => e.name)).toEqual([
+      "Romanian Deadlift",
+      "Dumbbell Romanian Deadlift",
+    ]);
+  });
+  it("finds lifts by their other names and shorthand", () => {
+    const cases: [string, string][] = [
+      ["sl rdl", "Kettlebell One-Legged Deadlift"],
+      ["sa db row", "One-Arm Dumbbell Row"],
+      ["skull crusher", "Lying Dumbbell Triceps Extension"],
+      ["hex bar", "Trap Bar Deadlift"],
+      ["nordic curl", "Natural Glute-Ham Raise"],
+      ["captains chair", "Captain's Chair Knee Raise"],
+      ["c&j", "Clean and Jerk"],
+      ["ohs", "Overhead Squat"],
+    ];
+    for (const [query, name] of cases) expect(matchTier(query, ex(name)), query).not.toBeNull();
+  });
+  it("keeps a short synonym out of longer words", () => {
+    expect(matchTier("pec deck", ex("Swimming (Butterfly)"))).toBeNull();
+  });
+
+  const csv = readFileSync(new URL("../../../backend/catalog/exercises.csv", import.meta.url), "utf8");
+  const catalog = csv
+    .trim()
+    .split("\n")
+    .slice(1)
+    .map((line) => {
+      const [name, equipment, muscle_group] = line.split(",");
+      return ex(name!, { equipment: equipment!, muscle_group: muscle_group! });
+    });
+  it("every abbreviation finds a catalog exercise", () => {
+    for (const abbr of Object.keys(ABBREVIATIONS)) {
+      expect(catalog.some((e) => matchTier(abbr, e) !== null), abbr).toBe(true);
+    }
+  });
+  it("every other-names pattern matches a catalog exercise", () => {
+    for (const [re] of ALIASES) expect(catalog.some((e) => re.test(e.name)), String(re)).toBe(true);
   });
 });
 
