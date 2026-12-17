@@ -278,8 +278,18 @@ export function progress(phase: number): number {
   return 1 - ease((p - 2 * HOLD - go) / go);
 }
 
-/** The camera, in the figure's frame: a three-quarter view from the front and the figure's
- * right (it faces screen right), a little above. `c` points toward the camera. */
+/** The demo's views (Grant, 2026-12-17), in the order its buttons show them. Side and the
+ * three-quarter view look from the figure's right, so it faces screen right. */
+export const VIEWS = {
+  front: { label: "Front", yaw: 0, elev: 8 },
+  side: { label: "Side", yaw: -90, elev: 8 },
+  threeQuarter: { label: "¾", yaw: -50, elev: 12 },
+} as const;
+export type View = keyof typeof VIEWS;
+export const DEFAULT_VIEW: View = "threeQuarter";
+
+/** The camera, in the figure's frame: by default a three-quarter view from the front and the
+ * figure's right (it faces screen right), a little above. `c` points toward the camera. */
 export function camera(yaw = -50, elev = 12): { c: V; right: V; up: V } {
   const c: V = [
     Math.sin(rad(yaw)) * Math.cos(rad(elev)),

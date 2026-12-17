@@ -1,7 +1,8 @@
 // The contact sheet's page (scripts/pose-sheet.ts serves it): every demo at the start, middle
-// and end of its rep, in the app's light and dark colours, with the cues it follows.
+// and end of its rep, from each view, in the app's light and dark colours, with its cues.
 import { DEMOS } from "../../src/lib/demos";
 import { createStage } from "../../src/lib/mannequin";
+import { VIEWS, type View } from "../../src/lib/pose3d";
 
 const THEMES = {
   light: { bg: "#f5f6f8", surface: "#ffffff", border: "#d9dde3", text: "#15171b", muted: "#5d6573", body: "#e3e6eb" },
@@ -22,11 +23,17 @@ async function main() {
       const card = document.createElement("div");
       card.className = "demo";
       card.innerHTML = `<h3>${exercise}</h3>`;
-      for (const t of [0, 0.5, 1]) {
-        const img = document.createElement("img");
-        img.src = stage.snapshot(t);
-        img.alt = `${exercise} at ${t}`;
-        card.append(img);
+      for (const v of Object.keys(VIEWS) as View[]) {
+        stage.setView(v);
+        const row = document.createElement("div");
+        row.innerHTML = `<small>${VIEWS[v].label}</small><br />`;
+        for (const t of [0, 0.5, 1]) {
+          const img = document.createElement("img");
+          img.src = stage.snapshot(t);
+          img.alt = `${exercise}, ${VIEWS[v].label}, at ${t}`;
+          row.append(img);
+        }
+        card.append(row);
       }
       if (name === "light")
         for (const cue of demo.cues) card.insertAdjacentHTML("beforeend", `<p class="cue">${cue.says}</p>`);

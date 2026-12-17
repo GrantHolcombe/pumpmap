@@ -58,6 +58,13 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   `track()`). Never for background work or a log, and on the Exercise screen only the exercise
   itself blocks, so the form stays usable while history loads. Reduced motion: a gentle pulse.
   Preview: `frontend/branding/loader-preview.html` (served by the dev server).
+- **Exercise demo** (`components/ExerciseDemo.vue`, Grant 2026-12-17): under the steps in "How
+  to do it", behind a "Show the demo" button, so the steps are read first and nothing loads
+  until asked. While it loads, a skeleton frame holds its exact space with the animated logo
+  (`LoaderMark.vue`, the same one as the full-screen loader) inside; never the full-screen
+  loader, which would cover the steps. Under it, a segmented Front / Side / ¾ (¾ first). Tap
+  the figure to pause. If it can't show, one muted line says why (offline before its first
+  load, or no 3D support on the device).
 - **Beta section** (`components/BetaSettings.vue`): one fieldset per experiment with radio
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.

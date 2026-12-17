@@ -1,23 +1,30 @@
 <script setup lang="ts">
-// The exercise demo: a 3D mannequin (lib/mannequin.ts) easing through one rep as a loop. Tap to
-// pause. With reduced motion, the start and end show side by side instead. It's decorative
-// (aria-hidden): the steps carry the meaning, and if the device can't draw it (no WebGL, or the
-// model can't load offline before it was ever opened) the demo stays hidden.
+// The exercise demo: a 3D mannequin (lib/mannequin.ts) easing through one rep as a loop, shown
+// when someone taps "Show the demo" under the steps (ExerciseSteps.vue). Tap it to pause; the
+// buttons under it switch between front, side and three-quarter views. With reduced motion, the
+// start and end show side by side instead. The drawing is decorative (aria-hidden): the steps
+// carry the meaning.
 //
-// The renderer and three.js load only now, when a demo first opens, and it draws only while on
-// screen.
-import { onBeforeUnmount, onMounted, ref } from "vue";
+// The renderer and three.js load now, not with the app (cached after the first time), and it
+// draws only while on screen. Until it's ready, a skeleton frame holds its space with the
+// animated logo in it (not the full-screen loader, which is for page loads: the steps stay
+// readable).
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { Demo } from "../lib/demos";
 import type { Colors, Stage } from "../lib/mannequin";
-import { LOOP_MS, progress } from "../lib/pose3d";
+import { DEFAULT_VIEW, LOOP_MS, VIEWS, progress, type View } from "../lib/pose3d";
+import LoaderMark from "./LoaderMark.vue";
 
 const props = defineProps<{ demo: Demo }>();
 
 const reduced = ref(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 const state = ref<"loading" | "ready" | "failed">("loading");
+const offline = ref(false);
 const paused = ref(false);
+const view = ref<View>(DEFAULT_VIEW);
 const stills = ref<string[]>([]);
 const canvas = ref<HTMLCanvasElement>();
+const views = Object.entries(VIEWS) as [View, (typeof VIEWS)[View]][];
 
 function colors(): Colors {
   const css = getComputedStyle(document.documentElement);
@@ -46,12 +53,20 @@ function tick(now: number) {
   if (visible) stage?.render(progress(phase));
   raf = requestAnimationFrame(tick);
 }
-function onScheme() {
+/** Draw again after a change of view or colours (needed when paused, or for the stills). */
+function redraw() {
   if (!stage) return;
-  stage.setColors(colors());
   if (reduced.value) stills.value = [0, 1].map((t) => stage!.snapshot(t));
   else stage.render(progress(phase));
 }
+function onScheme() {
+  stage?.setColors(colors());
+  redraw();
+}
+watch(view, (v) => {
+  stage?.setView(v);
+  redraw();
+});
 
 onMounted(async () => {
   try {
@@ -60,8 +75,9 @@ onMounted(async () => {
     const made = await createStage(canvas.value, props.demo, colors());
     if (gone) return made.dispose();
     stage = made;
+    made.setView(view.value);
     if (reduced.value) {
-      stills.value = [0, 1].map((t) => made.snapshot(t));
+      redraw();
     } else {
       seen = new IntersectionObserver(([e]) => (visible = e?.isIntersecting ?? true));
       seen.observe(canvas.value);
@@ -72,6 +88,7 @@ onMounted(async () => {
     scheme?.addEventListener?.("change", onScheme);
     state.value = "ready";
   } catch {
+    offline.value = navigator.onLine === false;
     state.value = "failed";
   }
 });
@@ -86,72 +103,120 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="state !== 'failed'" class="wrap" :class="{ loading: state === 'loading' }">
-    <div v-if="reduced" class="demo still" data-testid="demo-still">
-      <img v-for="(src, i) in stills" :key="i" :src="src" alt="" />
-      <!-- Drawn once for the stills, then only the images show. -->
-      <canvas v-show="stills.length === 0" ref="canvas" aria-hidden="true"></canvas>
-    </div>
-    <button
-      v-else
-      type="button"
-      class="demo"
-      :aria-label="paused ? 'Play the demo' : 'Pause the demo'"
-      :aria-pressed="paused"
-      :disabled="state !== 'ready'"
-      @click="paused = !paused"
-    >
-      <canvas ref="canvas" aria-hidden="true"></canvas>
-      <span v-if="paused" class="paused muted" aria-hidden="true">Paused</span>
-    </button>
+  <div class="demo-area">
+    <p v-if="state === 'failed'" class="failed muted" role="status">
+      {{
+        offline
+          ? "The demo needs a connection the first time. Try again when you're online."
+          : "This device can't show the demo."
+      }}
+    </p>
+    <template v-else>
+      <div class="frame" :class="{ pair: reduced }">
+        <div v-if="state === 'loading'" class="loading" role="status">
+          <LoaderMark :size="56" />
+          <span class="sr-only">Loading the demo…</span>
+        </div>
+        <div v-if="reduced" class="still" data-testid="demo-still">
+          <img v-for="(src, i) in stills" :key="i" :src="src" alt="" />
+          <!-- Drawn once per view for the stills; only the images show. -->
+          <canvas v-show="stills.length === 0" ref="canvas" aria-hidden="true"></canvas>
+        </div>
+        <button
+          v-else
+          type="button"
+          class="play"
+          :aria-label="paused ? 'Play the demo' : 'Pause the demo'"
+          :aria-pressed="paused"
+          :disabled="state !== 'ready'"
+          @click="paused = !paused"
+        >
+          <canvas ref="canvas" aria-hidden="true"></canvas>
+          <span v-if="paused" class="paused muted" aria-hidden="true">Paused</span>
+        </button>
+      </div>
+      <div class="segmented views" role="group" aria-label="Demo view">
+        <button
+          v-for="[key, v] in views"
+          :key="key"
+          type="button"
+          :aria-pressed="view === key"
+          :aria-label="key === 'threeQuarter' ? 'Three-quarter view' : `${v.label} view`"
+          :disabled="state !== 'ready'"
+          @click="view = key"
+        >
+          {{ v.label }}
+        </button>
+      </div>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.wrap {
-  transition: opacity 0.2s;
+.demo-area {
+  max-width: 240px;
+  margin: 4px auto 0;
+}
+/* The demo's space, held from the first tap so nothing jumps when it's ready. */
+.frame {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.frame.pair {
+  aspect-ratio: 2 / 1;
+}
+.demo-area:has(.pair) {
+  max-width: 360px;
 }
 .loading {
-  opacity: 0;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
 }
-.demo {
+.play {
   all: unset;
   box-sizing: border-box;
   display: block;
-  position: relative;
   width: 100%;
-  max-width: 240px;
-  margin: 0 auto 8px;
+  height: 100%;
   border-radius: 12px;
   cursor: pointer;
 }
-.demo:focus-visible {
+.play:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .still {
   display: flex;
   gap: 8px;
-  max-width: 360px;
-  cursor: default;
+  height: 100%;
 }
 canvas,
 img {
   display: block;
   width: 100%;
-  aspect-ratio: 1;
+  height: 100%;
   min-width: 0;
+}
+.views {
+  margin-top: 8px;
+}
+.views button:disabled {
+  cursor: default;
+  opacity: 0.6;
 }
 /* In the corner, clear of the figure (which is drawn around the middle). */
 .paused {
   position: absolute;
-  top: 2px;
-  left: 4px;
+  top: 6px;
+  left: 8px;
   font-size: 0.75rem;
 }
-@media (prefers-reduced-motion: reduce) {
-  .wrap {
-    transition: none;
-  }
+.failed {
+  margin: 0;
+  font-size: 0.9rem;
 }
 </style>

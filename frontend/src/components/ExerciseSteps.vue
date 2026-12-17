@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // How to do an exercise (catalog/steps.json via GET /api/exercises/{id}). Collapsed, so the
-// log form stays the first thing on the screen. Exercises with pose data (lib/demos.ts) show
-// the demo (a 3D mannequin) above the steps; it only loads and runs while the section is open.
+// log form stays the first thing on the screen. Exercises with pose data (lib/demos.ts) offer
+// the demo (a 3D mannequin) under the steps, which are meant to be read first: it loads only
+// when someone taps "Show the demo" (Grant, 2026-12-17), and stops when the section closes.
 // The API always sends steps ([] for custom exercises), so none at all means this copy came
 // from the phone's offline cache, saved before steps existed: say so and offer to retry.
 import { computed, ref } from "vue";
@@ -18,6 +19,7 @@ defineEmits<{ retry: [] }>();
 
 const demo = computed(() => (props.custom ? undefined : DEMOS[props.name]));
 const open = ref(false);
+const showDemo = ref(false);
 </script>
 
 <template>
@@ -39,10 +41,15 @@ const open = ref(false);
       <span class="grow">How to do it</span>
       <span aria-hidden="true" class="muted caret">›</span>
     </summary>
-    <ExerciseDemo v-if="demo && open" :demo="demo" />
     <ol>
       <li v-for="(step, i) in steps" :key="i">{{ step }}</li>
     </ol>
+    <div v-if="demo && open" class="demo">
+      <ExerciseDemo v-if="showDemo" :demo="demo" />
+      <button v-else type="button" class="btn btn-ghost" @click="showDemo = true">
+        Show the demo
+      </button>
+    </div>
   </details>
 </template>
 
@@ -88,6 +95,10 @@ summary:focus-visible {
 }
 details[open] > summary .caret {
   transform: rotate(90deg);
+}
+.demo {
+  padding: 0 16px 16px;
+  text-align: center;
 }
 ol {
   margin: 0;

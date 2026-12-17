@@ -30,7 +30,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import type { Demo } from "./demos";
-import { camera, mix, skeleton, type Skeleton, type V } from "./pose3d";
+import { DEFAULT_VIEW, VIEWS, camera, mix, skeleton, type Skeleton, type V, type View } from "./pose3d";
 
 export interface Colors {
   body: string;
@@ -46,6 +46,8 @@ export interface Stage {
   render(t: number): void;
   /** The rep at t as an image (for still frames). */
   snapshot(t: number): string;
+  /** Look from another side (the next render shows it). */
+  setView(v: View): void;
   setColors(c: Colors): void;
   /** Match the canvas's drawing size to its size on screen. */
   resize(): void;
@@ -328,17 +330,9 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     floor.rotation.x = -Math.PI / 2;
     scene.add(floor);
 
-    // Frame the whole rep once: the posed mesh and the plates (not the bar's long ends).
-    const cam = camera();
-    const right = toModel(rig, cam.right);
-    const up = toModel(rig, cam.up);
-    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-    const take = (p: Vector3) => {
-      const x = p.dot(right);
-      const y = p.dot(up);
-      [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
-    };
-    const p = new Vector3();
+    // Frame the whole rep: the posed mesh and the plates (not the bar's long ends), sampled
+    // once. Every view shares one scale, so switching views doesn't zoom.
+    const points: Vector3[] = [];
     const count = rig.mesh.geometry.attributes.position!.count;
     for (const t of [0, 0.25, 0.5, 0.75, 1]) {
       const f = at(demo, t);
@@ -352,15 +346,36 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
       }
       for (const m of props.plates) {
         const b = new Box3().setFromObject(m);
-        for (const cx of [b.min.x, b.max.x]) for (const cy of [b.min.y, b.max.y]) for (const cz of [b.min.z, b.max.z]) take(p.set(cx, cy, cz));
+        for (const cx of [b.min.x, b.max.x])
+          for (const cy of [b.min.y, b.max.y])
+            for (const cz of [b.min.z, b.max.z]) points.push(new Vector3(cx, cy, cz));
       }
-      for (let i = 0; i < count; i += 3) take(rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld));
+      for (let i = 0; i < count; i += 3)
+        points.push(rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld));
     }
-    const size = Math.max(x1 - x0, y1 - y0) + 2 * 14 * (rig.height / HEIGHT_CM);
-    const centre = right.multiplyScalar((x0 + x1) / 2).add(up.multiplyScalar((y0 + y1) / 2));
+    const fits = Object.fromEntries(
+      (Object.keys(VIEWS) as View[]).map((v) => {
+        const cam = camera(VIEWS[v].yaw, VIEWS[v].elev);
+        const right = toModel(rig, cam.right);
+        const up = toModel(rig, cam.up);
+        let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+        for (const p of points) {
+          const x = p.dot(right);
+          const y = p.dot(up);
+          [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
+        }
+        const centre = right.multiplyScalar((x0 + x1) / 2).add(up.multiplyScalar((y0 + y1) / 2));
+        return [v, { centre, toward: toModel(rig, cam.c), size: Math.max(x1 - x0, y1 - y0) }];
+      }),
+    ) as Record<View, { centre: Vector3; toward: Vector3; size: number }>;
+    const size = Math.max(...Object.values(fits).map((f) => f.size)) + 2 * 14 * (rig.height / HEIGHT_CM);
     const view = new OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 0.01, rig.height * 20);
-    view.position.copy(centre).addScaledVector(toModel(rig, cam.c), rig.height * 5);
-    view.lookAt(centre);
+    const look = (v: View) => {
+      const f = fits[v];
+      view.position.copy(f.centre).addScaledVector(f.toward, rig.height * 5);
+      view.lookAt(f.centre);
+    };
+    look(DEFAULT_VIEW);
 
     const stage: Stage = {
       render(t) {
@@ -372,6 +387,18 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
       snapshot(t) {
         stage.render(t);
         return canvas.toDataURL("image/png"); // read before the frame is cleared
+      },
+      setView(v) {
+        look(v);
+        // From the side, the near plates sit between the camera and the body, hiding the bar,
+        // hands and head: show them see-through there.
+        const through = v === "side";
+        if (plateMat.transparent !== through) {
+          plateMat.transparent = through;
+          plateMat.opacity = through ? 0.3 : 1;
+          plateMat.depthWrite = !through;
+          plateMat.needsUpdate = true;
+        }
       },
       setColors(c) {
         rig.bodyMat.color = new Color(c.body);

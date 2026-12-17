@@ -36,17 +36,28 @@ describe("ExerciseSteps", () => {
 });
 
 describe("ExerciseSteps demo", () => {
-  it("shows the demo only for an exercise with pose data, once opened", async () => {
-    const stubs = { global: { stubs: { ExerciseDemo: true } } };
-    const w = mount(ExerciseSteps, { props: { name: "Back Squat", steps: ["Squat."], custom: false }, ...stubs });
-    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
+  const stubs = { global: { stubs: { ExerciseDemo: true } } };
+  const openUp = async (w: ReturnType<typeof mount>) => {
     (w.get("details").element as HTMLDetailsElement).open = true;
     await w.get("details").trigger("toggle");
-    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(true);
+  };
 
+  it("offers the demo under the steps, and loads it only when asked", async () => {
+    const w = mount(ExerciseSteps, { props: { name: "Back Squat", steps: ["Squat."], custom: false }, ...stubs });
+    await openUp(w);
+    const show = w.get("button");
+    expect(show.text()).toBe("Show the demo");
+    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
+    // After the steps: read them first.
+    expect(w.get("ol").element.compareDocumentPosition(show.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await show.trigger("click");
+    expect(w.findComponent({ name: "ExerciseDemo" }).exists()).toBe(true);
+    expect(w.find("button").exists()).toBe(false);
+  });
+
+  it("offers no demo for an exercise without pose data", async () => {
     const none = mount(ExerciseSteps, { props: { name: "Zercher Squat", steps: ["Squat."], custom: false }, ...stubs });
-    (none.get("details").element as HTMLDetailsElement).open = true;
-    await none.get("details").trigger("toggle");
-    expect(none.findComponent({ name: "ExerciseDemo" }).exists()).toBe(false);
+    await openUp(none);
+    expect(none.find("button").exists()).toBe(false);
   });
 });
