@@ -48,11 +48,11 @@ const showDemo = ref(false);
     <div v-if="demo && open" class="demo">
       <template v-if="showDemo">
         <ExerciseDemo :demo="demo" />
-        <button type="button" class="btn btn-ghost hide" @click="showDemo = false">
+        <button type="button" class="btn btn-block hide" @click="showDemo = false">
           Hide the demo
         </button>
       </template>
-      <button v-else type="button" class="btn" @click="showDemo = true">
+      <button v-else type="button" class="btn btn-block" @click="showDemo = true">
         Show the demo
       </button>
     </div>
@@ -104,10 +104,20 @@ details[open] > summary .caret {
 }
 .demo {
   padding: 0 16px 16px;
-  text-align: center;
+}
+/* The buttons match the demo and its views bar (ExerciseDemo.vue): the same width, centred. */
+.demo > .btn {
+  display: flex;
+  max-width: 240px;
+  margin-inline: auto;
 }
 .hide {
-  margin-top: 4px;
+  margin-top: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .demo > .btn {
+    max-width: 360px; /* the start and end side by side */
+  }
 }
 ol {
   margin: 0;
