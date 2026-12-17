@@ -10,7 +10,17 @@ import { BODY, add, dot, len, lerpV, mix, mul, norm, rot, sub, type LegPlant, ty
 export type Prop =
   | "barbell-back" // a barbell across the upper back, in both hands
   | "barbell" // a barbell in both hands
-  | "dumbbells"; // one in each hand
+  | "dumbbells" // one in each hand
+  | "goblet-dumbbell" // one dumbbell held upright at the chest, both hands under its top plate
+  | "kettlebell" // one kettlebell held by its horns at the chest
+  | "none"; // nothing in the hands
+
+/** Equipment that stays put through the rep, in the floor frame the cue checks see (the left
+ * ankle stands at x 0, z 0; X the figure's left, Z forward). */
+export type Gear =
+  | { kind: "bench"; top: V } // the middle of a bench's top
+  | { kind: "wall"; z: number } // a wall behind the figure, its face at z
+  | { kind: "smith" }; // a Smith machine's rails at the bar's ends: the bar rides up and down them
 
 export interface Cue {
   /** The cue, in our words. */
@@ -29,6 +39,7 @@ export interface Demo {
   via?: Pose[];
   end: Pose;
   prop: Prop;
+  gear?: Gear[];
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
    * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. */
   palm: [V, V];
@@ -119,6 +130,16 @@ const ACE_RDL =
 const ACE_RDL_LIBRARY = "ACE Exercise Library, Romanian Deadlift: https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/";
 const NASM_DB_RDL = "NASM, Dumbbell Romanian Deadlift: https://www.nasm.org/resource-center/exercise-library/dumbbell-romanian-deadlift";
 const NASM_GOOD_MORNING = "NASM, Good Mornings: https://www.nasm.org/resource-center/exercise-library/good-mornings";
+const CROSSFIT_FRONT_SQUAT = "CrossFit, The Front Squat: https://www.crossfit.com/essentials/the-front-squat";
+const ACE_GOBLET = "ACE Exercise Library, Goblet Squat: https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/";
+const NASM_GOBLET = "NASM, Goblet Squat: https://www.nasm.org/resource-center/exercise-library/goblet-squat";
+const ACE_LUNGE = "ACE Exercise Library, Forward Lunge: https://www.acefitness.org/resources/everyone/exercise-library/8/forward-lunge/";
+const LIFE_LUNGE = "Experience Life, Break It Down: The Lunge: https://experiencelife.lifetime.life/article/break-it-down-the-lunge/";
+const ACE_SPLIT_SQUAT =
+  "ACE Exercise Library, Bulgarian Split Squat: https://www.acefitness.org/resources/everyone/exercise-library/366/bulgarian-split-squat/";
+const NASM_SPLIT_SQUAT = "NASM, Bulgarian Split Squat: https://www.nasm.org/resource-center/exercise-library/bulgarian-split-squat";
+const FITNESSVOLT_SMITH = "FitnessVolt, Smith Machine Squat: https://fitnessvolt.com/smith-machine-squat/";
+const NASM_WALL_SIT = "NASM, Wall Sits: https://www.nasm.org/resource-center/blog/training/wall-sits";
 const LIFE_GOOD_MORNING =
   "Experience Life, Break It Down: The Barbell Good Morning: https://experiencelife.lifetime.life/article/break-it-down-the-barbell-good-morning/";
 
@@ -570,13 +591,360 @@ const goodMorning: Demo = {
   ],
 };
 
-export const DEMOS: Record<string, Demo> = {
-  "Back Squat": backSquat,
-  "Barbell Row": barbellRow,
-  "Lateral Raise": lateralRaise,
-  Deadlift: deadlift,
-  "Sumo Deadlift": sumoDeadlift,
-  "Romanian Deadlift": romanianDeadlift,
-  "Dumbbell Romanian Deadlift": dumbbellRomanianDeadlift,
-  "Good Morning": goodMorning,
+// --- Squats and lunges: shared checks ---------------------------------------------------------
+
+/** The knee points the way the toes do (from above), once the leg is bent. */
+const kneeOverToes = (leg: number) => (s: Skeleton, t: number) => {
+  if (t < 0.3) return undefined; // standing tall, the thigh points nowhere in particular
+  const l = s.legs[leg]!;
+  const a = deg(flat(sub(l.mid, l.root)), flat(sub(l.tip, l.heel!)));
+  return a > 15 ? `knee ${f1(a)}° off the toes` : undefined;
 };
+/** At the bottom, the hip is below the top of the knee. */
+const hipBelowKnee = (s: Skeleton, t: number) => {
+  const l = s.legs[0]!;
+  return t === 1 && l.root[1] > l.mid[1] ? "hips above the knees at the bottom" : undefined;
+};
+const kneeBendOf = (s: Skeleton, i: number) => {
+  const l = s.legs[i]!;
+  return deg(sub(l.mid, l.root), sub(l.end, l.mid));
+};
+const upright = (max: number) => (s: Skeleton) => {
+  const lean = leanOf(s);
+  return lean > max ? `torso ${f1(lean)}° from upright` : undefined;
+};
+
+// --- Front squat ------------------------------------------------------------------------------
+
+/** Where a front squat's bar rests: across the front of the shoulders, at the throat. */
+const frontRack = (s: Skeleton) => onTorso(s, 0.95, 9);
+// Hands just outside the shoulders, at the bar; elbows driven forward and up.
+const FRONT_RACK = { hand: [24, 47.5, 9] as V, pole: [0.15, 0.8, 1] as V };
+const FRONT_STANCE: LegPlant = { ankle: [17, BODY.ankle, 0], pole: [0.24, 0, 0.97] };
+
+const frontSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 89, 1], arms: FRONT_RACK, legs: FRONT_STANCE },
+  end: { torso: 24, head: -16, hip: [0, 39, -15], arms: FRONT_RACK, legs: FRONT_STANCE },
+  prop: "barbell",
+  palm: [
+    [0, 1, 0.3],
+    [0, 1, 0.3],
+  ],
+  cues: [
+    {
+      says: "Rest the bar across the front of your shoulders, close to your throat.",
+      source: CROSSFIT_FRONT_SQUAT,
+      check: (s) => {
+        const d = len(sub(barAt(s), frontRack(s)));
+        return d > 4 ? `bar ${f1(d)} from the front of the shoulders` : undefined;
+      },
+    },
+    {
+      says: "Keep your elbows forward and up the whole way, so the bar stays on your shoulders.",
+      source: CROSSFIT_FRONT_SQUAT,
+      check: (s) => {
+        const a = s.arms[0]!;
+        const up = a.mid[1] - a.root[1];
+        return up < -12 ? `elbow ${f1(-up)} below the shoulder` : undefined;
+      },
+    },
+    { says: "Keep your chest up and your torso upright.", source: CROSSFIT_FRONT_SQUAT, check: upright(30) },
+    { says: "Push your knees out the same way as your toes.", source: CROSSFIT_FRONT_SQUAT, check: kneeOverToes(0) },
+    { says: "Squat until the crease of your hips is below the top of your knees.", source: CROSSFIT_FRONT_SQUAT, check: hipBelowKnee },
+  ],
+};
+
+// --- Goblet squats ----------------------------------------------------------------------------
+
+const GOBLET_STANCE: LegPlant = { ankle: [20, BODY.ankle, 0], pole: [0.35, 0, 0.94], toeOut: 15 };
+// Both hands under the dumbbell's top plate, at the chest, elbows down by the ribs.
+const GOBLET_HOLD = { hand: [5, 35, 20] as V, pole: [0.2, -1, 0] as V };
+const elbowsByRibs = (s: Skeleton) => {
+  const a = s.arms[0]!;
+  const out = Math.abs(a.mid[0] - s.hip[0]);
+  return out > 24 ? `elbow ${f1(out)} out from the middle` : undefined;
+};
+
+const gobletSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 89, 1], arms: GOBLET_HOLD, legs: GOBLET_STANCE },
+  end: { torso: 26, head: -18, hip: [0, 38, -14], arms: GOBLET_HOLD, legs: GOBLET_STANCE },
+  prop: "goblet-dumbbell",
+  palm: [
+    [-0.6, 0.8, 0],
+    [-0.6, 0.8, 0],
+  ],
+  cues: [
+    { says: "Hold one dumbbell upright in front of your chest.", source: ACE_GOBLET },
+    { says: "Keep your elbows close to your ribs and your back straight.", source: ACE_GOBLET, check: elbowsByRibs },
+    { says: "Keep your chest up.", source: NASM_GOBLET, check: upright(35) },
+    { says: "Point your knees the same way as your toes.", source: NASM_GOBLET, check: kneeOverToes(0) },
+    { says: "Lower until your hips are below your knees.", source: ACE_GOBLET, check: hipBelowKnee },
+  ],
+};
+
+// Held by the horns: the bell hangs below the hands, so they sit further out from the chest.
+const KETTLEBELL_HOLD = { hand: [7, 38, 24] as V, pole: [0.2, -1, 0] as V };
+const kettlebellGobletSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 89, 1], arms: KETTLEBELL_HOLD, legs: GOBLET_STANCE },
+  end: { torso: 26, head: -18, hip: [0, 40, -14], arms: KETTLEBELL_HOLD, legs: GOBLET_STANCE },
+  prop: "kettlebell",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Hold the kettlebell at chest height with both hands.", source: NASM_GOBLET },
+    { says: "Keep your core braced and your posture upright.", source: NASM_GOBLET, check: upright(35) },
+    { says: "Point your knees the same way as your toes.", source: NASM_GOBLET, check: kneeOverToes(0) },
+    {
+      says: "Lower until your thighs are about parallel to the floor, or deeper if you can.",
+      source: NASM_GOBLET,
+      check: (s, t) => {
+        const l = s.legs[0]!;
+        return t === 1 && l.root[1] > l.mid[1] + 4 ? "thighs above parallel at the bottom" : undefined;
+      },
+    },
+  ],
+};
+
+// --- Lunges -----------------------------------------------------------------------------------
+
+// A split stance: the left foot a long step forward, the right back on its toes. The demo
+// shows the down-and-up in that stance; stepping out and back isn't drawn.
+const LUNGE_FRONT: LegPlant = { ankle: [11, BODY.ankle, 45], pole: [0.1, 0, 1] };
+const LUNGE_PITCH = 45;
+const LUNGE_BACK: LegPlant = {
+  ankle: [11, BODY.ankle + BODY.ball * Math.sin((LUNGE_PITCH * Math.PI) / 180), -40],
+  pole: [0.05, 0, 1],
+  pitch: LUNGE_PITCH,
+};
+const lungeCues = (bar: boolean): Cue[] => [
+  ...(bar
+    ? [
+        {
+          says: "Rest the bar across the top of your back, hands a little wider than your shoulders.",
+          source: ACE_LUNGE,
+          check: (s: Skeleton) => {
+            const d = len(sub(barAt(s), upperBack(s)));
+            return d > 4 ? `bar ${f1(d)} from the upper back` : undefined;
+          },
+        },
+      ]
+    : []),
+  { says: "Keep your chest proud and your shoulders over your hips.", source: LIFE_LUNGE, check: upright(12) },
+  {
+    says: "Keep your front knee in line with your middle toe.",
+    source: LIFE_LUNGE,
+    check: (s, t) => {
+      if (t < 0.3) return undefined;
+      const l = s.legs[0]!;
+      const a = deg(flat(sub(l.mid, l.root)), flat(sub(l.tip, l.heel!)));
+      return a > 15 ? `front knee ${f1(a)}° off the toes` : undefined;
+    },
+  },
+  {
+    says: "Lower your back knee until it hovers just above the floor.",
+    source: bar ? ACE_LUNGE : LIFE_LUNGE,
+    check: (s, t) => {
+      if (t !== 1) return undefined;
+      const y = s.legs[1]!.mid[1];
+      return y < 6 || y > 16 ? `back knee ${f1(y)} above the floor at the bottom` : undefined;
+    },
+  },
+  {
+    says: "At the bottom, both knees bend about 90°.",
+    source: LIFE_LUNGE,
+    check: (s, t) => {
+      if (t !== 1) return undefined;
+      const front = kneeBendOf(s, 0);
+      const back = kneeBendOf(s, 1);
+      if (front < 75 || front > 110) return `front knee bent ${f1(front)}°`;
+      return back < 70 || back > 115 ? `back knee bent ${f1(back)}°` : undefined;
+    },
+  },
+];
+
+const LUNGE_TOP = { torso: 2, head: -2, hip: [0, 78, 3] as V };
+const LUNGE_BOTTOM = { torso: 4, head: -4, hip: [0, 51, 1] as V };
+const barbellLunge: Demo = {
+  start: { ...LUNGE_TOP, arms: SQUAT_GRIP, legs: LUNGE_FRONT, legsR: LUNGE_BACK },
+  end: { ...LUNGE_BOTTOM, arms: SQUAT_GRIP, legs: LUNGE_FRONT, legsR: LUNGE_BACK },
+  prop: "barbell-back",
+  palm: [
+    [0, 0.3, 1],
+    [0, 0.3, 1],
+  ],
+  cues: lungeCues(true),
+};
+
+// Dumbbells hanging at the sides.
+const HANG_AT_SIDES = { abd: 7, flex: 0, turn: 0, elbow: 6 };
+const dumbbellLunge: Demo = {
+  start: { ...LUNGE_TOP, arms: HANG_AT_SIDES, legs: LUNGE_FRONT, legsR: LUNGE_BACK },
+  end: { ...LUNGE_BOTTOM, arms: HANG_AT_SIDES, legs: LUNGE_FRONT, legsR: LUNGE_BACK },
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: lungeCues(false),
+};
+
+// --- Bulgarian split squat --------------------------------------------------------------------
+
+const SPLIT_BENCH = 45; // about knee height
+const SPLIT_FRONT: LegPlant = { ankle: [11, BODY.ankle, 35], pole: [0.1, 0, 1] };
+// The top of the back foot on the bench, toes pointing back.
+const SPLIT_BACK: LegPlant = { ankle: [11, SPLIT_BENCH + 7, -60], pole: [0.05, -0.3, 1], pitch: 165 };
+
+const bulgarianSplitSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 84, 4], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
+  end: { torso: 10, head: -8, hip: [0, 50, -5], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
+  prop: "dumbbells",
+  gear: [{ kind: "bench", top: [-22, SPLIT_BENCH, -103] }],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Rest your back foot behind you on a bench about knee height.", source: ACE_SPLIT_SQUAT },
+    { says: "Keep your chest upright and your weight over your front leg.", source: NASM_SPLIT_SQUAT, check: upright(20) },
+    {
+      says: "Don't let your front knee cave in.",
+      source: NASM_SPLIT_SQUAT,
+      check: (s) => {
+        const l = s.legs[0]!;
+        const inward = l.end[0] - l.mid[0];
+        return inward > 4 ? `front knee ${f1(inward)} inside the ankle` : undefined;
+      },
+    },
+    {
+      says: "Lower until your front thigh is about parallel to the floor.",
+      source: NASM_SPLIT_SQUAT,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const l = s.legs[0]!;
+        const a = (Math.asin((l.root[1] - l.mid[1]) / BODY.thigh) * 180) / Math.PI;
+        return Math.abs(a) > 12 ? `front thigh ${f1(a)}° from level` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Smith machine squat ----------------------------------------------------------------------
+
+// Feet a few inches further forward than for a back squat: the bar only goes straight up and down.
+const SMITH_STANCE: LegPlant = { ankle: [17, BODY.ankle, 0], pole: [0.26, 0, 0.97] };
+const smithMachineSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 89, -2], arms: SQUAT_GRIP, legs: SMITH_STANCE },
+  end: { torso: 22, head: -14, hip: [0, 50, -18], arms: SQUAT_GRIP, legs: SMITH_STANCE },
+  prop: "barbell-back",
+  gear: [{ kind: "smith" }],
+  palm: [
+    [0, 0.3, 1],
+    [0, 0.3, 1],
+  ],
+  cues: [
+    {
+      says: "Rest the bar across your upper back.",
+      source: FITNESSVOLT_SMITH,
+      check: (s) => {
+        const d = len(sub(barAt(s), upperBack(s)));
+        return d > 4 ? `bar ${f1(d)} from the upper back` : undefined;
+      },
+    },
+    {
+      says: "Set your feet a few inches in front of your body, about shoulder width.",
+      source: FITNESSVOLT_SMITH,
+      check: (s) => {
+        const ahead = midFoot(s)[2] - barAt(s)[2];
+        return ahead < 5 || ahead > 22 ? `mid-foot ${f1(ahead)} in front of the bar` : undefined;
+      },
+    },
+    { says: "Keep your torso upright and look straight ahead.", source: FITNESSVOLT_SMITH, check: upright(30) },
+    {
+      says: "Squat until your knees bend to about 90° or a little more.",
+      source: FITNESSVOLT_SMITH,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const k = kneeBendOf(s, 0);
+        return k < 85 || k > 115 ? `knee bent ${f1(k)}° at the bottom` : undefined;
+      },
+    },
+  ],
+};
+
+// --- Wall sit ---------------------------------------------------------------------------------
+
+/** The wall's face, behind the figure (floor frame: the left ankle at z 0). */
+const WALL_Z = -54;
+const WALL_LEGS: LegPlant = { ankle: [14, BODY.ankle, 0], pole: [0.15, 0, 1] };
+const wallSit: Demo = {
+  start: { torso: 0, head: 0, hip: [0, 78, -42], arms: HANG_AT_SIDES, legs: WALL_LEGS },
+  end: { torso: 0, head: 0, hip: [0, 50, -42], arms: HANG_AT_SIDES, legs: WALL_LEGS },
+  prop: "none",
+  gear: [{ kind: "wall", z: WALL_Z }],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Keep your back flat against the wall.",
+      source: NASM_WALL_SIT,
+      check: (s) => {
+        const lean = leanOf(s);
+        if (lean > 4) return `torso ${f1(lean)}° off the wall`;
+        const gap = s.hip[2] - WALL_Z;
+        return gap > 14 ? `hips ${f1(gap)} from the wall` : undefined;
+      },
+    },
+    {
+      says: "Walk your feet out about two feet from the wall.",
+      source: NASM_WALL_SIT,
+      check: (s) => {
+        const d = s.legs[0]!.heel![2] - WALL_Z;
+        return d < 45 || d > 65 ? `heels ${f1(d)} from the wall` : undefined;
+      },
+    },
+    {
+      says: "Slide down until your hips and knees are bent about 90°.",
+      source: NASM_WALL_SIT,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const k = kneeBendOf(s, 0);
+        return k < 80 || k > 100 ? `knee bent ${f1(k)}° at the bottom` : undefined;
+      },
+    },
+  ],
+};
+
+/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
+ * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
+export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
+  first: {
+    "Back Squat": backSquat,
+    "Barbell Row": barbellRow,
+    "Lateral Raise": lateralRaise,
+  },
+  hinge: {
+    Deadlift: deadlift,
+    "Sumo Deadlift": sumoDeadlift,
+    "Romanian Deadlift": romanianDeadlift,
+    "Dumbbell Romanian Deadlift": dumbbellRomanianDeadlift,
+    "Good Morning": goodMorning,
+  },
+  squat: {
+    "Front Squat": frontSquat,
+    "Goblet Squat": gobletSquat,
+    "Kettlebell Goblet Squat": kettlebellGobletSquat,
+    "Barbell Lunge": barbellLunge,
+    "Dumbbell Lunge": dumbbellLunge,
+    "Bulgarian Split Squat": bulgarianSplitSquat,
+    "Smith Machine Squat": smithMachineSquat,
+    "Wall Sit": wallSit,
+  },
+};
+
+/** Every demo, by catalog exercise name. */
+export const DEMOS: Record<string, Demo> = Object.assign({}, ...Object.values(DEMO_BATCHES));

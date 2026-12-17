@@ -146,8 +146,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   three.js; `src/lib/demos.ts` holds the poses keyed by catalog name (no entry = steps only,
   from `backend/catalog/steps.json`), each with the cues it follows and their sources.
   `demos.test.ts` runs every cue's check through the whole rep, plus names, joint limits and
-  flat feet. Look at every new or changed pose on the contact sheet (`npm run poses:sheet` in
-  `frontend/`, then open `pose-sheet.png`) before it ships. The renderer and three.js load
+  where the feet stand. Demos are grouped in `DEMO_BATCHES`, one batch per PR; look at every new
+  or changed pose on its batch's contact sheet (`npm run poses:sheet -- <batch>` in `frontend/`,
+  then open `pose-sheet-<batch>.png`) before it ships. The renderer and three.js load
   only when a demo first opens and are cached then, not precached (`globIgnores` and the
   "demo" rule in `vite.config.ts`); `src/lib/demo-warmup.ts` fetches them when the phone is idle
   (signed in, a service worker in control, no data saver or 2G). Rendering stays on the phone

@@ -60,6 +60,27 @@ describe("skeleton", () => {
     expect(l.tip[1]).toBeCloseTo(BODY.ankle); // flat: toes level with the ankle
     expect(l.mid[2]).toBeGreaterThan(l.end[2]); // knee forward
   });
+
+  it("gives the right leg its own placement when told (a lunge), else mirrors the left", () => {
+    const legs = { ankle: [12, BODY.ankle, 35] as V, pole: [0, 0, 1] as V };
+    const legsR = { ankle: [12, BODY.ankle + 10, -45] as V, pole: [0, 0, 1] as V, pitch: 40 };
+    const s = skeleton({ ...STAND, hip: [0, 70, -5], legs, legsR });
+    close(s.legs[0]!.end, [12, BODY.ankle, 35]);
+    close(s.legs[1]!.end, [-12, BODY.ankle + 10, -45]);
+    const m = skeleton({ ...STAND, hip: [0, 70, -5], legs });
+    close(m.legs[1]!.end, [-12, BODY.ankle, 35]);
+  });
+
+  it("tips a planted foot onto its toes, or back past them", () => {
+    const leg = (pitch: number) =>
+      skeleton({ ...STAND, hip: [0, 80, 0], legs: { ankle: [12, 20, 0], pole: [0, 0, 1], pitch } }).legs[0]!;
+    const toes = leg(45);
+    expect(toes.tip[1]).toBeCloseTo(20 - BODY.ball * Math.SQRT1_2); // the ball down, toes flat from it
+    expect(toes.heel![1]).toBeGreaterThan(toes.end[1]); // heel up
+    const back = leg(180);
+    expect(back.tip[2]).toBeLessThan(back.end[2]); // pointing back
+    expect(back.tip[1]).toBeCloseTo(back.end[1]);
+  });
 });
 
 describe("the loop", () => {
