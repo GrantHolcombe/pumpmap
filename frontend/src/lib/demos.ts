@@ -2384,6 +2384,214 @@ const dumbbellPullover: Demo = {
   ],
 };
 
+// --- Hanging and bodyweight pulls -------------------------------------------------------------
+
+const SL_PULL_UP = "StrengthLog, Pull-Ups: https://www.strengthlog.com/pull-up/";
+const SL_CHIN_UP = "StrengthLog, Chin-Up: https://www.strengthlog.com/chin-up/";
+const SL_INVERTED_ROW = "StrengthLog, Inverted Row: https://www.strengthlog.com/inverted-row/";
+const SL_HANGING_LEG_RAISE = "StrengthLog, Hanging Leg Raise: https://www.strengthlog.com/hanging-leg-raise/";
+const PFIZER_DEAD_HANG = "Pfizer Health Answers, How to Do Dead Hang: https://healthanswers.pfizer.com/physical-activity/strength-muscle/how-to-do-dead-hang";
+const LIFE_DEAD_HANG = "Experience Life, The Benefits of the Dead Hang: https://experiencelife.lifetime.life/article/the-benefits-of-the-dead-hang/";
+
+/** Legs hanging straight under a bar, together, toes pointed a little. */
+const HANG_LEGS = { flex: 6, abd: 2, knee: 4, ankle: 20 };
+/** A bar high enough that the hanging feet clear the floor in every pose, centred between the
+ * hands; `hold` and the bar's gear for a demo hanging from it. */
+function pullUpBar(poses: Pose[], clear = 22): { hold: V; gear: Gear[] } {
+  const top = Math.round(
+    Math.max(
+      ...poses.map((p) => {
+        const s = bodyOf(p);
+        return s.arms[0]!.tip[1] - Math.min(...s.legs.flatMap((l) => [l.tip[1], l.end[1] - BODY.ankle]));
+      }),
+    ) + clear, // the model's proportions differ a little from BODY's
+  );
+  const half = gripHalf(bodyOf(poses[0]!));
+  return {
+    hold: [half, top, 0],
+    gear: [
+      { kind: "block", at: [0, top, 0], size: [130, 3, 3] },
+      ...[63, -63].map((x): Gear => ({ kind: "block", at: [x, top / 2, 0], size: [5, top, 5] })),
+    ],
+  };
+}
+/** The chin: a little above the neck, in front of it. */
+const chinOf = (s: Skeleton): V => add(add(s.neck, mul(s.axes.y, 2)), mul(s.axes.z, 6));
+const hangCues = (source: string, grip: string, lo: number, hi: number): Cue[] => [
+  {
+    says: grip,
+    source,
+    check: (s) => {
+      const w = gripHalf(s);
+      return w < lo || w > hi ? `hands ${f1(w)} from the middle` : undefined;
+    },
+  },
+  { says: "Start from a hang with your arms fully straight.", source, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+  {
+    says: "Pull yourself up until your chin is over the bar, chest up, looking up at the bar.",
+    source,
+    check: (s, t) => (t === 1 && chinOf(s)[1] < barAt(s)[1] ? `chin ${f1(barAt(s)[1] - chinOf(s)[1])} below the bar` : undefined),
+  },
+  { says: "Lower yourself with control until your arms are fully straight again.", source },
+];
+
+const PULL_UP_GRIP = 27; // a little wider than the shoulders
+const pullUpBottom: Pose = { torso: 0, head: -6, arms: overShoulder(0, PULL_UP_GRIP, [1, -0.3, 0]), legs: HANG_LEGS };
+const pullUpTop: Pose = { torso: -10, head: -18, arms: { hand: [PULL_UP_GRIP, 56, 15], pole: [1, -0.7, -0.1] }, legs: { ...HANG_LEGS, flex: 12 } };
+const pullUp: Demo = {
+  start: pullUpBottom,
+  end: pullUpTop,
+  prop: "none",
+  ...pullUpBar([pullUpBottom, pullUpTop]),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    ...hangCues(SL_PULL_UP, "Grip the bar with your palms facing away, a little wider than your shoulders.", 22, 34),
+    { says: "Pull your shoulder blades back and down as you rise.", source: SL_PULL_UP },
+  ],
+};
+
+const CHIN_UP_GRIP = 20; // about shoulder width
+const chinUpBottom: Pose = { torso: 0, head: -6, arms: overShoulder(0, CHIN_UP_GRIP, [0.3, -0.3, 1]), legs: HANG_LEGS };
+const chinUpTop: Pose = { torso: -10, head: -18, arms: { hand: [CHIN_UP_GRIP, 56, 15], pole: [0.35, -1, 0.5] }, legs: { ...HANG_LEGS, flex: 12 } };
+const chinUp: Demo = {
+  start: chinUpBottom,
+  end: chinUpTop,
+  prop: "none",
+  ...pullUpBar([chinUpBottom, chinUpTop]),
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: hangCues(SL_CHIN_UP, "Grip the bar with your palms facing you, about shoulder width.", 16, 26),
+};
+
+// Dead hang: still, arms straight, the shoulders gently held down from the ears.
+const deadHangPose = (shrug: number): Pose => {
+  const arm = overShoulder(0, 22, [1, -0.3, 0]);
+  // The hand rides with the shoulder (the grip stays on the bar; the body hangs from it).
+  return { torso: 0, head: 0, arms: { ...arm, hand: add(arm.hand, [0, shrug, 0]) }, legs: HANG_LEGS, shrug };
+};
+const deadHang: Demo = {
+  start: deadHangPose(0),
+  end: deadHangPose(-1.5),
+  prop: "none",
+  ...pullUpBar([deadHangPose(0)]),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    {
+      says: "Grip the bar overhand, thumbs around it, hands about shoulder width.",
+      source: PFIZER_DEAD_HANG,
+      check: (s) => {
+        const w = gripHalf(s);
+        return w < 17 || w > 30 ? `hands ${f1(w)} from the middle` : undefined;
+      },
+    },
+    { says: "Hang with your arms straight, neck neutral and body still.", source: PFIZER_DEAD_HANG, check: straightArms },
+    {
+      says: "Keep gentle tension in your shoulders: draw them away from your ears.",
+      source: LIFE_DEAD_HANG,
+      check: (s) => (shrugOf(s) > 0.01 ? "shoulders up toward the ears" : undefined),
+    },
+    { says: "Start with short holds, 5 to 10 seconds, and stop before your grip slips.", source: PFIZER_DEAD_HANG },
+  ],
+};
+
+// Hanging leg raise: straight legs lifted to hip height or higher, without swinging.
+const legRaise = (flex: number, torso: number): Pose => ({ torso, head: 0, arms: overShoulder(torso, 22, [1, -0.3, 0]), legs: { flex, abd: 2, knee: 3, ankle: 15 } });
+const hangingLegRaise: Demo = {
+  start: legRaise(4, 0),
+  end: legRaise(100, -12),
+  prop: "none",
+  ...pullUpBar([legRaise(4, 0), legRaise(100, -12)]),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Hang from a bar high enough that your legs hang straight, arms straight.", source: SL_HANGING_LEG_RAISE, check: straightArms },
+    {
+      says: "Keep your legs straight and together.",
+      source: SL_HANGING_LEG_RAISE,
+      check: (s) => (kneeBend(s) > 10 ? `knee bent ${f1(kneeBend(s))}°` : undefined),
+    },
+    {
+      says: "Without swinging, lift your legs in front of you as high as you can, to hip height or above.",
+      source: SL_HANGING_LEG_RAISE,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const l = s.legs[0]!;
+        return l.end[1] < l.root[1] - 3 ? `feet ${f1(l.root[1] - l.end[1])} below the hips at the top` : undefined;
+      },
+    },
+    { says: "Lower them with control.", source: SL_HANGING_LEG_RAISE },
+  ],
+};
+
+// Inverted row: under a bar at about hip height, heels on the floor, the body straight; it
+// pivots on the heels as the chest comes up to the bar.
+const ROW_BAR_GRIP = 26;
+const STRAIGHT_LEGS = { flex: 0, abd: 3, knee: 0, ankle: -10 };
+const invertedBottom = (lean: number): Pose => ({ torso: lean, head: 0, arms: overShoulder(lean, ROW_BAR_GRIP, [0.6, -0.4, -1]), legs: STRAIGHT_LEGS });
+const invertedTop = (lean: number): Pose => ({ torso: lean, head: 0, arms: onChest(0.7, ROW_BAR_GRIP, [0.5, -0.8, -1]), legs: STRAIGHT_LEGS });
+/** How far the grip is above the heels. */
+const gripOverHeel = (p: Pose) => {
+  const s = bodyOf(p);
+  return s.arms[0]!.tip[1] - (s.legs[0]!.heel![1] - BODY.ankle + 2);
+};
+const INVERTED_LOW = -77;
+const INVERTED_BAR = gripOverHeel(invertedBottom(INVERTED_LOW));
+/** The lean at the top that keeps the heels on the floor under the same bar. */
+const INVERTED_HIGH = (() => {
+  let [lo, hi] = [-89, -20];
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (gripOverHeel(invertedTop(mid)) > INVERTED_BAR) hi = mid;
+    else lo = mid;
+  }
+  return (lo + hi) / 2;
+})();
+const invertedRow: Demo = {
+  start: invertedBottom(INVERTED_LOW),
+  end: invertedTop(INVERTED_HIGH),
+  prop: "none",
+  hold: [ROW_BAR_GRIP, INVERTED_BAR, 0],
+  gear: [
+    { kind: "block", at: [0, INVERTED_BAR, 0], size: [130, 3, 3] },
+    ...[63, -63].map((x): Gear => ({ kind: "block", at: [x, INVERTED_BAR / 2, 0], size: [5, INVERTED_BAR, 5] })),
+  ],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Set a bar in a rack low enough to hang under it on straight arms, heels on the floor.", source: SL_INVERTED_ROW, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    {
+      says: "Grip it overhand, a little wider than your shoulders.",
+      source: SL_INVERTED_ROW,
+      check: (s) => {
+        const w = gripHalf(s);
+        return w < 22 || w > 34 ? `hands ${f1(w)} from the middle` : undefined;
+      },
+    },
+    {
+      says: "Keep your body straight from heels to head.",
+      source: SL_INVERTED_ROW,
+      check: (s) => {
+        const l = s.legs[0]!;
+        const a = deg(mul(s.axes.y, -1), sub(l.end, l.root));
+        return a > 10 ? `body bent ${f1(a)}° at the hips` : undefined;
+      },
+    },
+    { says: "Pull yourself up until your chest touches the bar, then lower with control.", source: SL_INVERTED_ROW, check: touches(0.7, 1, "chest") },
+  ],
+};
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -2446,6 +2654,13 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Rear Delt Fly": rearDeltFly,
     "Dumbbell Row": dumbbellRow,
     "Dumbbell Pullover": dumbbellPullover,
+  },
+  pulls: {
+    "Pull-Up": pullUp,
+    "Chin-Up": chinUp,
+    "Inverted Row": invertedRow,
+    "Hanging Leg Raise": hangingLegRaise,
+    "Dead Hang": deadHang,
   },
 };
 
