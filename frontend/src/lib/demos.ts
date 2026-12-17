@@ -4147,3 +4147,16 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
 
 /** Every demo, by catalog exercise name. */
 export const DEMOS: Record<string, Demo> = Object.assign({}, ...Object.values(DEMO_BATCHES));
+
+/** Our own catalog exercises that show steps only, no demo, and why. Every one of our own
+ * exercises has a demo or a line here (demos.test.ts checks); imported ones show steps only. */
+export const STEPS_ONLY: Record<string, string> = {
+  "Turkish Get-Up": "six stages from lying to standing, the hand and feet on the floor changing on the way: needs multi-stage poses",
+  // Cardio stays steps only (Grant, 2026-12-17): a steady rhythm, not a form to copy.
+  Treadmill: "cardio",
+  "Stationary Bike": "cardio",
+  Elliptical: "cardio",
+  "Rowing Machine": "cardio",
+  "Stair Climber": "cardio",
+  "Ski Erg": "cardio",
+};

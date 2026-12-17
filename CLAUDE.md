@@ -144,7 +144,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   motion taken from videos. `src/lib/pose3d.ts` is the skeleton (joint angles, or hands and feet
   placed where a cue puts them); `src/lib/mannequin.ts` aims the model's bones along it with
   three.js; `src/lib/demos.ts` holds the poses keyed by catalog name (no entry = steps only,
-  from `backend/catalog/steps.json`), each with the cues it follows and their sources.
+  from `backend/catalog/steps.json`), each with the cues it follows and their sources. Every one
+  of our own (not imported) exercises needs a demo or a `STEPS_ONLY` line saying why (the test
+  fails otherwise), so a new catalog row comes with its demo or that reason.
   `demos.test.ts` runs every cue's check through the whole rep, plus names, joint limits and
   where the feet stand. Demos are grouped in `DEMO_BATCHES`, one batch per PR; look at every new
   or changed pose on its batch's contact sheet (`npm run poses:sheet -- <batch>` in `frontend/`,
