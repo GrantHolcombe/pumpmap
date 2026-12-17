@@ -108,7 +108,8 @@ const pullUp: Demo = {
 const lateralRaise: Demo = {
   view: "front",
   start: { pose: pose({ arms: { shoulder: 12, elbow: 8 } }), anchor: { point: "hip", x: 100, y: 100 } },
-  end: { pose: pose({ arms: { shoulder: 88, elbow: 12 } }), anchor: { point: "hip", x: 100, y: 100 } },
+  // "Pour the kettle": elbows finish a little above the hands (Grant, 2026-12-17).
+  end: { pose: pose({ arms: { shoulder: 92, elbow: -14 } }), anchor: { point: "hip", x: 100, y: 100 } },
   props: [{ kind: "dumbbell" }],
 };
 

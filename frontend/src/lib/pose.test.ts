@@ -43,6 +43,11 @@ describe("place (forward kinematics)", () => {
     expect(near(k).leg.ankle[1]).toBeCloseTo(189);
   });
 
+  it("tips the forearm down with a negative front-view elbow", () => {
+    const k = place(pose({ arms: { shoulder: 92, elbow: -14 } }), { point: "hip", x: 100, y: 100 }, "front", "shoulders");
+    for (const a of k.arms) expect(a.hand[1]).toBeGreaterThan(a.elbow[1] + 3);
+  });
+
   it("mirrors the far side in the front view", () => {
     const k = place(pose({ arms: { shoulder: 90 } }), { point: "hip", x: 100, y: 100 }, "front", "shoulders");
     const [a, b] = k.arms;
@@ -120,6 +125,9 @@ describe("drawing helpers", () => {
 
   it("flags angles outside the joint limits", () => {
     expect(outOfLimits(standing)).toEqual([]);
+    // A front view may tip the forearm down (the top of a lateral raise); a side view may not.
+    expect(outOfLimits(pose({ arms: { elbow: -15 } }), "front")).toEqual([]);
+    expect(outOfLimits(pose({ armNear: { elbow: -15 } }))).toEqual(["armNear elbow -15"]);
     expect(outOfLimits(pose({ legs: { knee: -10 }, arms: { elbow: 170 } }))).toEqual([
       "armNear elbow 170",
       "armFar elbow 170",

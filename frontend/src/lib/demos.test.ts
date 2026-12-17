@@ -20,7 +20,7 @@ describe("demo pose data", () => {
 
   it.each(Object.entries(DEMOS))("%s stays within the joint limits", (_, demo) => {
     for (const k of [demo.start, demo.mid, demo.end]) {
-      if (k) expect(outOfLimits(k.pose)).toEqual([]);
+      if (k) expect(outOfLimits(k.pose, demo.view)).toEqual([]);
     }
   });
 

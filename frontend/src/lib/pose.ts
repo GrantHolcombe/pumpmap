@@ -10,7 +10,9 @@
 //   head      neck tilt from the torso line, forward positive
 //   shoulder  0 arm hanging along the torso, 90 reaching forward (front view: out to the side),
 //             180 overhead; negative reaches back
-//   elbow     0 straight, bends the forearm toward the front (a curl)
+//   elbow     0 straight, bends the forearm toward the front (a curl). Front view only, a
+//             negative elbow tips the forearm down: a slightly bent elbow pointing back, seen
+//             from the front (the top of a lateral raise, elbow above the hand)
 //   hip       0 in line with the torso, 90 thigh forward (seated); negative is behind
 //   knee      0 straight, bends the shin back
 //   ankle     0 foot at a right angle to the shin, positive points the toes down
@@ -40,7 +42,8 @@ export interface Pose {
 
 export type Joint = "torso" | "head" | "shoulder" | "elbow" | "hip" | "knee" | "ankle";
 
-/** What a body can do (and a little slack). Pose data outside these fails the tests. */
+/** What a body can do (and a little slack). Pose data outside these fails the tests. The
+ * front view's elbow may also tip the forearm down, to FRONT_ELBOW_DOWN. */
 export const LIMITS: Record<Joint, [number, number]> = {
   torso: [-180, 180],
   head: [-45, 60],
@@ -50,6 +53,7 @@ export const LIMITS: Record<Joint, [number, number]> = {
   knee: [0, 155],
   ankle: [-35, 60],
 };
+export const FRONT_ELBOW_DOWN = -30;
 
 /** Body points a keyframe can pin to a spot in the scene. */
 export type BodyPoint =
@@ -611,10 +615,11 @@ export function viewBox(demo: Demo, shape: BodyShape): [number, number, number, 
 }
 
 /** Angles outside LIMITS, as "where: joint value" messages (for tests). */
-export function outOfLimits(pose: Pose): string[] {
+export function outOfLimits(pose: Pose, view: View = "side"): string[] {
   const bad: string[] = [];
   const check = (where: string, joint: Joint, v: number) => {
-    const [lo, hi] = LIMITS[joint];
+    const [min, hi] = LIMITS[joint];
+    const lo = joint === "elbow" && view === "front" ? FRONT_ELBOW_DOWN : min;
     if (!(v >= lo && v <= hi)) bad.push(`${where} ${joint} ${v}`);
   };
   check("", "torso", pose.torso);
