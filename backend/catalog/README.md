@@ -112,6 +112,22 @@ curl.exe -L -o catalog\fedb-data\exercises.json https://raw.githubusercontent.co
 Its report lists near-duplicates (which the sync would refuse) and the new bodyweight, hold and
 carry rows to check by hand for `body_weight_pct` and `measure`.
 
+### Custom exercises many people made
+
+`app/suggestions.py` lists custom exercise names that at least two people made on their own,
+grouped ignoring case, punctuation and plurals, with how often they've been logged and the
+equipment, muscle group and measure people chose. Good ones go into `exercises.csv` by hand;
+after the sync, `app.fold` (below) moves everyone's custom onto the new row.
+
+```powershell
+.venv\Scripts\python -m app.suggestions                 # names 2 or more people made
+.venv\Scripts\python -m app.suggestions --min-people 5  # a higher bar
+```
+
+It writes nothing and never shows who made what; names only one person made stay out (the
+Privacy Policy promises this). Customs that already match a catalog exercise are left to
+`app.fold` and only counted. Run it against production the same way as the catalog sync.
+
 ### Custom exercises the catalog now covers
 
 Someone may have made their own "Wall Ball" before the catalog had one. `app/fold.py` moves a
