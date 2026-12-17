@@ -483,13 +483,9 @@ function attached(props: Prop[], s: Skeleton, view: View, side: "near" | "far"):
       }
     } else if (p.kind === "dumbbell") {
       const layer = side === "near" ? "prop" : "prop-back";
-      if (view === "side") out.push({ layer, d: circle(hand, 7.5) });
-      else {
-        // Upright in the fist (Grant, 2026-12-17): handle up and down, a plate at each end.
-        out.push({ layer, d: rect(hand[0] - 3.5, hand[1] - 9, 7, 18, 2) });
-        out.push({ layer, d: rect(hand[0] - 7, hand[1] - 13, 14, 5, 1.5) });
-        out.push({ layer, d: rect(hand[0] - 7, hand[1] + 8, 14, 5, 1.5) });
-      }
+      // Handle pointing away from the viewer in both views (a neutral grip from the front,
+      // Grant 2026-12-17): only the end plate shows, a circle at the fist.
+      out.push({ layer, d: circle(hand, 7.5) });
     } else if (p.kind === "kettlebell" && side === "near") {
       // Held in the near hand, or by both (a swing, a goblet squat): the bell hangs below.
       const grip: Pt =
