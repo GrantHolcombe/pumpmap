@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEMOS, keyframes, poseAt } from "./demos";
+import { DEMOS, DEMO_BATCHES, keyframes, poseAt } from "./demos";
 import { BODY, len, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
 
 // Catalog names, first column of exercises.csv (quoted when it has a comma).
@@ -41,6 +41,12 @@ function outOfLimits(p: Pose): string[] {
 }
 
 describe("exercise demos", () => {
+  it("are in one batch each", () => {
+    const all = Object.values(DEMO_BATCHES).flatMap((b) => Object.keys(b));
+    expect(all.length).toBe(new Set(all).size);
+    expect(Object.keys(DEMOS).length).toBe(all.length);
+  });
+
   it("are keyed by catalog exercise names", () => {
     for (const name of Object.keys(DEMOS)) expect(names.has(name), name).toBe(true);
   });
@@ -60,13 +66,26 @@ describe("exercise demos", () => {
     }
   });
 
-  it.each(entries)("%s keeps both feet flat on the floor, where they started", (_, demo) => {
+  it.each(entries)("%s keeps its feet where they started, standing on something", (_, demo) => {
     const first = standing(skeleton(demo.start));
+    const bench = demo.gear?.find((g) => g.kind === "bench");
     for (const t of STEPS) {
       const s = standing(skeleton(poseAt(demo, t)));
       for (const [i, leg] of s.legs.entries()) {
-        expect(leg.end[1], `ankle ${i} at ${t}`).toBeCloseTo(BODY.ankle, 0);
-        expect(len(sub(leg.end, first.legs[i]!.end)), `ankle ${i} moved at ${t}`).toBeLessThan(1);
+        const at = `foot ${i} at ${t}`;
+        expect(len(sub(leg.end, first.legs[i]!.end)), `${at} moved`).toBeLessThan(1);
+        const pitch = leg.pitch ?? 0;
+        // The renderer stands the figure on its left foot, so that one stays flat.
+        if (i === 0) expect(pitch, `${at}: the left foot tipped`).toBe(0);
+        if (pitch === 0) expect(leg.end[1], `${at}: flat, ankle off the floor`).toBeCloseTo(BODY.ankle, 0);
+        else if (pitch < 90) expect(leg.tip[1], `${at}: on its toes, toes off the floor`).toBeCloseTo(BODY.ankle, 0);
+        else {
+          // Lying on a bench, laces down: the foot along the bench's top, just above it.
+          expect(bench, `${at}: a foot off the floor needs a bench`).toBeDefined();
+          const top = bench!.kind === "bench" ? bench!.top[1] : 0;
+          for (const y of [leg.end[1], leg.tip[1]]) expect(y - top, at).toBeGreaterThan(2);
+          for (const y of [leg.end[1], leg.tip[1]]) expect(y - top, at).toBeLessThan(BODY.ankle + 3);
+        }
       }
     }
   });

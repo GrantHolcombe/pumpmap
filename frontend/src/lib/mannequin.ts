@@ -8,6 +8,7 @@ import {
   AmbientLight,
   Box3,
   BackSide,
+  BoxGeometry,
   CircleGeometry,
   Color,
   CylinderGeometry,
@@ -22,6 +23,8 @@ import {
   Quaternion,
   Scene,
   SkinnedMesh,
+  SphereGeometry,
+  TorusGeometry,
   Vector3,
   WebGLRenderer,
   type Bone,
@@ -30,7 +33,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import { poseAt, type Demo } from "./demos";
-import { DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
+import { BODY, DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
 
 export interface Colors {
   body: string;
@@ -229,14 +232,17 @@ function poseRig(rig: Rig, s: Skeleton, palm: V) {
     rig.bones.bone(`hand.${k}`).updateWorldMatrix(false, true);
   }
   // Feet flat on the floor: only turned about the vertical, to where the leg points the toes.
+  // A tipped foot (up on the toes, or lying on a bench) then turns from flat to where it points.
   for (const k of ["L", "R"] as const) {
     const flat = (v: Vector3) => v.setY(0).normalize();
     const r = restWorld(rig, `foot.${k}`);
-    const want = flat(toModel(rig, s.dirs[`foot.${k}`]!));
-    setWorld(
-      rig.bones.bone(`foot.${k}`),
-      new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want).multiply(r),
-    );
+    const dir = toModel(rig, s.dirs[`foot.${k}`]!).normalize();
+    const want = flat(dir.clone());
+    const yaw = new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want);
+    const pitch = s.legs[k === "L" ? 0 : 1]!.pitch ?? 0;
+    setWorld(rig.bones.bone(`foot.${k}`), new Quaternion().setFromUnitVectors(want, dir).multiply(yaw).multiply(r));
+    // Up on the toes, they bend at the ball and lie flat.
+    if (pitch > 0 && pitch < 90) setWorld(rig.bones.bone(`toe.${k}`), yaw.clone().multiply(restWorld(rig, `toe.${k}`)));
   }
   // Keep the left ankle where it stands at rest, so the feet stay put.
   const ankle = rig.bones.bone("foot.L").getWorldPosition(new Vector3());
@@ -270,6 +276,40 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
     c.position.copy(at);
     c.quaternion.setFromUnitVectors(Y, axis);
   };
+  if (demo.prop === "none") return { group, plates: [], place() {} };
+  const mid = () => gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
+  if (demo.prop === "goblet-dumbbell") {
+    // Upright, the top plate resting on the cupped hands.
+    const handle = cyl(1.6 * u, 18 * u, barMat);
+    const ends = [cyl(9 * u, 5 * u, plateMat), cyl(9 * u, 5 * u, plateMat)];
+    return {
+      group,
+      plates: [handle, ...ends],
+      place() {
+        const top = mid().addScaledVector(Y, 3.5 * u);
+        put(ends[0]!, top, Y);
+        put(handle, top.clone().addScaledVector(Y, -10 * u), Y);
+        put(ends[1]!, top.clone().addScaledVector(Y, -20 * u), Y);
+      },
+    };
+  }
+  if (demo.prop === "kettlebell") {
+    // Held by the horns, the bell hanging below the hands.
+    const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
+    const horn = new Mesh(new TorusGeometry(7 * u, 1.2 * u, 12, 32), barMat);
+    group.add(bell, horn);
+    return {
+      group,
+      plates: [bell, horn],
+      place(rig, s) {
+        const c = mid();
+        const across = toModel(rig, s.axes.x).normalize();
+        horn.position.copy(c);
+        horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, Y).normalize());
+        bell.position.copy(c).addScaledVector(Y, -14 * u);
+      },
+    };
+  }
   if (demo.prop === "dumbbells") {
     const parts = ["L", "R"].map((k) => ({ k, handle: cyl(1.3 * u, 16 * u, barMat), ends: [cyl(6.5 * u, 3.5 * u, plateMat), cyl(6.5 * u, 3.5 * u, plateMat)] }));
     return {
@@ -301,6 +341,45 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
   };
 }
 
+/** The demo's fixed equipment. Bench and wall are placed once; a Smith machine's rails follow
+ * the bar across, staying upright. */
+function makeGear(rig: Rig, demo: Demo, mat: Material): { group: Group; fixed: Mesh[]; place(rig: Rig): void } {
+  const group = new Group();
+  const fixed: Mesh[] = [];
+  const u = rig.height / HEIGHT_CM;
+  // A floor-frame point (left ankle at x 0, z 0) in the model's space.
+  const floorAt = (p: V) =>
+    new Vector3(rig.ankleRest.x, rig.floorY, rig.ankleRest.z).add(toModel(rig, p).multiplyScalar(u));
+  const box = (w: number, h: number, d: number, at: V) => {
+    const m = new Mesh(new BoxGeometry(1, 1, 1), mat);
+    m.scale.copy(toModel(rig, [w, h, d]).multiplyScalar(u)).set(Math.abs(m.scale.x), Math.abs(m.scale.y), Math.abs(m.scale.z));
+    m.position.copy(floorAt(at));
+    group.add(m);
+    return m;
+  };
+  const rails: Mesh[] = [];
+  for (const g of demo.gear ?? []) {
+    if (g.kind === "bench") fixed.push(box(28, g.top[1], 40, [g.top[0], g.top[1] / 2, g.top[2]]));
+    if (g.kind === "wall") box(110, 190, 4, [-BODY.hipSpan, 95, g.z - 2]);
+    if (g.kind === "smith")
+      for (let i = 0; i < 2; i++) {
+        const r = new Mesh(new CylinderGeometry(2 * u, 2 * u, 200 * u, 16), mat);
+        group.add(r);
+        rails.push(r);
+      }
+  }
+  return {
+    group,
+    fixed,
+    place(rig) {
+      if (!rails.length) return;
+      const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
+      const across = gripPoint(rig, "L").sub(gripPoint(rig, "R")).setY(0).normalize();
+      rails.forEach((r, i) => r.position.copy(c).addScaledVector(across, (i ? -62 : 62) * u).setY(rig.floorY + 100 * u));
+    },
+  };
+}
+
 /** Where the demo is between start (0) and end (1). */
 function at(demo: Demo, t: number): { s: Skeleton; palm: V } {
   const [a, b] = demo.palm;
@@ -323,7 +402,8 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const plateMat = new MeshStandardMaterial({ color: colors.prop, roughness: 0.8 });
     const barMat = new MeshStandardMaterial({ color: colors.bar, roughness: 0.6 });
     const props = makeProps(rig, demo, plateMat, barMat);
-    scene.add(props.group);
+    const gear = makeGear(rig, demo, plateMat);
+    scene.add(props.group, gear.group);
     // A soft spot of floor under the feet.
     const floorMat = new MeshBasicMaterial({ color: colors.prop, transparent: true, opacity: 0.6 });
     const floor = new Mesh(new CircleGeometry(rig.height * 0.22, 48), floorMat);
@@ -338,13 +418,15 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
       const f = at(demo, t);
       poseRig(rig, f.s, f.palm);
       props.place(rig, f.s);
+      gear.place(rig);
       props.group.updateMatrixWorld(true);
+      gear.group.updateMatrixWorld(true);
       if (t === 0) {
         // The feet stay put, so the floor spot goes under the middle of the stance once.
         const feet = ["L", "R"].map((k) => rig.bones.bone(`foot.${k}`).getWorldPosition(new Vector3()));
         floor.position.copy(feet[0]!.add(feet[1]!).multiplyScalar(0.5)).setY(rig.floorY - 0.002 * rig.height);
       }
-      for (const m of props.plates) {
+      for (const m of [...props.plates, ...gear.fixed]) {
         const b = new Box3().setFromObject(m);
         for (const cx of [b.min.x, b.max.x])
           for (const cy of [b.min.y, b.max.y])
@@ -382,6 +464,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
         const f = at(demo, t);
         poseRig(rig, f.s, f.palm);
         props.place(rig, f.s);
+        gear.place(rig);
         renderer.render(scene, view);
       },
       snapshot(t) {

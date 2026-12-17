@@ -62,12 +62,18 @@ export interface LegPlant {
   pole: V;
   /** How far the toes turn out, in degrees (default TOE_OUT; a sumo stance turns them more). */
   toeOut?: number;
+  /** How far the foot tips forward from flat, in degrees: up on the toes (heel lifted) below
+   * 90, toes pointing back past it (180 is a foot lying laces-down, pointing back). */
+  pitch?: number;
 }
 export interface Pose {
   torso: number;
   head: number;
   arms: ArmAngles | ArmPlace;
   legs: LegAngles | LegPlant;
+  /** The right leg, when it isn't the left's mirror image (a lunge, a split squat). Given
+   * the same way as `legs`: x out to its own side. */
+  legsR?: LegAngles | LegPlant;
   /** Where the pelvis is, for planted legs (floor frame). */
   hip?: V;
 }
@@ -90,6 +96,8 @@ export const BODY = {
   shin: 42,
   heel: 5,
   toe: 19,
+  /** Ankle to the ball of the foot, where the toes bend when the heel lifts. */
+  ball: 13,
   /** The ankle's height above the floor with the foot flat. */
   ankle: 7,
 };
@@ -102,6 +110,8 @@ export interface Limb {
   /** The middle of the hand (a grip) or the toes. */
   tip: V;
   heel?: V;
+  /** A planted foot's tilt (LegPlant.pitch). */
+  pitch?: number;
 }
 export interface Skeleton {
   hip: V;
@@ -180,17 +190,23 @@ export function skeleton(p: Pose): Skeleton {
   const legs = ([1, -1] as const).map((s): Limb => {
     const k = s === 1 ? "L" : "R";
     const root = tilt([s * B.hipSpan, 0, 0]);
+    const spec = s === 1 ? p.legs : (p.legsR ?? p.legs);
     let T: V;
     let S: V;
     let Fo: V;
-    if ("ankle" in p.legs && Array.isArray(p.legs.ankle)) {
-      const l = p.legs as LegPlant;
+    let pitch: number | undefined;
+    let flatFoot: V | undefined;
+    if ("ankle" in spec && Array.isArray(spec.ankle)) {
+      const l = spec as LegPlant;
       const r = reach(root, [s * l.ankle[0], l.ankle[1], l.ankle[2]], [s * l.pole[0], l.pole[1], l.pole[2]], B.thigh, B.shin);
       T = norm(sub(r.mid, root));
       S = norm(sub(r.end, r.mid));
       Fo = rot([0, 0, 1], [0, 1, 0], s * (l.toeOut ?? TOE_OUT)); // flat on the floor
+      flatFoot = Fo;
+      if (l.pitch) Fo = rot(Fo, norm(cross([0, 1, 0], Fo)), l.pitch); // tipped toes-down
+      pitch = l.pitch;
     } else {
-      const l = p.legs as LegAngles;
+      const l = spec as LegAngles;
       let th: V = [0, -1, 0];
       let hinge: V = [1, 0, 0]; // the knee folds the shin back
       const out: V = [0, 0, s];
@@ -211,7 +227,12 @@ export function skeleton(p: Pose): Skeleton {
     dirs[`foot.${k}`] = Fo;
     const mid = add(root, mul(T, B.thigh));
     const end = add(mid, mul(S, B.shin));
-    return { side: s, root, mid, end, tip: add(end, mul(Fo, B.toe)), heel: add(end, mul(Fo, -B.heel)) };
+    // Up on the toes, the foot bends at the ball and the toes stay flat on the floor.
+    const tip =
+      flatFoot && pitch && pitch < 90
+        ? add(add(end, mul(Fo, B.ball)), mul(flatFoot, B.toe - B.ball))
+        : add(end, mul(Fo, B.toe));
+    return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch };
   });
 
   return { hip, chest, neck, head, axes, arms, legs, dirs };
@@ -276,6 +297,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
     head: lerp(a.head, b.head, t),
     arms: "hand" in a.arms && "hand" in b.arms ? mixPlace(a.arms, b.arms, t) : mixRecord(a.arms, b.arms, t),
     legs: mixRecord(a.legs, b.legs, t),
+    ...(a.legsR && b.legsR ? { legsR: mixRecord(a.legsR, b.legsR, t) } : {}),
     ...(a.hip && b.hip ? { hip: a.hip.map((x, i) => lerp(x, b.hip![i]!, t)) as V } : {}),
   };
 }
