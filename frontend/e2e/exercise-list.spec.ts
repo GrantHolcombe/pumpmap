@@ -37,6 +37,19 @@ test("search finds an exercise in a closed section, ranked first", async ({ page
   await expect(page.getByRole("heading", { name: "Romanian Deadlift" })).toBeVisible();
 });
 
+test("search knows gym shorthand: RDL, OHP, db", async ({ page, signIn }) => {
+  await signIn();
+  const search = page.getByLabel("Find an exercise");
+  const results = page.getByRole("list", { name: "Search results" });
+  await search.fill("RDL");
+  await expect(results.getByRole("link").first()).toHaveAccessibleName(/^Romanian Deadlift/);
+  await expect(results.getByRole("link", { name: /^Dumbbell Romanian Deadlift/ })).toBeVisible();
+  await search.fill("ohp");
+  await expect(results.getByRole("link").first()).toHaveAccessibleName(/^Overhead Press/);
+  await search.fill("db bench");
+  await expect(results.getByRole("link").first()).toHaveAccessibleName(/^Dumbbell Bench Press/);
+});
+
 test("search finds an imported exercise, after our own on the same match", async ({ page, signIn }) => {
   await signIn();
   const search = page.getByLabel("Find an exercise");

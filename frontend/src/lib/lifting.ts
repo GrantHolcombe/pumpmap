@@ -487,7 +487,8 @@ export function relativeDay(iso: string, now = new Date()): string {
 
 /** Every search word must appear in the exercise's name, equipment or muscle group. */
 // Other words gyms and people use for the same thing, so a search for "outer thigh" finds the
-// Hip Abductor. Matched against the exercise name; add more as they come up.
+// Hip Abductor. Matched against the exercise name; add more as they come up. Shorthand typed
+// in place of a name (RDL, OHP) is ABBREVIATIONS in exercise-list.ts instead.
 const ALIASES: [RegExp, string][] = [
   [/abductor/i, "outer thigh outward abduction"],
   [/adductor/i, "inner thigh inward adduction"],
@@ -498,6 +499,12 @@ const ALIASES: [RegExp, string][] = [
   [/pulldown/i, "pull down lat"],
   [/ski erg/i, "skierg ski ergometer"],
   [/rowing machine/i, "rower erg ergometer"],
+  [/overhead press/i, "military press"],
+  [/skull crusher/i, "lying triceps extension"],
+  [/farmer's/i, "farmers farmer walk"],
+  [/pull-up/i, "pullup"],
+  [/chin-up/i, "chinup"],
+  [/push-up/i, "pushup"],
 ];
 
 export function matches(
