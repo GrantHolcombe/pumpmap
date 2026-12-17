@@ -448,7 +448,11 @@ def apply(db: Session, changes: Plan) -> None:
 
 
 def sync(db: Session, write: bool, directory: Path = CATALOG_DIR) -> Plan:
+    from app.steps import STEPS_FILE, check_steps, read_steps  # app.steps imports this module
+
     rows, renames = read_catalog(directory)
+    if (directory / STEPS_FILE).exists():  # tests' scratch catalogs leave it out
+        check_steps(read_steps(directory), rows)
     changes = plan(db, rows, renames, read_merges(rows, directory))
     if write and not changes.empty():
         apply(db, changes)

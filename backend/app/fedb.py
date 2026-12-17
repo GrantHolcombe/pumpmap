@@ -1,7 +1,7 @@
 """Imports free-exercise-db into catalog/exercises.csv. A dev tool: deploys never run it.
 
     python -m app.fedb            report what would change (writes nothing)
-    python -m app.fedb --write    update catalog/exercises.csv
+    python -m app.fedb --write    update catalog/exercises.csv and catalog/steps.json
 
 It reads the dataset's dist/exercises.json, downloaded at the commit pinned in
 catalog/README.md to catalog/fedb-data/exercises.json (git-ignored). Then, for each entry:
@@ -16,6 +16,11 @@ catalog/README.md to catalog/fedb-data/exercises.json (git-ignored). Then, for e
 - Otherwise added: a tidied name, mapped equipment, muscle group from the primary muscle, the
   dataset's muscles, source_id and imported=yes.
 
+Steps (catalog/steps.json): each imported row without steps gets its entry's instructions,
+spaces tidied and the closing "Repeat for the recommended amount of repetitions." dropped. Rows
+with steps keep them (hand edits win), and keys no longer in exercises.csv are removed. Our own
+exercises' steps are written by hand, never taken from the dataset.
+
 The report lists near-duplicates (the same name_key() as another row, which the sync refuses)
 so each is matched, left out or renamed on purpose, plus the new rows that need a look: holds
 and carries (measure), bodyweight moves (body_weight_pct).
@@ -29,6 +34,7 @@ from collections import defaultdict
 from pathlib import Path
 
 from app.catalog import CATALOG_DIR, name_key
+from app.steps import STEPS_FILE, read_steps
 
 DATA = CATALOG_DIR / "fedb-data" / "exercises.json"
 MATCHES = CATALOG_DIR / "fedb-matches.csv"
@@ -282,6 +288,49 @@ def run(
     return rows, report
 
 
+# The dataset's closing line on most entries says nothing about the lift ("Repeat for the
+# recommended amount of repetitions."). One that also says to switch sides or which steps to
+# repeat is kept.
+BOILERPLATE = re.compile(
+    r"(repeat|perform)\b[^.]{0,60}\b(repetitions|reps|prescribed|recommended)[^.]{0,40}\.?",
+    re.IGNORECASE,
+)
+USEFUL = re.compile(
+    r"\b(switch|other|opposite|side|arm|arms|leg|legs|hand|hands|alternat\w*|steps?|change|"
+    r"left|right)\b",
+    re.IGNORECASE,
+)
+
+
+def clean_steps(instructions: list[str]) -> list[str]:
+    steps = [" ".join(s.split()) for s in instructions]
+    return [s for s in steps if s and not (BOILERPLATE.fullmatch(s) and not USEFUL.search(s))]
+
+
+def fill_steps(
+    entries: list[dict], rows: list[dict], steps: dict[str, list[str]]
+) -> tuple[dict[str, list[str]], int]:
+    """steps.json after the import: existing steps kept, imported rows without steps filled from
+    the dataset, keys not in exercises.csv dropped. In exercises.csv order. Pure, for tests."""
+    by_id = {e["id"]: e for e in entries}
+    out: dict[str, list[str]] = {}
+    added = 0
+    for r in rows:
+        name = r["name"]
+        if name in steps:
+            out[name] = steps[name]
+        elif r.get("imported") == "yes" and (entry := by_id.get(r["source_id"])):
+            if cleaned := clean_steps(entry.get("instructions") or []):
+                out[name] = cleaned
+                added += 1
+    return out, added
+
+
+def write_steps(path: Path, steps: dict[str, list[str]]) -> None:
+    text = json.dumps(steps, ensure_ascii=False, indent=1)
+    path.write_text(text + "\n", encoding="utf-8", newline="\n")
+
+
 def read_rows(path: Path) -> list[dict]:
     with open(path, newline="", encoding="utf-8") as f:
         return [{c: (r.get(c) or "") for c in COLUMNS} for r in csv.DictReader(f)]
@@ -301,12 +350,19 @@ def main(argv: list[str]) -> int:
     entries = json.loads(DATA.read_text(encoding="utf-8"))
     csv_path = CATALOG_DIR / "exercises.csv"
     rows, report = run(entries, read_rows(csv_path), read_matches())
+    steps, added = fill_steps(entries, rows, read_steps())
+    report.append(
+        f"{STEPS_FILE}: {len(steps)} exercises with steps, {added} filled from the dataset"
+    )
     print("\n".join(report))
     if "--write" in argv:
         write_rows(csv_path, rows)
-        print(f"\nWrote {csv_path.name}. Check it with: python -m app.catalog")
+        write_steps(CATALOG_DIR / STEPS_FILE, steps)
+        print(f"\nWrote {csv_path.name} and {STEPS_FILE}. Check them with: python -m app.catalog")
     else:
-        print("\nNothing written. Run again with --write to update exercises.csv.")
+        print(
+            f"\nNothing written. Run again with --write to update {csv_path.name} and {STEPS_FILE}."
+        )
     return 0
 
 

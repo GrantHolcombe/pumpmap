@@ -59,6 +59,24 @@ exercise form); change both together.
 
 Custom exercises that users make for themselves are separate and never touched by the sync.
 
+### Steps
+
+`steps.json` is how to do each exercise: `{"Exercise Name": ["step", "step", ...]}`, in
+`exercises.csv` order. The exercise screen shows them under *How to do it*. The API reads the
+file directly (no database column, nothing to sync), and only `GET /api/exercises/{id}` sends
+them, so the cached catalog stays small.
+
+- **Our own exercises** (`imported` blank) have steps written for them, short and plain. Every
+  one needs steps.
+- **Imported ones** get free-exercise-db's public-domain instructions, filled in by
+  `python -m app.fedb --write` with spacing tidied and the bare "Repeat for the recommended
+  amount of repetitions." dropped. Edit them freely: the script only fills in what's missing.
+- **Renaming** an exercise means renaming its key here too.
+
+The sync (and so every deploy) stops if a key isn't an exercise name, a list is empty or over
+30 steps, a step is over 1,000 characters or has stray spaces, or one of our own has no steps
+(`app/steps.py`).
+
 ### Merges
 
 `merges.csv` (`old_name,into_name`) is for two catalog exercises that turn out to be the same
@@ -104,6 +122,7 @@ curl.exe -L -o catalog\fedb-data\exercises.json https://raw.githubusercontent.co
   note says why, e.g. the same lift as another entry). Our names win.
 - **Keeps** entries already in `exercises.csv` (by `source_id`) exactly as the CSV has them, so
   tidy names and fix fields by editing `exercises.csv`; running the script again changes nothing.
+- **Fills in steps** (`steps.json`) for imported rows that have none yet (see [Steps](#steps)).
 - **Adds** the rest with a tidied name (singular, no "- Medium Grip", "Band X" for band
   exercises), mapped equipment (body only → Bodyweight, e-z curl bar → Barbell, medicine ball →
   Medicine Ball), `muscle_group` from the primary muscle (olympic lifts Full body, cardio
