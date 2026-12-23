@@ -246,11 +246,37 @@ def read_merges(rows: list[Row], directory: Path = CATALOG_DIR) -> list[tuple[st
     return merges
 
 
+def doubled_supersets(db: Session, ids: list[int]) -> list[tuple[int, int]]:
+    """(routine id, superset) for each superset with more than one of these exercises, which are
+    about to become the same one."""
+    r = RoutineExercise
+    return [
+        tuple(row)
+        for row in db.execute(
+            select(r.routine_id, r.superset)
+            .where(r.exercise_id.in_(ids), r.superset.is_not(None))
+            .group_by(r.routine_id, r.superset)
+            .having(func.count() > 1)
+        )
+    ]
+
+
 def move_rows(db: Session, source: Exercise, target: Exercise) -> tuple[int, int]:
     """Points every log entry and routine row at `source` to `target` instead; returns how many
     of each. Doesn't commit. Beta testers' demo flags aren't moved: they're about the source's own
     demo, and go with its row. Nothing else refers to an exercise. Shared by merges and
-    app.fold."""
+    app.fold.
+
+    A superset holding both would now have the same exercise twice, which the routine editor
+    doesn't allow, so it's ungrouped: its exercises stay in the routine, in order. (Refusing
+    instead would let one person's routine stop a deploy, which runs the merges.)"""
+    for routine_id, superset in doubled_supersets(db, [source.id, target.id]):
+        db.execute(
+            update(RoutineExercise)
+            .where(RoutineExercise.routine_id == routine_id, RoutineExercise.superset == superset)
+            .values(superset=None, rounds=None)
+            .execution_options(synchronize_session=False)
+        )
     logs = db.execute(
         update(LogEntry)
         .where(LogEntry.exercise_id == source.id)
