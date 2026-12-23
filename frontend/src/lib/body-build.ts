@@ -4,8 +4,8 @@
 //
 // Only the skin moves, never a joint, so both builds share every pose: hands stay on the bar, feet
 // stay flat, and the form cues checked in demos.test.ts hold for both. The muscles
-// (lib/muscle-detail.ts) are looked up by where each spot was before the reshaping, so one set of
-// outlines fits both.
+// (lib/muscle-detail.ts, which draws some differently for each build) are looked up by where each
+// spot was before the reshaping, so their outlines are all in the unshaped model's centimetres.
 //
 // Everything is in centimetres on the rest pose (standing, arms out in an A): out from the midline,
 // up from the floor, and forward of the hip joints' line.

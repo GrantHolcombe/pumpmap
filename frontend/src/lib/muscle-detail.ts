@@ -8,8 +8,9 @@
 // out from the midline, then height above the floor. Only one half is drawn; the shader mirrors
 // it. The maps are fixed to the rest pose, so they move and bend with the skin. Front and back
 // are separate drawings that meet on the flanks, so a muscle that wraps round the side is drawn
-// on both, running past the body's edge. Check a change with `npm run poses:sheet -- muscles`.
+// on both, running past the body's edge. The wider-hips build has its own drawing (HIPS). Check a change with `npm run poses:sheet -- muscles`.
 import type { Region } from "./muscles";
+import type { BodyShape } from "./session";
 
 export type Point = readonly [out: number, y: number];
 
@@ -24,6 +25,8 @@ export interface Belly {
   rise: number;
   /** How far in from its edge it reaches full height, in centimetres: larger is rounder. */
   round: number;
+  /** How dark the line round it is, from 0 to 1 (1 when not given). */
+  crease?: number;
 }
 
 /** An outline drawn along a limb: how far down it (0 at the first joint, 1 at the next), then
@@ -86,6 +89,35 @@ export const BELLIES: readonly Belly[] = [
   { name: "calf, lower", region: "calves", side: "back", outline: [[2.6, 26.5], [5.8, 26.8], [7.5, 31], [9.6, 28.6], [11, 24], [8.4, 15], [6.2, 12.5], [4, 15]], rise: 0.8, round: 2.5 },
 ];
 
+/** The wider-hips build's own drawing, as on its flat body map: a rounded chest set off the midline,
+ * two lines across longer, softer abs, sides that follow the waist in, fuller glutes, and flatter
+ * muscles on the shoulders, arms and legs. What each belly named here changes; null leaves it out.
+ * Still in the unshaped model's centimetres: lib/body-build.ts then narrows these with the skin. */
+const HIPS: Record<string, Partial<Belly> | null> = {
+  "trap, front": { rise: 0.45, crease: 0.5 },
+  pec: { outline: [[1, 135.5], [4.5, 138.6], [10, 138.6], [14.6, 135.4], [15.6, 130.5], [14, 125.8], [10.4, 122.8], [6.2, 122.4], [2.6, 124.6], [1, 129]], rise: 2.4, round: 7.5, crease: 0.8 },
+  "abs 1": { outline: [[0.6, 119.6], [3, 120], [5.6, 118.6], [6, 114], [5.6, 109.6], [3, 108.9], [0.6, 109]], rise: 0.7, round: 3, crease: 0.6 },
+  "abs 2": { outline: [[0.6, 107.8], [3, 107.8], [5.6, 108.3], [5.9, 103], [5.5, 98.2], [3, 97.6], [0.6, 97.8]], rise: 0.65, round: 3, crease: 0.6 },
+  "abs 3": { outline: [[0.6, 96.6], [3, 96.4], [5.4, 96.9], [5, 92], [3.2, 87.5], [0.6, 85]], rise: 0.5, round: 3, crease: 0.5 },
+  "abs 4": null,
+  "oblique, front": { outline: [[7.4, 118.5], [10.5, 119.5], [13, 115], [13.5, 109], [16, 103], [16.5, 97], [13.5, 92.5], [9.2, 90.5], [6.8, 93.5], [7.3, 101], [7.4, 110]], rise: 0.6, round: 4.5, crease: 0.6 },
+  "delt, front": { rise: 1.2, crease: 0.7 },
+  "delt, back": { rise: 1.2, crease: 0.7 },
+  glute: { outline: [[0.7, 91], [4, 95.5], [9, 97], [14, 95], [18.5, 88], [18.5, 78], [13, 74], [7, 73.6], [2.4, 76.5], [0.6, 82]], rise: 2.5, round: 7.5 },
+};
+/** The rest of that build's muscles, as a share of the first build's. */
+const SOFTER = { rise: 0.65, crease: 0.6 } as const;
+
+/** The muscles drawn on each build. */
+export const BUILD_BELLIES: Record<BodyShape, readonly Belly[]> = {
+  shoulders: BELLIES,
+  hips: BELLIES.flatMap((b): Belly[] => {
+    const own = HIPS[b.name];
+    if (own === null) return [];
+    return [own ? { ...b, ...own } : { ...b, rise: b.rise * SOFTER.rise, crease: SOFTER.crease }];
+  }),
+};
+
 /** The map covers one half of the body, this many centimetres out and up, at this many texels a
  * centimetre; the front half is on the left of the texture and the back on the right. */
 export const MAP = { out: 56, up: 172, perCm: 2 } as const;
@@ -143,15 +175,16 @@ interface Lit {
   glow: number[];
 }
 
-let cached: { map: DetailMap; lit: Lit[] } | undefined;
-/** Both maps come from how far each texel is inside each belly, worked out once per visit. */
-function draw() {
-  if (cached) return cached;
+const cached: Partial<Record<BodyShape, { map: DetailMap; lit: Lit[] }>> = {};
+/** Both maps come from how far each texel is inside each belly, worked out once per build and visit. */
+function draw(shape: BodyShape) {
+  const done = cached[shape];
+  if (done) return done;
   const half = MAP.out * MAP.perCm;
   const [width, height] = [half * 2, MAP.up * MAP.perCm];
   const data = new Float32Array(width * height * 2);
   const lit: Lit[] = [];
-  for (const b of BELLIES) {
+  for (const b of BUILD_BELLIES[shape]) {
     const poly = smooth(b.outline);
     const xs = poly.map((p) => p[0]);
     const ys = poly.map((p) => p[1]);
@@ -165,7 +198,7 @@ function draw() {
         if (d <= -CREASE) continue;
         const i = r * width + c + (b.side === "back" ? half : 0);
         data[2 * i] = Math.max(data[2 * i]!, b.rise * Math.sin((clamp(d / b.round) * Math.PI) / 2));
-        data[2 * i + 1] = Math.max(data[2 * i + 1]!, ease(clamp(1 - Math.abs(d) / CREASE)));
+        data[2 * i + 1] = Math.max(data[2 * i + 1]!, (b.crease ?? 1) * ease(clamp(1 - Math.abs(d) / CREASE)));
         const g = ease(clamp((d - GLOW_FADE[0]) / (GLOW_FADE[1] - GLOW_FADE[0])));
         if (g > 0) {
           texels.push(i);
@@ -174,16 +207,16 @@ function draw() {
       }
     if (b.region) lit.push({ region: b.region, texels, glow });
   }
-  return (cached = { map: { width, height, data }, lit });
+  return (cached[shape] = { map: { width, height, data }, lit });
 }
 
-/** The height map: the same for every demo. */
-export const detailMap = (): DetailMap => draw().map;
+/** The height map: the same for every demo on a build. */
+export const detailMap = (shape: BodyShape = "shoulders"): DetailMap => draw(shape).map;
 
 /** The glow for these regions (lib/muscle-map.ts's levels, 0 to 1), a byte a texel, laid out as
  * the height map is. */
-export function glowMap(levels: Partial<Record<Region, number>>): Uint8Array {
-  const { map, lit } = draw();
+export function glowMap(levels: Partial<Record<Region, number>>, shape: BodyShape = "shoulders"): Uint8Array {
+  const { map, lit } = draw(shape);
   const out = new Uint8Array(map.width * map.height);
   for (const { region, texels, glow } of lit) {
     const level = levels[region];

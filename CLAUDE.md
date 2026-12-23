@@ -174,8 +174,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   and the same outlines shape the body (grooves and bellies, in the shader; the `.glb` is unchanged)
   and bound the glow, so move a muscle there and both follow; check it on
   `npm run poses:sheet -- muscles`. `src/lib/body-build.ts` reshapes the skin into the second build
-  (Settings > Body map figure > Wider hips) without moving a joint, so poses, cues and muscle
-  outlines serve both; check a new or changed pose on it too (`npm run poses:sheet -- <batch> --hips`). The sheet also
+  (Settings > Body map figure > Wider hips) without moving a joint, so poses and cues
+  serve both; its chest, abs, obliques and glutes have their own outlines and the rest are softer
+  (`HIPS` in `muscle-detail.ts`, Grant 2026-12-23), so check a moved muscle on `muscles --hips` too; check a new or changed pose on it too (`npm run poses:sheet -- <batch> --hips`). The sheet also
   flags equipment sinking over 1 cm into the body (red line, and printed): fix the pose, or say why it stays. The renderer and three.js load
   only when a demo first opens and are cached then, not precached (`globIgnores` and the
   "demo" rule in `vite.config.ts`); `src/lib/demo-warmup.ts` fetches them when the phone is idle
