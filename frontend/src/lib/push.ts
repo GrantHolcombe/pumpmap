@@ -111,19 +111,33 @@ export async function turnOnAlert(): Promise<boolean> {
 }
 
 /** Turns it off for this device, here first so it's off even if the API can't be reached (its
- *  copy is dropped the next time it tries to send). */
+ *  copy is dropped the next time it tries to send). A refresh that's out can still make a new
+ *  subscription, so let it finish before dropping what this browser and the API have. */
 export async function turnOffAlert(): Promise<void> {
   const old = endpoint();
   save(null);
   told = null;
+  await refreshing;
   const worker = await navigator.serviceWorker?.getRegistration();
   const made = await worker?.pushManager?.getSubscription();
-  await Promise.allSettled([made?.unsubscribe(), old ? api.removePushDevice(old) : undefined]);
+  const known = new Set([old, made?.endpoint].filter((e) => e != null));
+  await Promise.allSettled([made?.unsubscribe(), ...[...known].map((e) => api.removePushDevice(e))]);
 }
 
 /** Browsers replace a subscription now and then, and permission can be taken back in the phone's
  *  settings, so check once at app start (and when the API doesn't know this device). */
-export async function refreshAlert(force = false): Promise<void> {
+export function refreshAlert(force = false): Promise<void> {
+  // One at a time, so turnOffAlert has only the last one to wait for.
+  const run = refreshing.then(() => refresh(force));
+  refreshing = run.catch(() => {});
+  return run;
+}
+
+/** Settles, never rejects, once no refresh is out. */
+let refreshing: Promise<void> = Promise.resolve();
+
+async function refresh(force: boolean): Promise<void> {
+  const was = restAlert.saved;
   const old = endpoint();
   const { user } = session;
   if (!old || !user?.push_key) return;
@@ -132,9 +146,11 @@ export async function refreshAlert(force = false): Promise<void> {
     return;
   }
   const made = await subscription(user.push_key);
+  // Turned off, or someone else signed in, while we waited: leave it that way.
+  if (restAlert.saved !== was || endpoint() !== old) return;
   if (made.endpoint === old && !force) return;
   await api.addPushDevice(made.endpoint);
-  save({ user: user.id, endpoint: made.endpoint });
+  if (restAlert.saved === was) save({ user: user.id, endpoint: made.endpoint });
 }
 
 // ---- Following the timer ----
