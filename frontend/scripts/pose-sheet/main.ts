@@ -3,6 +3,7 @@
 // muscles showing as they do in the app (held at the ends, at full strength mid-movement).
 // ?shape=hips draws the wider-hipped build (lib/body-build.ts).
 // ?check=1 draws nothing and only looks for equipment sinking into the body.
+// ?batch=strip&demo=Front+Squat draws only the demos named, at seven moments, in light.
 // ?batch=muscles shows each muscle region alone instead, from the front and behind.
 import catalog from "../../../backend/catalog/exercises.csv?raw";
 import { MUSCLES, type Muscle } from "../../src/lib/api";
@@ -42,20 +43,23 @@ const OVERLAP_CM = 1;
 async function main() {
   const batch = new URLSearchParams(location.search).get("batch") ?? "";
   if (batch === "muscles") return regions();
-  if (!DEMO_BATCHES[batch]) throw new Error(`No demo batch "${batch}"`);
+  const query = new URLSearchParams(location.search);
+  const strip = batch === "strip";
+  const demos = strip ? Object.fromEntries(query.getAll("demo").map((n) => [n, DEMOS[n]!])) : DEMO_BATCHES[batch];
+  if (!demos) throw new Error(`No demo batch "${batch}"`);
   const muscles = catalogMuscles();
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;left:-9999px;width:400px;height:400px";
   document.body.append(canvas);
-  const check = new URLSearchParams(location.search).has("check");
+  const check = query.has("check");
   for (const [name, c] of Object.entries(THEMES)) {
-    if (check && name !== "light") continue;
+    if ((check || strip) && name !== "light") continue;
     const sec = document.createElement("section");
     sec.style.cssText = `--bg:${c.bg};--surface:${c.surface};--text:${c.text};--text-muted:${c.muted}`;
     sec.dataset.theme = name;
     sec.innerHTML = `<h2>${name}</h2>`;
     document.body.append(sec);
-    for (const [exercise, demo] of Object.entries(DEMO_BATCHES[batch] ?? {})) {
+    for (const [exercise, demo] of Object.entries(demos)) {
       const stage = await createStage(canvas, demo, colorsOf(c), muscles[exercise], shape);
       const card = document.createElement("div");
       card.className = "demo";
@@ -65,9 +69,10 @@ async function main() {
         const row = document.createElement("div");
         row.innerHTML = `<small>${labelOf(v)}</small><br />`;
         // A cycle's end is its start: show it a quarter and a half of the way round instead.
-        for (const t of demo.cycle ? [0, 0.25, 0.5] : [0, 0.5, 1]) {
+        const moments = strip ? [0, 1, 2, 3, 4, 5, 6].map((i) => i / (demo.cycle ? 7 : 6)) : demo.cycle ? [0, 0.25, 0.5] : [0, 0.5, 1];
+        for (const t of moments) {
           const img = document.createElement("img");
-          img.src = stage.snapshot(t, demo.cycle || t === 0.5 ? 1 : HELD);
+          img.src = stage.snapshot(t, demo.cycle || (t > 0 && t < 1) ? 1 : HELD);
           img.alt = `${exercise}, ${labelOf(v)}, at ${t}`;
           row.append(img);
         }

@@ -446,8 +446,34 @@ function lowest(rig: Rig): number {
   return y;
 }
 
+/** A demo's equipment, each piece named for the overlap checks. */
+function solidsOf(props: Group, gear: Group, demo: Demo): Mesh[] {
+  const solids: Mesh[] = [];
+  props.traverse((o) => o instanceof Mesh && solids.push(Object.assign(o, { userData: { what: demo.prop } })));
+  gear.traverse((o) => o instanceof Mesh && solids.push(Object.assign(o, { userData: { what: "gear" } })));
+  return solids;
+}
+
 /** Bones whose skin is left out of overlap checks: hands close around what they hold. */
 const HELD_BY = /^(hand|f_|thumb|palm)/;
+/** How much of the view all round a point some surface fills: about 1 inside a closed one, 0
+ * outside (its winding number). The side of the nearest triangle alone gets it wrong beside a sharp
+ * fold, such as an armpit. */
+function winding(q: Vector3, tris: Triangle[]): number {
+  const [a, b, c] = WINDING;
+  let sum = 0;
+  for (const t of tris) {
+    a.subVectors(t.a, q);
+    b.subVectors(t.b, q);
+    c.subVectors(t.c, q);
+    const [la, lb, lc] = [a.length(), b.length(), c.length()];
+    const over = a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb + la * lb * lc;
+    sum += 2 * Math.atan2(a.dot(b.cross(c)), over);
+  }
+  return Math.abs(sum) / (4 * Math.PI);
+}
+const WINDING = [new Vector3(), new Vector3(), new Vector3()] as const;
+
 /** The deepest a posed body vertex sits inside a cylinder, box or sphere among `solids`. */
 function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
   const u = rig.height / HEIGHT_CM;
@@ -503,20 +529,8 @@ function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
     const t = new Triangle(pos[a], pos[b], pos[c]);
     return { t, normal: t.getNormal(new Vector3()), bone: boneOf(a), held: [a, b, c].some((v) => HELD_BY.test(boneOf(v))) };
   });
-  /** Whether a point is inside the body, by how much of the view all round it the surface fills
-   * (its winding number). The side of the nearest triangle alone gets it wrong beside a sharp fold,
-   * such as an armpit. */
-  const [va, vb, vc] = [new Vector3(), new Vector3(), new Vector3()];
-  const within = (q: Vector3) => {
-    let sum = 0;
-    for (const { t } of tris) {
-      const [a, b, c] = [va.subVectors(t.a, q), vb.subVectors(t.b, q), vc.subVectors(t.c, q)];
-      const [la, lb, lc] = [a.length(), b.length(), c.length()];
-      const over = a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb + la * lb * lc;
-      sum += 2 * Math.atan2(a.dot(b.cross(c)), over);
-    }
-    return Math.abs(sum) > 2 * Math.PI;
-  };
+  const whole = tris.map((x) => x.t);
+  const within = (q: Vector3) => winding(q, whole) > 0.5;
   const near = new Vector3();
   const close = new Vector3();
   solids.forEach((m, j) => {
@@ -1196,6 +1210,93 @@ export async function poser(model: ArrayBuffer): Promise<(demo: Demo, t: number)
   };
 }
 
+/** Which part of the body a bone's skin is: the parts that shouldn't pass through each other. */
+function partOf(bone: string): string {
+  if (bone === "spine005") return "head";
+  const side = /[LR]$/.exec(bone)?.[0] ?? "";
+  if (HELD_BY.test(bone)) return `hand${side}`;
+  if (/^(foot|toe|heel)/.test(bone)) return `foot${side}`;
+  const limb = /^(upper_arm|forearm|thigh|shin)/.exec(bone)?.[0];
+  return limb ? limb + side : "torso";
+}
+/** Parts that meet at a joint, whose skin folds together there, and hands, which may share a grip. */
+const NEIGHBOURS = new Set(
+  ["L", "R"].flatMap((k) => [`torso upper_arm${k}`, `upper_arm${k} forearm${k}`, `forearm${k} hand${k}`, `torso thigh${k}`, `thigh${k} shin${k}`, `shin${k} foot${k}`]).concat("torso head", "handL handR"),
+);
+const neighbours = (a: string, b: string) => a === b || NEIGHBOURS.has(`${a} ${b}`) || NEIGHBOURS.has(`${b} ${a}`);
+
+/** Where one part of the posed body goes deepest into another: `depth` cm of `what` into `into`. */
+function selfClash(rig: Rig): Overlap | undefined {
+  const u = rig.height / HEIGHT_CM;
+  const g = rig.mesh.geometry;
+  const [idx, wt, index] = [g.attributes.skinIndex!, g.attributes.skinWeight!, g.index!];
+  const pos = Array.from({ length: g.attributes.position!.count }, (_, i) => rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld));
+  const part = pos.map((_, i) => {
+    let top = 0;
+    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, top)) top = k;
+    return partOf(rig.mesh.skeleton.bones[idx.getComponent(i, top)]!.name);
+  });
+  const boxes = new Map<string, Box3>();
+  const tris = new Map<string, Triangle[]>();
+  const all: Triangle[] = [];
+  for (let f = 0; f < index.count; f += 3) {
+    const [a, b, c] = [index.getX(f), index.getX(f + 1), index.getX(f + 2)];
+    const t = new Triangle(pos[a], pos[b], pos[c]);
+    all.push(t);
+    const name = part[a]!;
+    if (!tris.has(name)) tris.set(name, []);
+    tris.get(name)!.push(t);
+    if (!boxes.has(name)) boxes.set(name, new Box3());
+    for (const v of [a, b, c]) boxes.get(name)!.expandByPoint(pos[v]!);
+  }
+  const near = new Vector3();
+  let best: Overlap | undefined;
+  pos.forEach((p, i) => {
+    const others = [...boxes].filter(([name, box]) => !neighbours(part[i]!, name) && box.containsPoint(p));
+    // Its own surface fills half the view round a point, so past one whole turn it's inside another part.
+    if (!others.length || winding(p, all) < 1.25) return;
+    for (const [into] of others) {
+      const depth = Math.min(...tris.get(into)!.map((t) => t.closestPointToPoint(p, near).distanceTo(p))) / u;
+      if (winding(p, tris.get(into)!) > 0.5 && depth > (best?.depth ?? 0)) best = { depth, what: part[i]!, into };
+    }
+  });
+  return best;
+}
+
+/** What goes through what in a demo, without drawing it (demo-motion.test.ts). */
+export interface Clashes {
+  /** Equipment into the body, hands aside. */
+  gear(t: number): Overlap | undefined;
+  /** One part of the body into another. */
+  body(t: number): Overlap | undefined;
+}
+
+/** Sets up those checks for a build of the model; `model` is the .glb's bytes. */
+export async function clashes(model: ArrayBuffer, shape: BodyShape): Promise<(demo: Demo) => Clashes> {
+  const rig = await loadRig({ body: "#000", outline: "#000", prop: "#000", bar: "#000", muscle: "#000", cable: "#000" }, model);
+  addRestSpots(rig);
+  const build = BUILDS[shape];
+  if (build) applyBuild(rig, build);
+  return (demo) => {
+    fitTo(rig, demo);
+    const mat = new MeshBasicMaterial();
+    const props = makeProps(rig, demo, mat, mat);
+    const gear = makeGear(rig, demo, mat, mat, mat);
+    const solids = solidsOf(props.group, gear.group, demo);
+    const pose = (t: number) => {
+      const f = at(demo, t);
+      poseRig(rig, f, demo);
+      props.place(rig, f.s, f.palm, t);
+      gear.place(rig);
+      for (const o of [rig.root, props.group, gear.group]) o.updateMatrixWorld(true);
+    };
+    return {
+      gear: (t) => (pose(t), deepest(rig, solids)),
+      body: (t) => (pose(t), selfClash(rig)),
+    };
+  };
+}
+
 /** The model's skin in a pose, for the flat body map (scripts/body-art.ts). */
 export interface Skin {
   /** Each vertex in centimetres: to the figure's left, up from the floor, and forward. */
@@ -1310,9 +1411,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     };
     look(DEFAULT_VIEW);
 
-    const solids: Mesh[] = [];
-    props.group.traverse((o) => o instanceof Mesh && solids.push(Object.assign(o, { userData: { what: demo.prop } })));
-    gear.group.traverse((o) => o instanceof Mesh && solids.push(Object.assign(o, { userData: { what: "gear" } })));
+    const solids = solidsOf(props.group, gear.group, demo);
     const stage: Stage = {
       overlap(t) {
         const f = at(demo, t);

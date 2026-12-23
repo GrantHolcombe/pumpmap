@@ -177,7 +177,10 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   where the feet stand. `demo-motion.test.ts` plays every demo on the real model (`poser` in
   `mannequin.ts`, no WebGL needed) and fails on a joint that snaps or twists there and back, a hand
   sliding on a bar or handle, or feet apart while hanging (Grant, 2026-12-22). A twist is usually
-  the `palm`: one that turns right round needs a middle direction. The renderer keeps both hands
+  the `palm`: one that turns right round needs a middle direction. `demo-clash.test.ts` fails on any part
+  of the body going over 2 cm into another, or equipment over 1 cm into the body, on both builds; fix the
+  pose, or give the reason in its `RESTS`. Passing isn't looking right: read a film strip of every new
+  or changed demo too (`npm run poses:sheet -- --demo "Front Squat"`, and `--hips`; seven moments). The renderer keeps both hands
   where they grip (`reachFor`). Demos are grouped in `DEMO_BATCHES`, one batch per PR; look at every new
   or changed pose on its batch's contact sheet (`npm run poses:sheet -- <batch>` in `frontend/`,
   then open `pose-sheet-<batch>-light.png` and `-dark.png`) before it ships. The exercise's catalog muscles glow on the
@@ -205,7 +208,7 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   needs review" under a demo. `python -m app.demo_flags` in `backend/` lists open flags (against
   prod the same way as the beta script; Grant runs it), with the view, app build and note, never
   who. After a fix is live, `python -m app.demo_flags resolve "<exercise>"` clears them. The
-  contact sheet shows only three moments per view, so render more frames for a flagged demo.
+  contact sheet shows only three moments per view, so draw a flagged demo's film strip (`--demo`).
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.
