@@ -42,9 +42,11 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import type { Muscle } from "./api";
 import { poseAt, type Demo, type PadOn } from "./demos";
+import { BUILDS, reshape, type Build } from "./body-build";
 import { MAP, detailMap, glowMap } from "./muscle-detail";
 import { muscleLevels } from "./muscle-map";
 import { BODY, DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
+import type { BodyShape } from "./session";
 
 export interface Colors {
   body: string;
@@ -420,6 +422,20 @@ function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
     const t = new Triangle(pos[a], pos[b], pos[c]);
     return { t, normal: t.getNormal(new Vector3()), bone: boneOf(a), held: [a, b, c].some((v) => HELD_BY.test(boneOf(v))) };
   });
+  /** Whether a point is inside the body, by how much of the view all round it the surface fills
+   * (its winding number). The side of the nearest triangle alone gets it wrong beside a sharp fold,
+   * such as an armpit. */
+  const [va, vb, vc] = [new Vector3(), new Vector3(), new Vector3()];
+  const within = (q: Vector3) => {
+    let sum = 0;
+    for (const { t } of tris) {
+      const [a, b, c] = [va.subVectors(t.a, q), vb.subVectors(t.b, q), vc.subVectors(t.c, q)];
+      const [la, lb, lc] = [a.length(), b.length(), c.length()];
+      const over = a.dot(b) * lc + b.dot(c) * la + c.dot(a) * lb + la * lb * lc;
+      sum += 2 * Math.atan2(a.dot(b.cross(c)), over);
+    }
+    return Math.abs(sum) > 2 * Math.PI;
+  };
   const near = new Vector3();
   const close = new Vector3();
   solids.forEach((m, j) => {
@@ -443,7 +459,7 @@ function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
       }
       if (!hit || hit.held || p.clone().sub(near).dot(hit.normal) >= 0) continue;
       const depth = (Math.sqrt(d) + r) / u;
-      if (depth < 15 && depth > (best?.depth ?? 0)) best = { depth, what: m.userData.what as string, into: hit.bone };
+      if (depth < 15 && depth > (best?.depth ?? 0) && within(p)) best = { depth, what: m.userData.what as string, into: hit.bone };
     }
   });
   return best;
@@ -939,9 +955,49 @@ function addRestSpots(rig: Rig) {
   g.setAttribute("restSpot", new BufferAttribute(spot, 3));
 }
 
+/** Bones whose skin is the arm's, for lib/body-build.ts. */
+const ARM_BONES = /^(upper_arm|forearm|hand|f_|thumb|palm)/;
+/** Reshape the skin to another build (lib/body-build.ts), leaving the bones where they are. Call it
+ * after addRestSpots, so the muscles stay on the parts of the body they're drawn for. */
+function applyBuild(rig: Rig, build: Build) {
+  const g = rig.mesh.geometry;
+  const u = rig.height / HEIGHT_CM;
+  const pos = g.attributes.position as BufferAttribute;
+  const nrm = g.attributes.normal as BufferAttribute;
+  const idx = g.attributes.skinIndex!;
+  const wt = g.attributes.skinWeight!;
+  const bones = rig.mesh.skeleton.bones;
+  const p = new Vector3();
+  const n = new Vector3();
+  const vec = (v: Vector3): V => [v.dot(rig.left), v.y, v.dot(rig.fwd)];
+  for (let i = 0; i < pos.count; i++) {
+    let arm = 0;
+    for (let k = 0; k < 4; k++) if (ARM_BONES.test(bones[idx.getComponent(i, k)]!.name)) arm += wt.getComponent(i, k);
+    // The rest pose is the geometry's own (addRestSpots), so the change is added to it directly.
+    rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld);
+    const spot = vec(p.sub(new Vector3(rig.hipRest.x, rig.floorY, rig.hipRest.z)).divideScalar(u));
+    const to = reshape(build, spot, arm);
+    // The normal turns with the skin: take two directions along the surface, move them, cross them.
+    n.fromBufferAttribute(nrm, i).normalize();
+    const a = new Vector3().crossVectors(n, Math.abs(n.y) < 0.9 ? Y : rig.fwd).normalize();
+    const b = new Vector3().crossVectors(n, a);
+    const moved = (d: Vector3) => {
+      const v = vec(d);
+      const step = 0.1;
+      const end = reshape(build, [spot[0] + v[0] * step, spot[1] + v[1] * step, spot[2] + v[2] * step], arm);
+      return toModel(rig, [end[0] - to[0], end[1] - to[1], end[2] - to[2]]);
+    };
+    n.crossVectors(moved(a), moved(b)).normalize();
+    nrm.setXYZ(i, n.x, n.y, n.z);
+    const by = toModel(rig, [to[0] - spot[0], to[1] - spot[1], to[2] - spot[2]]).multiplyScalar(u);
+    pos.setXYZ(i, pos.getX(i) + by.x, pos.getY(i) + by.y, pos.getZ(i) + by.z);
+  }
+  pos.needsUpdate = nrm.needsUpdate = true;
+}
+
 let halves: Uint16Array<ArrayBuffer> | undefined;
 /** The height map as the half floats a texture can smooth on every phone, kept between demos. */
-function shape(): Uint16Array<ArrayBuffer> {
+function heights(): Uint16Array<ArrayBuffer> {
   if (halves) return halves;
   const { data } = detailMap();
   halves = new Uint16Array(data.length);
@@ -958,7 +1014,7 @@ function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string, oneS
   const shade = { color: { value: new Color(color) }, effort: { value: 1 } };
   addRestSpots(rig);
   const map = detailMap();
-  const detail = new DataTexture(shape(), map.width, map.height, RGFormat, HalfFloatType);
+  const detail = new DataTexture(heights(), map.width, map.height, RGFormat, HalfFloatType);
   const glow = new DataTexture(glowMap(muscles ? muscleLevels(muscles.primary, muscles.secondary) : {}), map.width, map.height, RedFormat);
   for (const t of [detail, glow]) {
     t.minFilter = t.magFilter = LinearFilter;
@@ -1023,14 +1079,17 @@ function at(demo: Demo, t: number): { s: Skeleton; palm: V } {
   return { s: skeleton(poseAt(demo, t)), palm: a.map((x, i) => x + (b[i]! - x) * t) as V };
 }
 
-/** Set up a demo on a canvas. Throws when the device has no WebGL. */
-export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors: Colors, muscles?: Muscles): Promise<Stage> {
+/** Set up a demo on a canvas, on the build picked in Settings > Body map figure. Throws when the
+ * device has no WebGL. */
+export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors: Colors, muscles?: Muscles, shape: BodyShape = "shoulders"): Promise<Stage> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   try {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     const rig = await loadRig(colors);
     rig.startAnkle = demo.frame ? skeleton(poseAt(demo, 0)).legs[0]!.end : undefined;
     const shade = showMuscles(rig, muscles, colors.muscle, demo.oneSide);
+    const build = BUILDS[shape];
+    if (build) applyBuild(rig, build);
     const scene = new Scene();
     scene.add(new HemisphereLight(0xffffff, 0x888888, 1.6));
     scene.add(new AmbientLight(0xffffff, 0.15));

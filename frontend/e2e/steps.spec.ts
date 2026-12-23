@@ -89,3 +89,27 @@ test("an exercise with pose data shows the demo on request, with views, and it p
   await expect(page.getByRole("button", { name: "Play the demo" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Show the demo" })).toBeVisible();
 });
+
+test("the demo is drawn on the figure picked in Settings > Body map figure", async ({ page, signIn, allowConsole }) => {
+  allowConsole(/GL Driver Message .*GPU stall due to ReadPixels/);
+  await page.emulateMedia({ reducedMotion: "reduce" }); // stills: the same picture every time
+  await signIn();
+  const still = async () => {
+    await page.goto("/");
+    await page.getByLabel("Find an exercise").fill("Back Squat");
+    await page.getByRole("link", { name: /^Back Squat/ }).first().click();
+    await page.getByText("How to do it").click();
+    await page.getByRole("button", { name: "Show the demo" }).click();
+    const img = page.getByTestId("demo-still").locator("img").first();
+    await expect(img).toBeVisible({ timeout: 20_000 });
+    return img.getAttribute("src");
+  };
+  const shoulders = await still();
+  expect(await still()).toBe(shoulders);
+
+  await page.goto("/settings");
+  const wider = page.getByRole("group", { name: "Body map figure" }).getByRole("button", { name: "Wider hips" });
+  await wider.click();
+  await expect(wider).toHaveAttribute("aria-pressed", "true");
+  expect(await still()).not.toBe(shoulders);
+});

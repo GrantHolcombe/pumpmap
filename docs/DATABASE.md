@@ -182,8 +182,8 @@ erDiagram
 - **app_user**: created on first successful sign-in. No name or password is stored. `log_mode`
   (migration `0006`) is the Settings choice for how an exercise with no history opens;
   `rest_seconds` (migration `0010`) is the rest timer's interval between sets; `body_shape`
-  (migration `0016`) is which figure the Acute load body map is drawn on (broader shoulders or
-  wider hips), a display preference that nothing else reads; `bar` (migration `0019`) is the
+  (migration `0016`) is which figure the Acute load body map and the exercise demos are drawn on
+  (broader shoulders or wider hips), a display preference that nothing else reads; `bar` (migration `0019`) is the
   barbell the plate calculator loads (standard 45 lb / 20 kg, light 35 lb / 15 kg, training
   25 lb / 10 kg), stored as a name so it reads right in either unit.
 - **Plans** (migration `0012`, same shape as Setups.Bike's): everyone starts on `free`.

@@ -37,7 +37,7 @@ class User(Base):
     log_mode: Mapped[str] = mapped_column(String(5), server_default="quick")
     # Rest timer interval between sets (Settings), 15 s to 15 min.
     rest_seconds: Mapped[int] = mapped_column(Integer, server_default="120")
-    # The Acute load body map's figure (Settings > Body map figure, migration 0016): broader
+    # The body map's and demos' figure (Settings > Body map figure, migration 0016): broader
     # shoulders or wider hips. A display preference only; nothing else reads it.
     body_shape: Mapped[str] = mapped_column(String(9), server_default="shoulders")
     # The plate calculator's barbell (Settings > Barbell, migration 0019): standard 45 lb / 20 kg,

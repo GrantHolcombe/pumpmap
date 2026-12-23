@@ -842,7 +842,8 @@ const barbellLunge: Demo = {
 };
 
 // Dumbbells hanging at the sides.
-const HANG_AT_SIDES = { abd: 7, flex: 0, turn: 0, elbow: 6 };
+// Far enough out for dumbbells to clear the thighs on both builds (lib/body-build.ts).
+const HANG_AT_SIDES = { abd: 9, flex: 0, turn: 0, elbow: 6 };
 const dumbbellLunge: Demo = {
   start: { ...LUNGE_TOP, arms: HANG_AT_SIDES, legs: LUNGE_FRONT, legsR: LUNGE_BACK },
   end: { ...LUNGE_BOTTOM, arms: HANG_AT_SIDES, legs: LUNGE_FRONT, legsR: LUNGE_BACK },
@@ -1931,7 +1932,7 @@ const armsStraightAtStart = (s: Skeleton, t: number) => (t === 0 ? straightArms(
 
 // Standing curls: tall, knees soft, elbows by the sides; only the forearms move.
 const CURL_LEGS = { flex: 0, abd: 5, knee: 4, ankle: 0 };
-const curlPose = (elbow: number, flex = 0) => ({ torso: 0, head: 0, arms: { abd: 7, flex, turn: 0, elbow }, legs: CURL_LEGS });
+const curlPose = (elbow: number, flex = 0, abd = 7) => ({ torso: 0, head: 0, arms: { abd, flex, turn: 0, elbow }, legs: CURL_LEGS });
 const curlCues = (source: string, start: string): Cue[] => [
   { says: start, source, check: armsStraightAtStart },
   {
@@ -1985,9 +1986,11 @@ const ezBarCurl: Demo = {
     { says: "Pause at the top without letting your elbows move forward.", source: SL_EZ_CURL },
   ],
 };
+/** Hanging: a little further out than the bar's, so the dumbbells clear the thighs on both builds. */
+const DB_CURL_START = curlPose(8, 0, 10);
 const dumbbellCurl: Demo = {
   ...barbellCurl,
-  start: curlPose(8),
+  start: DB_CURL_START,
   prop: "dumbbells",
   cues: [
     ...curlCues(SL_DB_CURL, "Let the dumbbells hang at your sides, palms facing forward."),
@@ -1996,7 +1999,7 @@ const dumbbellCurl: Demo = {
 };
 const hammerCurl: Demo = {
   ...barbellCurl,
-  start: curlPose(8),
+  start: DB_CURL_START,
   prop: "dumbbells",
   palm: [
     [-1, 0, 0],

@@ -1,6 +1,8 @@
 // The contact sheet's page (scripts/pose-sheet.ts serves it): every demo at the start, middle
 // and end of its rep, from each view and behind, in the app's light and dark colours, with its cues and its
 // muscles showing as they do in the app (held at the ends, at full strength mid-movement).
+// ?shape=hips draws the wider-hipped build (lib/body-build.ts).
+// ?check=1 draws nothing and only looks for equipment sinking into the body.
 // ?batch=muscles shows each muscle region alone instead, from the front and behind.
 import catalog from "../../../backend/catalog/exercises.csv?raw";
 import { MUSCLES, type Muscle } from "../../src/lib/api";
@@ -8,6 +10,7 @@ import { DEMO_BATCHES, DEMOS } from "../../src/lib/demos";
 import { createStage, type Muscles } from "../../src/lib/mannequin";
 import { REGIONS, REGION_OF } from "../../src/lib/muscles";
 import { HELD, VIEWS, type View } from "../../src/lib/pose3d";
+import type { BodyShape } from "../../src/lib/session";
 
 /** Each catalog exercise's muscles, from exercises.csv. */
 function catalogMuscles(): Record<string, Muscles> {
@@ -23,6 +26,8 @@ function catalogMuscles(): Record<string, Muscles> {
   }
   return out;
 }
+
+const shape: BodyShape = new URLSearchParams(location.search).get("shape") === "hips" ? "hips" : "shoulders";
 
 const labelOf = (v: View | "behind") => (v === "behind" ? "Behind" : VIEWS[v].label);
 
@@ -42,18 +47,20 @@ async function main() {
   const canvas = document.createElement("canvas");
   canvas.style.cssText = "position:absolute;left:-9999px;width:400px;height:400px";
   document.body.append(canvas);
+  const check = new URLSearchParams(location.search).has("check");
   for (const [name, c] of Object.entries(THEMES)) {
+    if (check && name !== "light") continue;
     const sec = document.createElement("section");
     sec.style.cssText = `--bg:${c.bg};--surface:${c.surface};--text:${c.text};--text-muted:${c.muted}`;
     sec.dataset.theme = name;
     sec.innerHTML = `<h2>${name}</h2>`;
     document.body.append(sec);
     for (const [exercise, demo] of Object.entries(DEMO_BATCHES[batch] ?? {})) {
-      const stage = await createStage(canvas, demo, colorsOf(c), muscles[exercise]);
+      const stage = await createStage(canvas, demo, colorsOf(c), muscles[exercise], shape);
       const card = document.createElement("div");
       card.className = "demo";
       card.innerHTML = `<h3>${exercise}</h3>`;
-      for (const v of [...(Object.keys(VIEWS) as View[]), "behind"] as const) {
+      for (const v of check ? [] : ([...(Object.keys(VIEWS) as View[]), "behind"] as const)) {
         stage.setView(v);
         const row = document.createElement("div");
         row.innerHTML = `<small>${labelOf(v)}</small><br />`;
@@ -101,7 +108,7 @@ async function regions() {
   document.body.append(sec);
   for (const region of REGIONS) {
     const muscle = MUSCLES.find((m) => REGION_OF[m] === region)!;
-    const stage = await createStage(canvas, DEMOS["Lateral Raise"]!, colorsOf(c), { primary: [muscle], secondary: [] });
+    const stage = await createStage(canvas, DEMOS["Lateral Raise"]!, colorsOf(c), { primary: [muscle], secondary: [] }, shape);
     const card = document.createElement("div");
     card.className = "demo region";
     card.innerHTML = `<h3>${region}</h3>`;
