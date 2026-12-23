@@ -97,6 +97,8 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   the Lambda Function URL with the origin secret and `X-Client-IP`, everything else to the S3
   bucket from `infra/web.yaml`. `/api/catalog/<version>` (the shared exercise catalog) is kept
   in Cloudflare's cache: a catalog change makes a new version, never a purge (docs/PERFORMANCE.md).
+  `/api/shared-routines/<token>` and the `/r/` previews share a copy kept for 60 seconds (`EDGE_CACHE`
+  in `app/routers/shares.py`): the longest a turned-off link can still be seen, so don't raise it.
   Per-user data never goes in that cache. Worker changes need Grant to paste and deploy them.
 - **Tests ship with the feature, not after it** (Grant, 2026-12-01). Every change adds or updates:
   - API behavior: pytest in `backend/tests/` (real Postgres).

@@ -109,9 +109,13 @@ The still-picture fallback (prerendered start and end poses) is only worth build
 
 ### Cache hit rate
 
-Nothing is cached at the edge yet: every `/api/*` request goes to Lambda (Cloudflare reports
-them as `DYNAMIC`), so the baseline hit rate is 0%. The edge-cache cards add caching and, with
-it, the hit rate (Cloudflare dashboard > Caching, filtered to the cached paths).
+Two public responses are kept in Cloudflare's cache by the `pumpmap-edge` Worker, and both say
+`X-Edge-Cache: HIT` or `MISS`. Everything else under `/api/*` always goes to Lambda.
+
+| Path | Kept for | How it stays right |
+| --- | --- | --- |
+| `/api/catalog/{version}` | a year | a change makes a new URL, so nothing is purged |
+| `/api/shared-routines/{token}` and the `/r/{token}` previews (one copy) | 60 seconds | time limit, plus a local purge when a link is turned off |
 
 ## k6 load test
 
@@ -317,3 +321,25 @@ usually only asks for `mine`. Compared with `/api/exercises` after the one-pass 
 - The other routes were 5 to 12 ms slower than the previous run across the board (`/api/health`
   80 to 87 ms, `/api/me` 86 to 97), the same for routes this change didn't touch, so that's the
   network that evening; the comparisons above include it.
+
+### Edge-cached shared routines, 2026-12-23
+
+A link dropped in a group chat brings a burst of preview bots, and each one used to cost a Lambda
+call when at most 5 can run at once. Now the previews (`/r/{token}`) and the page's own data
+(`/api/shared-routines/{token}`) share one copy at the edge, so a burst costs about one call a minute
+per data center. Requests that arrive together before the first answer is stored can each still
+miss: the Cache API isn't documented to combine them.
+
+**A time limit, with a purge as a bonus.** The catalog's versioned URLs don't work here, because
+the link itself has to stay the same while the routine behind it changes. That leaves:
+
+- **Purging on every change** can't be the guarantee. A Worker's `cache.delete` only reaches its own
+  data center; a worldwide purge needs a Cloudflare API token to keep safe; and a request already on its
+  way to the API can store the old answer just after the purge.
+- **A 60-second limit** covers every kind of change (turned off, edited, routine or account deleted)
+  with nothing to remember, and a minute is as good as an hour against a burst.
+- **The purge is for the sharer:** turning a link off answers with `X-Edge-Purge`, and the Worker drops
+  its data center's copy, so checking your own link shows it gone.
+
+Adding the routine is a POST and never cached, so a turned-off link can't be added from the moment
+it's off. 404s are kept too (an inactive link never becomes active); a 429 or a 5xx never is.

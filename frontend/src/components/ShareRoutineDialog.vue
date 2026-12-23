@@ -101,7 +101,7 @@ const added = (n: number) => (n === 0 ? "Not added yet" : n === 1 ? "Added once"
         <span class="url">{{ shareUrl(l.token) }}</span>
         <small>{{ added(l.copies) }}</small>
         <template v-if="confirming === l.id">
-          <p class="confirm">Turn this link off? It stops working for good. Copies people added stay theirs.</p>
+          <p class="confirm">Turn this link off? It stops working for good, within a minute. Copies people added stay theirs.</p>
           <div class="row">
             <button type="button" class="btn" :disabled="busy" @click="confirming = null">Keep it</button>
             <button type="button" class="btn btn-danger" :disabled="busy" @click="turnOff(l)">Turn off</button>

@@ -8,6 +8,7 @@
 //               limit; anything a browser sent under that name is overwritten).
 //               /api/catalog/<version> (the exercise catalog, the same for everyone) is kept in
 //               Cloudflare's cache, so most loads never reach the Lambda (see cachedCatalog).
+//               /api/shared-routines/<token> is kept there for a minute (see cachedShare).
 //   anything else -> the built PWA in S3 (the bucket only answers Cloudflare's addresses). App
 //               routes like /exercise/56 aren't files, so they get index.html and the Vue router
 //               takes over.
@@ -115,11 +116,16 @@ export default {
     if (CATALOG_PATH.test(url.pathname) && request.method === "GET") {
       return cachedCatalog(request, url, env, ctx);
     }
+    if (SHARED_API_PATH.test(url.pathname) && request.method === "GET") {
+      return cachedShare(request, url.origin + url.pathname, env, ctx);
+    }
     if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
-      return proxyApi(request, url, env);
+      return purgeNamed(await proxyApi(request, url, env), url);
     }
     const shared = SHARE_PATH.exec(url.pathname);
-    if (shared && request.method === "GET") return sharedRoutine(request, url, env, shared[1]);
+    if (shared && request.method === "GET") {
+      return sharedRoutine(request, url, env, ctx, shared[1]);
+    }
     return serveSite(request, url, env);
   },
 };
@@ -129,10 +135,10 @@ const SHARE_PATH = /^\/r\/([A-Za-z0-9_-]{16,32})\/?$/;
 
 /** The app, with the routine in its preview tags. A link that isn't active, or an API that's slow
  *  or down, gets the normal page. */
-async function sharedRoutine(request, url, env, token) {
+async function sharedRoutine(request, url, env, ctx, token) {
   const [page, routine] = await Promise.all([
     serveSite(request, url, env),
-    lookUpRoutine(request, env, token),
+    lookUpRoutine(request, url, env, ctx, token),
   ]);
   page.headers.set("X-Robots-Tag", "noindex"); // for people with the link, not for search
   if (!page.ok || !routine) return page;
@@ -149,16 +155,10 @@ async function sharedRoutine(request, url, env, token) {
     .transform(page);
 }
 
-async function lookUpRoutine(request, env, token) {
-  if (!env.API_ORIGIN || !env.ORIGIN_SECRET) return null;
+async function lookUpRoutine(request, url, env, ctx, token) {
   try {
-    const res = await fetch(new URL(`/api/shared-routines/${token}`, env.API_ORIGIN), {
-      headers: {
-        "X-Origin-Verify": env.ORIGIN_SECRET,
-        "X-Client-IP": request.headers.get("CF-Connecting-IP") || "",
-      },
-      signal: AbortSignal.timeout(3000),
-    });
+    const address = `${url.origin}/api/shared-routines/${token}`;
+    const res = await cachedShare(request, address, env, ctx, AbortSignal.timeout(3000));
     return res.ok ? await res.json() : null;
   } catch {
     return null;
@@ -185,29 +185,7 @@ export function previewText({ name, exercises }) {
 const CATALOG_PATH = /^\/api\/catalog\/[0-9a-f]{16}$/;
 
 async function cachedCatalog(request, url, env, ctx) {
-  const cache = globalThis.caches && globalThis.caches.default;
-  // Keyed by the URL alone: no query string, and no sign-in rides along (the app sends none).
-  const key = new Request(url.origin + url.pathname);
-  let res = cache ? await cache.match(key) : undefined;
-  const hit = Boolean(res);
-  if (!res) {
-    const headers = new Headers(request.headers);
-    headers.delete("Authorization");
-    headers.delete("Cookie");
-    headers.delete("If-None-Match"); // fetch the whole body, so there's something to store
-    res = await proxyApi(new Request(key, { headers }), new URL(key.url), env);
-    const control = res.headers.get("Cache-Control") || "";
-    const cacheable = res.status === 200 && /\bpublic\b/.test(control);
-    if (cache && cacheable) {
-      const stored = cache.put(key, res.clone());
-      if (ctx) ctx.waitUntil(stored);
-      else await stored;
-    }
-  }
-  res = new Response(res.body, res);
-  res.headers.set("X-Edge-Cache", hit ? "HIT" : "MISS"); // for k6 and curl
-  // A stored copy's Server-Timing is from the request that filled the cache, not this one.
-  if (hit) res.headers.delete("Server-Timing");
+  const res = await edgeCached(request, url.origin + url.pathname, env, ctx, [200]);
   // The app (or a browser) that already has this version gets a 304, from the edge.
   const etag = res.headers.get("ETag");
   const asked = request.headers.get("If-None-Match");
@@ -217,7 +195,68 @@ async function cachedCatalog(request, url, env, ctx) {
   return res;
 }
 
-async function proxyApi(request, url, env) {
+// --- Shared routines at the edge ---------------------------------------------------------------
+// GET /api/shared-routines/<token> is public too, but it can change: the sharer edits the routine or
+// turns the link off. So the API lets it be kept for a minute only (EDGE_CACHE in
+// backend/app/routers/shares.py). That's enough for the burst of preview bots a group chat brings,
+// and the longest anyone can still see a link that's off. Previews and the app share one copy. A
+// 404 is kept as well, since a link that isn't active never becomes active. Adding the routine is a
+// POST, never cached, so it stops the moment the link is off.
+const SHARED_API_PATH = /^\/api\/shared-routines\/[A-Za-z0-9_-]{16,32}$/;
+
+async function cachedShare(request, address, env, ctx, signal) {
+  const res = await edgeCached(request, address, env, ctx, [200, 404], signal);
+  res.headers.set("Cache-Control", "no-store"); // the minute is for the edge, not for browsers
+  return res;
+}
+
+/** The API names a page to forget (X-Edge-Purge) when a link is turned off. This only reaches the
+ *  data center handling this request, usually the sharer's own; elsewhere the minute runs out. */
+async function purgeNamed(res, url) {
+  const path = res.headers.get("X-Edge-Purge");
+  if (!path) return res;
+  const out = new Response(res.body, res);
+  out.headers.delete("X-Edge-Purge");
+  const cache = globalThis.caches && globalThis.caches.default;
+  if (cache && SHARED_API_PATH.test(path)) {
+    try {
+      await cache.delete(new Request(url.origin + path));
+    } catch {
+      // The link is off either way, and the copy goes within the minute.
+    }
+  }
+  return out;
+}
+
+/** A public API response from this data center's cache, or from the API and then stored for as long
+ *  as its Cache-Control allows. Only the given statuses, marked "public", are stored. */
+async function edgeCached(request, address, env, ctx, statuses, signal) {
+  const cache = globalThis.caches && globalThis.caches.default;
+  // Keyed by the URL alone: no query string, and nobody's sign-in rides along.
+  const key = new Request(address);
+  let res = cache ? await cache.match(key) : undefined;
+  const hit = Boolean(res);
+  if (!res) {
+    const headers = new Headers(request.headers);
+    headers.delete("Authorization");
+    headers.delete("Cookie");
+    headers.delete("If-None-Match"); // fetch the whole body, so there's something to store
+    res = await proxyApi(new Request(key, { headers }), new URL(key.url), env, signal);
+    const control = res.headers.get("Cache-Control") || "";
+    if (cache && statuses.includes(res.status) && /\bpublic\b/.test(control)) {
+      const stored = cache.put(key, res.clone());
+      if (ctx) ctx.waitUntil(stored);
+      else await stored;
+    }
+  }
+  res = new Response(res.body, res);
+  res.headers.set("X-Edge-Cache", hit ? "HIT" : "MISS"); // for k6 and curl
+  // A stored copy's Server-Timing is from the request that filled the cache, not this one.
+  if (hit) res.headers.delete("Server-Timing");
+  return res;
+}
+
+async function proxyApi(request, url, env, signal) {
   if (!env.API_ORIGIN || !env.ORIGIN_SECRET) {
     return json({ detail: "API not configured" }, 503);
   }
@@ -232,6 +271,7 @@ async function proxyApi(request, url, env) {
       headers,
       body: hasBody ? request.body : undefined,
       redirect: "manual",
+      signal,
     });
   } catch {
     return json({ detail: "Can't reach the API right now. Try again in a moment." }, 502);

@@ -6,12 +6,19 @@ const env = { API_ORIGIN: "https://fn.lambda-url.us-west-2.on.aws/", SITE_ORIGIN
 const TOKEN = "abcdefghijklmnop_-1234";
 const CURRENT = "0123456789abcdef";
 const calls = [];
+const SHARE_CACHE = { "cache-control": "public, max-age=0, s-maxage=60" }; // EDGE_CACHE in shares.py
+let shareStatus = 200;
 const files = { "/index.html": "<div id=\"app\"></div>", "/assets/app-1.js": "js" };
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(url);
   calls.push({ url: u.toString(), init });
   if (u.pathname === "/api/shared-routines/" + TOKEN) {
-    return Response.json({ name: "Push <day>", exercises: ["A", "B", "C", "D", "E", "A"].map((name) => ({ name })) });
+    if (shareStatus !== 200) return Response.json({ detail: "no" }, { status: shareStatus, headers: shareStatus === 404 ? SHARE_CACHE : {} });
+    const exercises = ["A", "B", "C", "D", "E", "A"].map((name) => ({ name }));
+    return Response.json({ name: "Push <day>", exercises }, { headers: { ...SHARE_CACHE, "server-timing": "app;dur=9" } });
+  }
+  if (u.pathname === "/api/routine-shares/7") {
+    return new Response(null, { status: 204, headers: { "x-edge-purge": "/api/shared-routines/" + TOKEN } });
   }
   if (u.pathname.startsWith("/api/shared-routines/slow")) throw new Error("timed out");
   if (u.pathname === "/api/catalog/" + CURRENT) {
@@ -127,8 +134,8 @@ assert.equal(tags.title, "Push <day>: a workout routine on PumpMap");
 assert.equal(tags['meta[property="og:description"]'], "A, B, C, D and 1 more. Add it to your routines, free.");
 assert.equal(tags['meta[property="og:url"]'], `https://pumpmap.app/r/${TOKEN}`);
 c = calls.find((x) => x.url.endsWith(TOKEN) && x.init.headers);
-assert.equal(c.init.headers["X-Origin-Verify"], "s3cret");
-assert.equal(c.init.headers["X-Client-IP"], "203.0.113.9");
+assert.equal(c.init.headers.get("x-origin-verify"), "s3cret");
+assert.equal(c.init.headers.get("x-client-ip"), "203.0.113.9");
 // The API down, or not a link: the normal page.
 for (const path of ["/r/slow-slow-slow-slow-1", "/r/short"]) {
   r = await open(path);
@@ -147,6 +154,7 @@ globalThis.caches = {
   default: {
     match: async (key) => store.get(key.url)?.clone(),
     put: async (key, res) => void store.set(key.url, res),
+    delete: async (key) => store.delete(key.url),
   },
 };
 const waits = [];
@@ -191,3 +199,63 @@ assert.equal(store.size, 1);
 r = await worker.fetch(req(`/api/catalog/${CURRENT}`, { method: "POST", body: "{}" }), env, ctx);
 assert.equal(r.headers.get("x-edge-cache"), null);
 console.log("worker catalog cache: all checks pass");
+
+// Shared routines: one API call fills the cache for the previews and the app alike.
+store.clear();
+const SHARED = `/api/shared-routines/${TOKEN}`;
+const visit = async (path, opts = {}) => {
+  tags = {};
+  const res = await worker.fetch(req(path, opts), env, ctx);
+  await Promise.all(waits);
+  return res;
+};
+const apiCalls = () => calls.filter((x) => x.url.includes("/api/")).length;
+n = apiCalls();
+r = await visit(`/r/${TOKEN}`, { headers: { Authorization: "Bearer secret-token" } });
+assert.equal(tags.title, "Push <day>: a workout routine on PumpMap");
+assert.equal(apiCalls(), n + 1);
+c = calls.findLast((x) => x.url.endsWith(SHARED));
+assert.equal(c.init.headers.get("authorization"), null);
+assert.deepEqual([...store.keys()], [`https://pumpmap.app${SHARED}`]);
+for (let i = 0; i < 5; i++) await visit(`/r/${TOKEN}`); // a group chat's preview bots
+assert.equal(tags.title, "Push <day>: a workout routine on PumpMap");
+r = await visit(`${SHARED}?x=1`); // someone opening it
+assert.equal(apiCalls(), n + 1);
+assert.equal(r.headers.get("x-edge-cache"), "HIT");
+assert.equal(r.headers.get("server-timing"), null);
+assert.equal(r.headers.get("cache-control"), "no-store"); // the phone keeps no copy
+assert.equal((await r.json()).name, "Push <day>");
+// Adding it always asks the API.
+r = await visit(`${SHARED}/add`, { method: "POST" });
+assert.equal(apiCalls(), n + 2);
+assert.equal(r.headers.get("x-edge-cache"), null);
+// Turning the link off drops the copy here, and the page to drop isn't passed on.
+shareStatus = 404;
+r = await visit("/api/routine-shares/7", { method: "DELETE" });
+assert.equal(r.status, 204);
+assert.equal(r.headers.get("x-edge-purge"), null);
+assert.equal(store.size, 0);
+r = await visit(SHARED);
+assert.equal(r.status, 404);
+// The 404 is kept too, and gets the app's normal preview.
+n = apiCalls();
+await visit(`/r/${TOKEN}`);
+assert.deepEqual(tags, {});
+r = await visit(SHARED);
+assert.equal(r.status, 404);
+assert.equal(r.headers.get("x-edge-cache"), "HIT");
+assert.equal(apiCalls(), n);
+// One visitor's rate limit, or the API failing, is never kept for everyone else.
+for (const status of [429, 500]) {
+  store.clear();
+  shareStatus = status;
+  r = await visit(SHARED);
+  assert.equal(r.status, status);
+  assert.equal(store.size, 0);
+}
+shareStatus = 200;
+// Outside North America: refused even when there's a copy.
+await visit(SHARED);
+r = await worker.fetch(from("DE", SHARED), env, ctx);
+assert.equal(r.status, 403);
+console.log("worker shared routine cache: all checks pass");
