@@ -1,26 +1,39 @@
 <h1>Cardio</h1>
-<p class="lede">Cardio machines log how long you went, not weight, reps and sets.</p>
+<p class="lede">Cardio machines log how long you went, and how far if you like, not weight, reps and sets.</p>
 
-<h2 id="logging">Logging time</h2>
+<h2 id="logging">Logging time and distance</h2>
 <p>The Treadmill, Stationary Bike, Elliptical, Rowing Machine, Stair Climber and Ski Erg are in
-the <strong>Cardio</strong> group. Their logging form has one field, <strong>Minutes</strong>, and
-the date. You can make your own cardio exercises too: create a custom exercise and choose
+the <strong>Cardio</strong> group. Their logging form has <strong>Minutes</strong>, <strong>Seconds</strong>, an optional
+<strong>Distance</strong>, and the date. You can make your own cardio exercises too: create a custom exercise and choose
 Cardio as its group.</p>
+<p id="pace">Distance is in kilometers if you log weights in kg, and miles if you log in lb. With one,
+the form and your history also show your <strong>pace</strong>: 5 km in 25 minutes is
+<em>5:00 /km</em>. Leave it empty and only the time counts.</p>
 <p>Once a custom exercise has entries it can't be moved between Cardio and a lifting group,
 because its entries are times (or sets) and wouldn't make sense in the other.</p>
 
 <h2 id="records">Records and last time</h2>
-<p>For cardio, longer is better. The note on the form compares with last time
-(<em>+5 min</em>), and beating your longest time is a <strong>Longest time</strong> record. Your
-first time on a machine is the baseline, as with lifts (see
-<a href="/help/records/#baseline">records</a>).</p>
+<p>The note on the form compares with last time. When both have a distance, going farther beats
+last time, and so does the same distance at a faster pace (<em>same distance · 0:12 /km
+faster</em>). Otherwise longer is better (<em>+5 min</em>).</p>
+<p>There are three records:</p>
+<ul>
+  <li><strong>Longest time</strong></li>
+  <li><strong>Longest distance</strong></li>
+  <li><strong>Fastest pace</strong>, over any distance</li>
+</ul>
+<p>Your first time on a machine is the baseline, as with lifts (see
+<a href="/help/records/#baseline">records</a>), and your first entry with a distance is the baseline
+for distance and pace.</p>
 
 <h2 id="chart">Chart</h2>
-<p>The progress chart shows the minutes you did each day, added up.</p>
+<p>The progress chart shows the minutes you did each day, added up. Once an entry has a
+distance you can switch it to <strong>Distance</strong>, also added up, or <strong>Pace</strong>, the
+day's fastest. The pace chart is turned over, so higher is still better.</p>
 
 <h2 id="summaries">Summaries</h2>
 <p>Cardio adds no sets, reps or volume, so it doesn't change those totals and isn't shaded on the
 <a href="/help/acute-load/">Acute load</a> map. The week and day summaries list it last, by
 time, with how it compares with last week.</p>
 
-<p class="note">Distance, pace and heart rate aren't logged yet.</p>
+<p class="note">Heart rate isn't logged yet.</p>

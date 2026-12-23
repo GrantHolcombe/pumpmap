@@ -204,6 +204,10 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   the banner says "A1, round 2 of 3", the form is one set, and the confirmation card's primary
   button is "Next: …" with Log another beside it. The rest button waits until the round is done;
   before that a muted line says when it comes.
+- **Cardio** logs Minutes and Seconds, side by side, and an optional Distance (km with kg, miles with lb), an empty field
+  with "Optional" in it (`Stepper`'s `optional`). Entries read "5 km in 25 min · 5:00 /km"; short
+  lists leave the pace off. A chart where lower is better (pace) is turned upside down, so up is
+  always progress, and its hint says so.
 - **Body stats** (`views/BodyView.vue`, `/body`; Grant, 2026-12-08): opt-in health data. Until
   someone agrees, the screen is only the consent card (`BodyStatsConsent.vue`): what's kept, why,
   who stores it, how to undo it, a link to the Consumer Health Data Notice, then **Not now**

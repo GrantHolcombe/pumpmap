@@ -363,6 +363,8 @@ Sets = Annotated[int, Field(ge=1, le=100)]
 Duration = Annotated[int, Field(ge=1, le=86_400)]
 # A carry, per set: meters for kg entries, yards for lb ones.
 Distance = Annotated[Decimal, Field(gt=0, le=10_000, max_digits=7, decimal_places=2)]
+# How far a cardio entry went in total: km with kg, miles with lb.
+CardioDistance = Annotated[Decimal, Field(gt=0, le=1000, max_digits=6, decimal_places=2)]
 
 # Clocks drift; allow a little slack before calling a time "in the future".
 FUTURE_SLACK = timedelta(minutes=5)
@@ -441,7 +443,8 @@ SupersetNumber = Annotated[int, Field(ge=1, le=25)]
 class LogIn(BaseModel):
     """A lift, either quick (weight, reps and sets: every set the same) or per set (set_details,
     from which the summary weight/reps/sets are worked out). A hold sends seconds instead of
-    reps, a carry distance. Or, for a cardio exercise, just duration_seconds."""
+    reps, a carry distance. Or, for a cardio exercise, duration_seconds and optionally
+    cardio_distance."""
 
     weight: Weight | None = None
     reps: Reps | None = None
@@ -450,6 +453,7 @@ class LogIn(BaseModel):
     sets: Sets | None = None
     set_details: SetDetails | None = None
     duration_seconds: Duration | None = None
+    cardio_distance: CardioDistance | None = None
     # Defaults to the user's unit; set it when logging a past entry in another unit.
     unit: Unit | None = None
     # Defaults to now. Set it to log a past workout.
@@ -476,8 +480,10 @@ class LogIn(BaseModel):
         quick = (self.weight, self.reps, self.seconds, self.distance, self.sets)
         if self.duration_seconds is not None:
             if self.set_details is not None or any(v is not None for v in quick):
-                raise ValueError("cardio logs duration_seconds only, not weight/reps/sets")
+                raise ValueError("cardio logs duration_seconds, not weight/reps/sets")
             return self
+        if self.cardio_distance is not None:
+            raise ValueError("cardio_distance goes with duration_seconds")
         if self.set_details is not None:
             if any(v is not None for v in quick):
                 raise ValueError("send weight/reps/sets or set_details, not both")
@@ -516,16 +522,18 @@ class LogUpdate(BaseModel):
     sets: Sets | None = None
     set_details: SetDetails | None = None
     duration_seconds: Duration | None = None
+    # null takes the distance off a cardio entry.
+    cardio_distance: CardioDistance | None = None
     unit: Unit | None = None
     performed_at: PerformedAt | None = None
 
     @model_validator(mode="after")
     def _not_both(self):
         quick = (self.weight, self.reps, self.seconds, self.distance, self.sets)
-        if self.duration_seconds is not None and (
+        if (self.duration_seconds is not None or self.cardio_distance is not None) and (
             self.set_details is not None or any(v is not None for v in quick)
         ):
-            raise ValueError("cardio logs duration_seconds only, not weight/reps/sets")
+            raise ValueError("cardio logs duration_seconds, not weight/reps/sets")
         if self.set_details is not None and any(v is not None for v in quick):
             raise ValueError("send weight/reps/sets or set_details, not both")
         if self.set_details is not None and len({s.measure for s in self.set_details}) > 1:
@@ -553,7 +561,8 @@ class LogOut(BaseModel):
     exercise_id: int
     # For a per-set entry, these three summarize set_details: the heaviest set's weight and
     # reps, and how many sets. A hold has seconds instead of reps, and a carry distance (m for
-    # kg, yd for lb). All are null for cardio, which has duration_seconds.
+    # kg, yd for lb). All are null for cardio, which has duration_seconds and maybe
+    # cardio_distance (km for kg, miles for lb).
     weight: float | None
     unit: Unit
     reps: int | None
@@ -561,6 +570,7 @@ class LogOut(BaseModel):
     distance: float | None = None
     sets: int | None
     duration_seconds: int | None = None
+    cardio_distance: float | None = None
     # Empty for a quick entry (every set the same).
     set_details: list[SetOut]
     performed_at: datetime

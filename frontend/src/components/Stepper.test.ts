@@ -31,6 +31,19 @@ describe("Stepper", () => {
     w.unmount();
   });
 
+  it("an optional field starts empty, steps from 0 and empties again at 0", async () => {
+    const w = stepper({ label: "Distance (km)", modelValue: NaN, step: 0.5, optional: true });
+    expect(w.get("input").element.value).toBe("");
+    expect(w.get("input").attributes("placeholder")).toBe("Optional");
+    await w.get('button[aria-label^="Less"]').trigger("click");
+    expect(w.props("modelValue")).toBeNaN();
+    await w.get('button[aria-label^="More"]').trigger("click");
+    expect(w.props("modelValue")).toBe(0.5);
+    await w.get('button[aria-label^="Less"]').trigger("click");
+    expect(w.props("modelValue")).toBeNaN();
+    w.unmount();
+  });
+
   it("takes typed numbers and labels the field", async () => {
     const w = stepper();
     const input = w.get("input");

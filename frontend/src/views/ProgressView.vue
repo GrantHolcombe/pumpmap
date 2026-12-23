@@ -16,11 +16,15 @@ import { api, type Exercise } from "../lib/api";
 import {
   CARDIO,
   CARDIO_METRICS,
+  cardioDistanceUnit,
   CARRY_METRICS,
   dailySeries,
   distanceUnit,
+  formatCardioDistance,
+  formatClock,
   formatDistance,
   formatDuration,
+  formatPace,
   formatWeight,
   HOLD_METRICS,
   measureOf,
@@ -51,13 +55,13 @@ onMounted(async () => {
   }
 });
 
-// Cardio charts minutes per day; holds their longest hold or weight; carries their weight or
+// Cardio charts minutes per day, and distance and pace once an entry has a distance; holds their longest hold or weight; carries their weight or
 // longest carry; lifts a weight metric.
 const cardio = computed(() => exercise.value?.muscle_group === CARDIO);
 const measure = computed(() => measureOf(exercise.value));
 const metrics = computed(() =>
   cardio.value
-    ? CARDIO_METRICS
+    ? CARDIO_METRICS.filter((m) => m.value === "minutes" || logs.value.some((e) => e.cardio_distance))
     : measure.value === "time"
       ? HOLD_METRICS
       : measure.value === "distance"
@@ -68,21 +72,30 @@ function format(value: number): string {
   if (metric.value === "minutes") return formatDuration(value * 60);
   if (metric.value === "hold") return formatDuration(value);
   if (metric.value === "distance") return formatDistance(value, unit.value);
+  if (metric.value === "cardioDistance") return formatCardioDistance(value, unit.value);
+  if (metric.value === "pace") return formatPace(value, unit.value);
   return formatWeight(value, unit.value);
 }
-// The hint's "in lb" (or yd for a carry's distance); times need none.
-const hintUnit = computed(() =>
-  metric.value === "minutes" || metric.value === "hold"
-    ? ""
-    : `, in ${metric.value === "distance" ? distanceUnit(unit.value) : unit.value}`,
-);
+// The hint's "in lb" (or yd for a carry's distance, mi for cardio's); times need none.
+const hintUnit = computed(() => {
+  if (metric.value === "minutes" || metric.value === "hold") return "";
+  if (metric.value === "distance") return `, in ${distanceUnit(unit.value)}`;
+  if (metric.value === "cardioDistance") return `, in ${cardioDistanceUnit(unit.value)}`;
+  if (metric.value === "pace") return `, in minutes per ${cardioDistanceUnit(unit.value)} (higher on the chart is faster)`;
+  return `, in ${unit.value}`;
+});
 
 // Bodyweight and assisted exercises chart the load moved, using each day's weigh-in.
 const weighIns = useWeighIns();
 const series = computed(() =>
   dailySeries(withLoad(logs.value, () => exercise.value, weighIns.value), metric.value, unit.value),
 );
-const best = computed(() => Math.max(0, ...series.value.map((p) => p.value)));
+// A lower pace is a better one, so its chart is upside down: up is always progress.
+const lowerIsBetter = computed(() => metric.value === "pace");
+const best = computed(() => {
+  const values = series.value.map((p) => p.value);
+  return lowerIsBetter.value ? Math.min(...values) : Math.max(0, ...values);
+});
 const change = computed(() => {
   const s = series.value;
   return s.length > 1 ? s.at(-1)!.value - s[0]!.value : 0;
@@ -118,7 +131,7 @@ const chartData = computed(() => {
         pointHoverRadius: 6,
         borderWidth: 3,
         tension: 0.25,
-        fill: true,
+        fill: "start", // down to the bottom, whichever way up the scale is
       },
     ],
   };
@@ -137,7 +150,14 @@ const chartOptions = computed(() => {
     },
     scales: {
       x: { ticks: { color: muted, maxRotation: 0, autoSkipPadding: 12 }, grid: { display: false } },
-      y: { ticks: { color: muted }, grid: { color: grid } },
+      y: {
+        reverse: lowerIsBetter.value,
+        ticks: {
+          color: muted,
+          ...(lowerIsBetter.value ? { callback: (v: string | number) => formatClock(Number(v)) } : {}),
+        },
+        grid: { color: grid },
+      },
     },
   };
 });
@@ -167,7 +187,7 @@ const chartOptions = computed(() => {
         </div>
         <div class="card">
           <span class="muted">Since first log</span>
-          <strong :class="{ up: change > 0 }">{{ change > 0 ? "+" : change < 0 ? "−" : "" }}{{ format(Math.abs(change)) }}</strong>
+          <strong :class="{ up: lowerIsBetter ? change < 0 : change > 0 }">{{ change > 0 ? "+" : change < 0 ? "−" : "" }}{{ format(Math.abs(change)) }}</strong>
         </div>
         <div class="card">
           <span class="muted">Sessions</span>

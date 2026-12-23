@@ -139,3 +139,76 @@ def test_custom_exercise_without_logs_can_switch(client, signed_in):
         f"/api/exercises/{made['id']}", json={"muscle_group": "Cardio"}, headers=headers
     )
     assert res.status_code == 200
+
+
+def test_distance_is_optional_and_editable(client, signed_in):
+    headers = signed_in()
+    url = f"/api/exercises/{exercise(client, headers, 'Treadmill')['id']}/logs"
+
+    timed = client.post(url, json={"duration_seconds": 1500}, headers=headers).json()
+    assert timed["cardio_distance"] is None
+
+    res = client.post(
+        url,
+        json={"duration_seconds": 1500, "cardio_distance": 5, "unit": "kg"},
+        headers=headers,
+    )
+    assert res.status_code == 201
+    run = res.json()
+    assert (run["cardio_distance"], run["duration_seconds"], run["unit"]) == (5, 1500, "kg")
+    assert run["distance"] is None  # that one is a carry's
+
+    log = f"/api/logs/{run['id']}"
+    # A new time (all an app from before distances sends) leaves the distance alone.
+    fixed = client.patch(log, json={"duration_seconds": 1440}, headers=headers).json()
+    assert (fixed["duration_seconds"], fixed["cardio_distance"]) == (1440, 5)
+    fixed = client.patch(log, json={"cardio_distance": 5.25}, headers=headers).json()
+    assert (fixed["duration_seconds"], fixed["cardio_distance"]) == (1440, 5.25)
+    # null takes it off; the time still can't be empty.
+    fixed = client.patch(log, json={"cardio_distance": None}, headers=headers).json()
+    assert (fixed["duration_seconds"], fixed["cardio_distance"]) == (1440, None)
+    assert client.patch(log, json={"duration_seconds": None}, headers=headers).status_code == 422
+
+
+@pytest.mark.parametrize("distance", [0, -1, 1000.01, 5.123])
+def test_distance_bounds(client, signed_in, distance):
+    headers = signed_in()
+    url = f"/api/exercises/{exercise(client, headers, 'Treadmill')['id']}/logs"
+    body = {"duration_seconds": 1500, "cardio_distance": distance}
+    assert client.post(url, json=body, headers=headers).status_code == 422
+
+
+def test_distance_needs_a_cardio_entry(client, signed_in):
+    headers = signed_in()
+    treadmill = f"/api/exercises/{exercise(client, headers, 'Treadmill')['id']}/logs"
+    bench = f"/api/exercises/{exercise(client, headers, 'Bench Press')['id']}/logs"
+    lift = {"weight": 135, "reps": 8, "sets": 3}
+
+    # Not without a time, nor on a lift, new or edited.
+    assert client.post(treadmill, json={"cardio_distance": 5}, headers=headers).status_code == 422
+    assert (
+        client.post(bench, json={**lift, "cardio_distance": 5}, headers=headers).status_code == 422
+    )
+    entry = client.post(bench, json=lift, headers=headers).json()
+    res = client.patch(f"/api/logs/{entry['id']}", json={"cardio_distance": 5}, headers=headers)
+    assert res.status_code == 422
+    # The table's check backs that up.
+    with get_engine().connect() as conn:
+        with pytest.raises(IntegrityError):
+            conn.execute(text("UPDATE log_entry SET cardio_distance = 5"))
+        conn.rollback()
+
+
+def test_distance_in_the_export(client, signed_in):
+    headers = signed_in()
+    url = f"/api/exercises/{exercise(client, headers, 'Treadmill')['id']}/logs"
+    for unit in ("kg", "lb"):
+        body = {"duration_seconds": 1500, "cardio_distance": 5, "unit": unit}
+        client.post(url, json=body, headers=headers)
+    client.post(url, json={"duration_seconds": 600}, headers=headers)
+
+    entries = client.get("/api/me/export", headers=headers).json()["entries"]
+    got = [(e["distance"], e["distance_unit"], e["duration_seconds"]) for e in entries]
+    assert sorted(got, key=str) == sorted(
+        [(5, "km", 1500), (5, "mi", 1500), (None, None, 600)], key=str
+    )

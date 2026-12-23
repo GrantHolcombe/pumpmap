@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Edit a logged entry: fix a typo, switch between quick and per set, or move it to another day.
-// The weight stays in the unit the entry was logged in. A cardio entry edits its minutes; a
-// hold its seconds and a carry its distance, where a lift has reps.
+// The weight stays in the unit the entry was logged in. A cardio entry edits its time
+// and distance; a hold its seconds and a carry its distance, where a lift has reps.
 import { computed, ref, watch } from "vue";
 import type { LogBody } from "../lib/api";
 import {
@@ -10,12 +10,18 @@ import {
   amountLabel,
   amountOf,
   atDay,
+  cardioDistanceOf,
+  cardioDistanceUnit,
+  cardioSeconds,
   dayKey,
   isCardio,
   makeSet,
+  MAX_CARDIO_DISTANCE,
   setMeasure,
   setsOf,
   summarizeSets,
+  validCardioDistance,
+  validCardioTime,
   validSets,
   weightLabel,
   weightStep,
@@ -57,8 +63,8 @@ const setRows = ref<SetValues[]>([]);
 const day = ref("");
 const cardio = computed(() => (props.entry ? isCardio(props.entry) : false));
 const minutes = ref(0);
-// Whole minutes on the form; an untouched value keeps the entry's exact seconds.
-const roundedMinutes = (seconds: number) => Math.max(1, Math.round(seconds / 60));
+const seconds = ref(0);
+const distance = ref(NaN); // cardio's, optional: NaN when empty
 
 watch(
   () => props.entry,
@@ -67,7 +73,9 @@ watch(
     weight.value = entry.weight ?? 0;
     amount.value = amountOf(entry) || 1;
     sets.value = entry.sets ?? 1;
-    minutes.value = roundedMinutes(entry.duration_seconds ?? 60);
+    minutes.value = Math.floor((entry.duration_seconds ?? 60) / 60);
+    seconds.value = (entry.duration_seconds ?? 60) % 60;
+    distance.value = entry.cardio_distance ?? NaN;
     setRows.value = entry.set_details.map((s) => ({ ...s }));
     mode.value = entry.set_details.length ? "sets" : "quick";
     day.value = dayKey(entry.performed_at);
@@ -88,12 +96,11 @@ function switchMode(next: "quick" | "sets") {
   mode.value = next;
 }
 
-const validMinutes = (m: number) => Number.isInteger(m) && m >= 1 && m <= 1440;
 const valid = computed(
   () =>
     Boolean(day.value) &&
     (cardio.value
-      ? validMinutes(minutes.value)
+      ? validCardioTime(minutes.value, seconds.value) && validCardioDistance(distance.value)
       : mode.value === "sets"
         ? validSets(setRows.value, measure.value)
         : validSets([makeSet(weight.value, measure.value, amount.value)], measure.value)),
@@ -104,9 +111,8 @@ function save() {
   // Keep the entry's own time of day; only the date moves.
   const performed_at = atDay(day.value, new Date(props.entry.performed_at));
   if (cardio.value) {
-    const seconds = props.entry.duration_seconds ?? 0;
-    const duration_seconds = minutes.value === roundedMinutes(seconds) ? seconds : minutes.value * 60;
-    emit("save", { duration_seconds, performed_at });
+    const duration_seconds = cardioSeconds(minutes.value, seconds.value);
+    emit("save", { duration_seconds, cardio_distance: cardioDistanceOf(distance.value), performed_at });
     return;
   }
   emit(
@@ -127,7 +133,18 @@ function save() {
     @close="emit('cancel')"
   >
     <form v-if="entry" id="edit-entry" class="stack fields" @submit.prevent="save">
-      <Stepper v-if="cardio" v-model="minutes" label="Minutes" :step="5" :min="1" :max="1440" />
+      <template v-if="cardio">
+        <Stepper v-model="minutes" label="Minutes" :step="5" :max="1440" />
+        <Stepper v-model="seconds" label="Seconds" :step="5" :max="59" />
+        <Stepper
+          v-model="distance"
+          :label="`Distance (${cardioDistanceUnit(entry.unit)})`"
+          :step="0.5"
+          :max="MAX_CARDIO_DISTANCE"
+          decimals
+          optional
+        />
+      </template>
       <template v-else>
         <div class="segmented" role="group" aria-label="How this entry was logged">
           <button type="button" :aria-pressed="mode === 'quick'" @click="switchMode('quick')">

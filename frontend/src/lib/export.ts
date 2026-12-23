@@ -13,10 +13,10 @@ export interface ExportedEntry {
   unit: "lb" | "kg";
   weight: number | null;
   reps: number | null;
-  /** A hold's seconds or a carry's distance (per set), instead of reps. */
+  /** A hold's seconds or a carry's distance (per set), instead of reps; or how far cardio went. */
   seconds?: number | null;
   distance?: number | null;
-  distance_unit?: "m" | "yd" | null;
+  distance_unit?: "m" | "yd" | "km" | "mi" | null;
   sets: number | null;
   duration_seconds: number | null;
   set_details: {
@@ -92,7 +92,7 @@ export const CSV_HEADER = [
   "Set type",
   "RPE",
   "Note",
-  // Holds and carries (2026-12-15), at the end for the same reason.
+  // Holds and carries (2026-12-15; cardio's distance too, 2026-12-23), at the end for the same reason.
   "Hold (seconds)",
   "Distance",
   "Distance unit",
@@ -134,7 +134,8 @@ export function entryRows(entry: ExportedEntry, timeZone?: string): Cell[][] {
   const [date, time] = localParts(entry.performed_at, timeZone);
   const start = [date, time, entry.exercise, entry.muscle_group, entry.equipment, entry.workout];
   if (entry.duration_seconds !== null) {
-    return [[...start, null, null, null, null, entry.duration_seconds, null, null, null, null, null, null]];
+    const distance = [entry.distance ?? null, entry.distance_unit ?? null];
+    return [[...start, null, null, null, null, entry.duration_seconds, null, null, null, null, ...distance]];
   }
   const sets = entry.set_details.length
     ? entry.set_details

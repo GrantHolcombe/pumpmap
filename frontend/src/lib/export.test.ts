@@ -57,6 +57,18 @@ describe("entryRows", () => {
     ]);
   });
 
+  it("gives cardio one row, with its distance if it has one", () => {
+    const run = { exercise: "Treadmill", equipment: "Machine", muscle_group: "Cardio", weight: null, reps: null, sets: null };
+    const start = ["2026-12-03", "02:30", "Treadmill", "Cardio", "Machine", null];
+    const none = [null, null, null, null];
+    expect(entryRows(entry({ ...run, duration_seconds: 1500, distance: 5, distance_unit: "km" }), tz)).toEqual([
+      [...start, ...none, 1500, ...none, 5, "km"],
+    ]);
+    expect(entryRows(entry({ ...run, duration_seconds: 1500 }), tz)).toEqual([
+      [...start, ...none, 1500, ...none, null, null],
+    ]);
+  });
+
   it("gives a per-set entry its own sets, in the workout", () => {
     const rows = entryRows(
       entry({ workout: "Push", weight: 205, reps: 3, sets: 2, set_details: [{ weight: 95, reps: 10, kind: "warmup" }, { weight: 205, reps: 3, rpe: 8.5, note: "belt" }] }),

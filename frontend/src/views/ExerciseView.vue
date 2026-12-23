@@ -34,16 +34,23 @@ import {
   amountOf,
   atDay,
   CARDIO,
-  compareTime,
+  cardioDistanceOf,
+  cardioDistanceUnit,
+  cardioSeconds,
+  compareCardio,
   compareToLast,
   convert,
+  convertCardioDistance,
   convertDistance,
   dayKey,
   describeDiff,
   entryBefore,
   formatDay,
   formatEntry,
+  formatPace,
+  liftMetrics,
   makeSet,
+  MAX_CARDIO_DISTANCE,
   measureOf,
   setExtras,
   mergeById,
@@ -53,6 +60,8 @@ import {
   setsOf,
   summarizeSets,
   today,
+  validCardioDistance,
+  validCardioTime,
   validSets,
   weightStep,
   weightLabel,
@@ -152,10 +161,11 @@ const quick = (): QuickValues => ({
   [AMOUNT_FIELD[measure.value]]: amount.value,
 });
 const setRows = ref<SetValues[]>([]);
-// Cardio exercises log a time, in whole minutes on the form (seconds to the API).
+// Cardio exercises log a time, in minutes and seconds on the form, and optionally a distance (NaN when empty).
 const cardio = computed(() => exercise.value?.muscle_group === CARDIO);
 const minutes = ref(30);
-const validMinutes = (m: number) => Number.isInteger(m) && m >= 1 && m <= 1440;
+const seconds = ref(0);
+const distance = ref(NaN);
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -260,7 +270,7 @@ function addWarmups(warmups: SetValues[]) {
 
 const formValid = computed(() =>
   cardio.value
-    ? validMinutes(minutes.value)
+    ? validCardioTime(minutes.value, seconds.value) && validCardioDistance(distance.value)
     : mode.value === "sets"
       ? validSets(setRows.value, measure.value)
       : validSets([makeSet(weight.value, measure.value, amount.value)], measure.value),
@@ -319,11 +329,20 @@ const loaded = computed(() => withLoad(entries.value, () => exercise.value, weig
 const records = computed(() => personalRecords(loaded.value));
 const recordText = (kinds: PRKind[]) => kinds.map((k) => prLabel(k, exercise.value)).join(", ");
 
+const cardioFields = () => ({
+  duration_seconds: cardioSeconds(minutes.value, seconds.value),
+  cardio_distance: cardioDistanceOf(distance.value),
+});
+const pace = computed(() => {
+  const { pace } = liftMetrics(lift.value, unit.value);
+  return pace && formValid.value ? formatPace(pace, unit.value) : "";
+});
+
 // The lift (or cardio time) on the form, compared with the entries before the day it's being
 // logged for.
 const formLift = computed(() =>
   cardio.value
-    ? { weight: null, unit: unit.value, reps: null, sets: null, duration_seconds: minutes.value * 60 }
+    ? { weight: null, unit: unit.value, reps: null, sets: null, ...cardioFields() }
     : {
         unit: unit.value,
         reps: null,
@@ -353,13 +372,13 @@ const previous = computed(() => {
   const sets = workingSets(setsOf(prev)).slice(0, workingSets(setsOf(lift.value)).length);
   return sets.length ? { ...prev, reps: null, ...wholeLift(sets) } : prev;
 });
-// Lifts: est. 1RM and volume against last time. Cardio: longer is better.
+// Lifts: est. 1RM and volume against last time. Cardio: farther, then faster, or just longer.
 const comparison = computed(() => {
   const prev = previous.value;
   if (!prev) return null;
   if (cardio.value) {
     if (prev.duration_seconds == null) return null; // an old lift entry, before a type change
-    return compareTime(minutes.value * 60, prev);
+    return compareCardio(lift.value, prev);
   }
   const c = compareToLast(lift.value, prev);
   return { status: c.status, text: describeDiff(c, unit.value) };
@@ -405,7 +424,13 @@ function prefill() {
   // opens quick. With no history, the mode from Settings applies (see `mode` above).
   const prev = last.value;
   if (cardio.value) {
-    if (prev?.duration_seconds) minutes.value = Math.max(1, Math.round(prev.duration_seconds / 60));
+    if (prev?.duration_seconds) {
+      minutes.value = Math.floor(prev.duration_seconds / 60);
+      seconds.value = prev.duration_seconds % 60;
+    }
+    distance.value = prev?.cardio_distance
+      ? round(convertCardioDistance(prev.cardio_distance, prev.unit, unit.value))
+      : NaN;
     return;
   }
   const field = AMOUNT_FIELD[measure.value];
@@ -495,7 +520,7 @@ async function save() {
   try {
     const body = {
       ...(cardio.value
-        ? { duration_seconds: minutes.value * 60 }
+        ? cardioFields()
         : mode.value === "sets" || superset.value !== null
           ? { set_details: formSets().map((x) => ({ ...x })) }
           : quick()),
@@ -705,7 +730,7 @@ const time = (iso: string) =>
         <strong>{{ formatEntry(last) }}</strong>
         <small v-for="x in setExtras(last)" :key="x" class="muted set-extra">{{ x }}</small>
       </template>
-      <span v-else-if="cardio" class="muted">No logs yet. Log your time; longer than last time is progress.</span>
+      <span v-else-if="cardio" class="muted">No logs yet. Log your time, and how far you went if you like.</span>
       <span v-else class="muted">No logs yet. Your first entry sets the baseline.</span>
     </section>
 
@@ -740,7 +765,21 @@ const time = (iso: string) =>
     </section>
 
     <form v-show="!confirmed" class="stack log-form" @submit.prevent="save">
-      <Stepper v-if="cardio" v-model="minutes" label="Minutes" :step="5" :min="1" :max="1440" />
+      <template v-if="cardio">
+        <div class="pair">
+          <Stepper v-model="minutes" label="Minutes" :step="5" :max="1440" />
+          <Stepper v-model="seconds" label="Seconds" :step="5" :max="59" />
+        </div>
+        <Stepper
+          v-model="distance"
+          :label="`Distance (${cardioDistanceUnit(unit)})`"
+          :step="0.5"
+          :max="MAX_CARDIO_DISTANCE"
+          decimals
+          optional
+        />
+        <p v-if="pace" class="muted pace">Pace <strong>{{ pace }}</strong></p>
+      </template>
       <div v-else class="segmented" role="group" aria-label="How to log">
         <button type="button" :aria-pressed="mode === 'quick'" @click="switchMode('quick')">
           Quick
@@ -1115,6 +1154,14 @@ const time = (iso: string) =>
 .set-extra {
   display: block;
   overflow-wrap: anywhere;
+}
+.pace {
+  margin: 0;
+  text-align: center;
+}
+.pace strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
 }
 .log-form {
   margin-top: 16px;

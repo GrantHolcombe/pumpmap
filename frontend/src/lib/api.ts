@@ -157,8 +157,11 @@ export interface ExerciseFields {
 }
 
 /** A lift, quick (weight, sets and reps, or a hold's seconds, or a carry's distance) or per set;
- * or, for a Cardio exercise, a time. */
-export type LogBody = QuickValues | { set_details: SetValues[] } | { duration_seconds: number };
+ * or, for a Cardio exercise, a time and maybe a distance (null: none). */
+export type LogBody =
+  | QuickValues
+  | { set_details: SetValues[] }
+  | { duration_seconds: number; cardio_distance?: number | null };
 
 export type EntryWithExercise = LogEntry & { exercise: Exercise };
 

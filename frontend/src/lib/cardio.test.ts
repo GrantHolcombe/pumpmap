@@ -1,16 +1,19 @@
-// Cardio entries log a time (duration_seconds) instead of weight × reps × sets.
+// Cardio entries log a time (duration_seconds) and maybe a distance, not weight × reps × sets.
 import { describe, expect, it } from "vitest";
 import {
-  compareTime,
+  compareCardio,
   dailySeries,
   formatDuration,
   formatEntry,
   formatShort,
   isCardio,
+  cardioDistanceOf,
   liftMetrics,
   matches,
   personalRecords,
   setsOf,
+  validCardioDistance,
+  validCardioTime,
   wouldSetRecords,
   type LogEntry,
 } from "./lifting";
@@ -59,13 +62,16 @@ describe("cardio entries", () => {
     expect(formatDuration(750)).toBe("12 min 30 s");
     expect(formatDuration(3900)).toBe("1 h 5 min");
     expect(formatDuration(7200)).toBe("2 h");
+    expect(formatDuration(3930)).toBe("1 h 5 min 30 s");
+    expect(formatDuration(3630)).toBe("1 h 30 s");
+    expect(formatDuration(0)).toBe("0 s");
     expect(formatEntry(run(30))).toBe("30 min");
     expect(formatShort(run(90))).toBe("1 h 30 min");
   });
 
   it("have no sets, volume or weight; just minutes", () => {
     expect(setsOf(run(30))).toEqual([]);
-    expect(liftMetrics(run(30), "kg")).toEqual({ top: 0, e1rm: 0, volume: 0, minutes: 30, hold: 0, distance: 0 });
+    expect(liftMetrics(run(30), "kg")).toEqual({ top: 0, e1rm: 0, volume: 0, minutes: 30, hold: 0, distance: 0, cardioDistance: 0, pace: 0 });
   });
 
   it("chart total minutes per day", () => {
@@ -78,6 +84,18 @@ describe("cardio entries", () => {
       { day: "2026-11-23", value: 35 },
       { day: "2026-11-25", value: 30 },
     ]);
+  });
+
+  it("chart times to the second", () => {
+    const [point] = dailySeries([run(1477 / 60)], "minutes", "lb");
+    expect(formatDuration(point!.value * 60)).toBe("24 min 37 s");
+  });
+
+  it("take whole minutes and seconds, 1 s to 24 h, with empty seconds as 0", () => {
+    const valid = [[24, 37], [30, NaN], [0, 45], [1440, 0]] as const;
+    const invalid = [[0, 0], [NaN, 30], [24, 60], [24, 1.5], [1.5, 0], [-1, 30], [1440, 1]] as const;
+    expect(valid.every(([m, s]) => validCardioTime(m, s))).toBe(true);
+    expect(invalid.some(([m, s]) => validCardioTime(m, s))).toBe(false);
   });
 
   it("set a record for the longest time, never for weight", () => {
@@ -93,9 +111,9 @@ describe("cardio entries", () => {
   });
 
   it("compare with last time: longer is better", () => {
-    expect(compareTime(1800, run(25))).toEqual({ status: "beat", text: "+5 min" });
-    expect(compareTime(1500, run(25))).toEqual({ status: "match", text: "same time" });
-    expect(compareTime(1350, run(25))).toEqual({ status: "below", text: "−2 min 30 s" });
+    expect(compareCardio(run(30), run(25))).toEqual({ status: "beat", text: "+5 min" });
+    expect(compareCardio(run(25), run(25))).toEqual({ status: "match", text: "same time" });
+    expect(compareCardio(run(22.5), run(25))).toEqual({ status: "below", text: "−2 min 30 s" });
   });
 
   it("queue offline like any entry", () => {
@@ -112,6 +130,87 @@ describe("cardio entries", () => {
 
   it("get no quick-pick weights", () => {
     expect(quickWeights({ equipment: "Machine", muscle_group: "Cardio" }, "lb", [run(30)])).toEqual([]);
+  });
+});
+
+describe("cardio with a distance", () => {
+  const went = (km: number, minutes: number, day?: string) =>
+    run(minutes, day, { unit: "kg", cardio_distance: km });
+  const miles = (mi: number, minutes: number, day?: string) => run(minutes, day, { cardio_distance: mi });
+
+  it("shows its pace: 5 km in 25 min is 5:00 /km", () => {
+    expect(formatEntry(went(5, 25))).toBe("5 km in 25 min · 5:00 /km");
+    expect(formatShort(went(5, 25))).toBe("5 km in 25 min");
+    expect(formatEntry(miles(3.1, 25))).toBe("3.1 mi in 25 min · 8:04 /mi");
+    // Seconds round into the minute, never "4:60".
+    expect(formatEntry(went(1, 299.6 / 60))).toContain("5:00 /km");
+  });
+
+  it("sets records for distance and pace, from the first entry that has a distance", () => {
+    const timed = run(20, "2026-11-19", { unit: "kg" });
+    const first = went(5, 20, "2026-11-20"); // nothing to beat yet
+    const faster = went(4, 15, "2026-11-21");
+    const farther = went(6, 30, "2026-11-22");
+    const records = personalRecords([timed, first, faster, farther]);
+    expect([...records]).toEqual([
+      [faster.id, ["pace"]],
+      [farther.id, ["time", "farthest"]],
+    ]);
+    expect(wouldSetRecords(went(5, 10), [timed])).toEqual([]);
+    expect(wouldSetRecords(went(5, 19), [timed, first])).toEqual(["pace"]);
+    expect(wouldSetRecords(run(10), [timed, first])).toEqual([]); // no distance, no pace record
+  });
+
+  it("doesn't make a record of switching units, but does of 0.01 more", () => {
+    expect(wouldSetRecords(miles(3.11, 25), [went(5, 25)])).toEqual([]); // 5 km as the form converts it
+    expect(wouldSetRecords(went(4.83, 25), [miles(3, 25)])).toEqual([]);
+    expect(wouldSetRecords(went(5.01, 25.05), [went(5, 25)])).toContain("farthest");
+    expect(compareCardio(miles(3.11, 25), went(5, 25)).status).toBe("match");
+  });
+
+  it("compares with last time: farther, then faster, wins over longer", () => {
+    expect(compareCardio(went(5, 24), went(5, 25))).toEqual({
+      status: "beat",
+      text: "same distance · 0:12 /km faster",
+    });
+    expect(compareCardio(went(5, 26), went(5, 25))).toMatchObject({ status: "below" });
+    expect(compareCardio(went(5.5, 33), went(5, 25))).toEqual({
+      status: "beat",
+      text: "+0.5 km · 1:00 /km slower",
+    });
+    expect(compareCardio(went(4, 20), went(5, 25))).toEqual({ status: "below", text: "−1 km · same pace" });
+    expect(compareCardio(went(5, 25), went(5, 25))).toEqual({
+      status: "match",
+      text: "same distance · same pace",
+    });
+    // Only one has a distance: the times are all there is to compare.
+    expect(compareCardio(went(5, 30), run(25))).toEqual({ status: "beat", text: "+5 min" });
+  });
+
+  it("charts the day's distance and its fastest pace, only for days with a distance", () => {
+    const log = [
+      went(5, 25, "2026-11-23"),
+      went(2.11, 12, "2026-11-23"),
+      run(30, "2026-11-24", { unit: "kg" }),
+      miles(2, 20, "2026-11-25"),
+    ];
+    expect(dailySeries(log, "cardioDistance", "kg")).toEqual([
+      { day: "2026-11-23", value: 7.11 },
+      { day: "2026-11-25", value: 3.22 },
+    ]);
+    expect(dailySeries(log, "pace", "kg").map((p) => p.value)).toEqual([300, 372.8]);
+  });
+
+  it("queues offline with its distance", () => {
+    const body = { duration_seconds: 1500, cardio_distance: 5, performed_at: "2026-11-23T12:00:00Z", client_id: "c2" };
+    const queued = toEntry({ client_id: "c2", user_id: 1, exercise_id: 7, unit: "kg", body });
+    expect(formatEntry(queued)).toBe("5 km in 25 min · 5:00 /km");
+  });
+
+  it("takes an empty field or 0 as no distance", () => {
+    expect([NaN, 0, 5].map(cardioDistanceOf)).toEqual([null, null, 5]);
+    expect([NaN, 0, 0.01, 42.2, 1000].every(validCardioDistance)).toBe(true);
+    expect([-1, 5.123, 1000.01].some(validCardioDistance)).toBe(false);
   });
 });
 
