@@ -193,6 +193,23 @@ def test_merge_moves_everyones_history(tmp_path, real_rows, client, signed_in):
     assert client.get(f"/api/exercises/{extra}/logs", headers=alice).json() == []
 
 
+def test_merge_ungroups_a_superset_that_had_both(tmp_path, real_rows, client, signed_in):
+    alice = signed_in()
+    extra = exercise_id(client, alice, "One-Arm Medicine Ball Slam")
+    kept = exercise_id(client, alice, "Medicine Ball Slam")
+    body = {
+        "name": "Slams",
+        "exercise_ids": [extra, kept],
+        "supersets": [{"first": 1, "size": 2, "rounds": 3}],
+    }
+    routine = client.post("/api/routines", json=body, headers=alice).json()["id"]
+    rows = [r for r in real_rows if r.name != "One-Arm Medicine Ball Slam"]
+    write_catalog(tmp_path, rows, merges=[("One-Arm Medicine Ball Slam", "Medicine Ball Slam")])
+    run(tmp_path)
+    opened = client.get(f"/api/routines/{routine}", headers=alice).json()["exercises"]
+    assert [(e["id"], e["superset"], e["rounds"]) for e in opened] == [(kept, None, None)] * 2
+
+
 @pytest.mark.parametrize(
     "old, into, message",
     [

@@ -158,7 +158,9 @@ custom exercise's logs and routine places to the catalog exercise and deletes th
 .venv\Scripts\python -m app.fold 12 34 --apply  # do it
 ```
 
-It refuses a fold when the measure (reps, time, distance) or body weight settings differ, since
-the logged numbers would mean something else; add `--force` after a look. Ids go on the command
+It refuses a fold when the equipment, measure (reps, time, distance) or body weight settings
+differ, since the logged numbers would mean something else; add `--force` after a look. A custom
+saved as "Other" may fold into any equipment, so check the preview, which shows both. A superset
+that would end up with the same exercise twice is ungrouped (a catalog merge does the same). Ids go on the command
 line, never in a committed file (the repo is public). Run it against dev first, then production
 the same way as the catalog sync.

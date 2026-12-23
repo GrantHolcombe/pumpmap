@@ -285,7 +285,8 @@ erDiagram
     (`exercise_source_id`) keeps one dataset entry to one row. `imported` is true for the rows
     the import added (not our own, matched or not), so search ranks our own first. Both come
     from the CSV; custom exercises leave them unset. `python -m app.fold` folds a custom exercise
-    into the catalog one that now covers it, moving its `log_entry` and `routine_exercise` rows.
+    into the catalog one that now covers it, moving its `log_entry` and `routine_exercise` rows;
+    a superset that would then hold the same exercise twice is ungrouped.
   - Unique names: partial indexes `exercise_catalog_name` on `lower(name)` for the catalog and
     `exercise_user_name` on `(user_id, lower(name))` for custom ones. A custom exercise may share
     a catalog name.
