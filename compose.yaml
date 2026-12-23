@@ -1,11 +1,11 @@
 # The local test database: the same Postgres CI uses. Start it with `docker compose up -d --wait`.
 # Only this PC can reach it and it only holds made-up test data, so its password isn't a secret.
-# Pulled from Amazon's public mirror of the official image, like CI (checks.yml).
+# The official image from Docker Hub, like CI (checks.yml).
 # The data lives in memory: stopping the container empties it, and the tests rebuild it.
 name: pumpmap
 services:
   test-db:
-    image: public.ecr.aws/docker/library/postgres:18
+    image: postgres:18
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
