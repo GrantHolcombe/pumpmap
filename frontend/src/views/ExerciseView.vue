@@ -28,23 +28,27 @@ import {
 } from "../lib/outbox";
 import { rest } from "../lib/rest";
 import {
+  compareForm,
+  formLift,
+  growingEntries,
+  logBody,
+  newRecords,
+  prefill,
+  previousEntry,
+  priorEntries,
+  quickSets,
+  recordsHeld,
+  roundsSoFar,
+  type LogForm,
+} from "../lib/log-form";
+import {
   amountLabel,
-  AMOUNT_FIELD,
   AMOUNT_LIMITS,
   amountOf,
   atDay,
   CARDIO,
-  cardioDistanceOf,
   cardioDistanceUnit,
-  cardioSeconds,
-  compareCardio,
-  compareToLast,
-  convert,
-  convertCardioDistance,
-  convertDistance,
   dayKey,
-  describeDiff,
-  entryBefore,
   formatDay,
   formatEntry,
   formatPace,
@@ -57,7 +61,6 @@ import {
   personalRecords,
   prLabel,
   relativeDay,
-  setsOf,
   summarizeSets,
   today,
   validCardioDistance,
@@ -65,10 +68,8 @@ import {
   validSets,
   weightStep,
   weightLabel,
-  workingSets,
   wouldSetRecords,
   DEFAULT_AMOUNT,
-  type QuickValues,
   type SetValues,
   type LogEntry,
   type PRKind,
@@ -154,12 +155,6 @@ const weight = ref(0);
 const amount = ref(DEFAULT_AMOUNT.reps);
 const sets = ref(3);
 const limits = computed(() => AMOUNT_LIMITS[measure.value]);
-/** The quick form as an entry's fields: weight, sets and the amount. */
-const quick = (): QuickValues => ({
-  weight: weight.value,
-  sets: sets.value,
-  [AMOUNT_FIELD[measure.value]]: amount.value,
-});
 const setRows = ref<SetValues[]>([]);
 // Cardio exercises log a time, in minutes and seconds on the form, and optionally a distance (NaN when empty).
 const cardio = computed(() => exercise.value?.muscle_group === CARDIO);
@@ -167,13 +162,27 @@ const minutes = ref(30);
 const seconds = ref(0);
 const distance = ref(NaN);
 
-const round = (n: number) => Math.round(n * 100) / 100;
+// The form's rules (what it opens with, compares with and sends) are in lib/log-form.ts.
+const form = computed<LogForm>(() => ({
+  unit: unit.value,
+  measure: measure.value,
+  cardio: cardio.value,
+  superset: superset.value,
+  mode: mode.value,
+  weight: weight.value,
+  amount: amount.value,
+  sets: sets.value,
+  setRows: setRows.value,
+  minutes: minutes.value,
+  seconds: seconds.value,
+  distance: distance.value,
+}));
 
 function switchMode(next: "quick" | "sets") {
   if (next === mode.value) return;
   if (next === "sets") {
     // Start with the quick numbers as that many identical sets, ready to adjust.
-    setRows.value = setsOf({ unit: unit.value, reps: null, ...quick() });
+    setRows.value = quickSets(form.value);
   } else if (setRows.value.length) {
     const top = summarizeSets(setRows.value);
     weight.value = top.weight;
@@ -201,7 +210,7 @@ function afterLogged(entry: LogEntry) {
 /** "Log another": the last entry's numbers back in the form. */
 function logAnother() {
   confirmed.value = null;
-  prefill();
+  fillForm();
 }
 
 // Quick-pick weights (lib/weights.ts). In per-set mode they fill every set
@@ -293,18 +302,11 @@ const pending = computed(() => pendingEntries(session.user?.id, props.id));
 const entries = computed(() => sortLogs([...pending.value, ...logs.value]));
 const isPending = (entry: LogEntry) => entry.id < 0;
 
-/** This superset's sets so far: the entry they're in, and any still waiting to sync. */
-const growing = computed(() =>
-  superset.value === null
-    ? []
-    : entries.value.filter(
-        (e) => e.workout_id === workoutId.value && e.superset === superset.value && e.unit === unit.value,
-      ),
-);
-const setsSoFar = computed(() => [...growing.value].reverse().flatMap((e) => setsOf(e)));
-const isGrowing = (e: LogEntry) => growing.value.some((g) => g.id === e.id);
+/** This superset's rounds so far: the entry they're in, and any still waiting to sync. */
+const growing = computed(() => growingEntries(entries.value, form.value, workoutId.value));
+const setsSoFar = computed(() => roundsSoFar(growing.value));
 
-const last = computed(() => entries.value.find((e) => !isGrowing(e)));
+const last = computed(() => priorEntries(entries.value, growing.value, null)[0]);
 
 // Group the history by day, newest first.
 const history = computed(() => {
@@ -329,10 +331,6 @@ const loaded = computed(() => withLoad(entries.value, () => exercise.value, weig
 const records = computed(() => personalRecords(loaded.value));
 const recordText = (kinds: PRKind[]) => kinds.map((k) => prLabel(k, exercise.value)).join(", ");
 
-const cardioFields = () => ({
-  duration_seconds: cardioSeconds(minutes.value, seconds.value),
-  cardio_distance: cardioDistanceOf(distance.value),
-});
 const pace = computed(() => {
   const { pace } = liftMetrics(lift.value, unit.value);
   return pace && formValid.value ? formatPace(pace, unit.value) : "";
@@ -340,124 +338,32 @@ const pace = computed(() => {
 
 // The lift (or cardio time) on the form, compared with the entries before the day it's being
 // logged for.
-const formLift = computed(() =>
-  cardio.value
-    ? { weight: null, unit: unit.value, reps: null, sets: null, ...cardioFields() }
-    : {
-        unit: unit.value,
-        reps: null,
-        ...quick(),
-        ...(mode.value === "sets" ? { set_details: setRows.value } : {}),
-        ...(superset.value === null ? {} : wholeLift([...setsSoFar.value, ...formSets()])),
-      },
-);
+const pastMoment = () => (isToday.value ? null : atDay(logDay.value));
 const lift = computed(() =>
   liftWithLoad(
-    formLift.value,
+    formLift(form.value, setsSoFar.value),
     exercise.value,
     weighIns.value,
-    isToday.value ? new Date().toISOString() : atDay(logDay.value),
+    pastMoment() ?? new Date().toISOString(),
   ),
 );
-const priorEntries = computed(() => {
-  const others = loaded.value.filter((e) => !isGrowing(e));
-  if (isToday.value) return others;
-  const moment = atDay(logDay.value);
-  return others.filter((e) => e.performed_at < moment);
-});
-const previous = computed(() => {
-  const prev = isToday.value ? priorEntries.value[0] : entryBefore(priorEntries.value, atDay(logDay.value));
-  if (!prev || superset.value === null) return prev;
-  // Partway through a superset: against the same number of sets last time.
-  const sets = workingSets(setsOf(prev)).slice(0, workingSets(setsOf(lift.value)).length);
-  return sets.length ? { ...prev, reps: null, ...wholeLift(sets) } : prev;
-});
-// Lifts: est. 1RM and volume against last time. Cardio: farther, then faster, or just longer.
-const comparison = computed(() => {
-  const prev = previous.value;
-  if (!prev) return null;
-  if (cardio.value) {
-    if (prev.duration_seconds == null) return null; // an old lift entry, before a type change
-    return compareCardio(lift.value, prev);
-  }
-  const c = compareToLast(lift.value, prev);
-  return { status: c.status, text: describeDiff(c, unit.value) };
-});
-const upcomingRecords = computed(() => wouldSetRecords(lift.value, priorEntries.value));
+const prior = computed(() => priorEntries(loaded.value, growing.value, pastMoment()));
+const previous = computed(() => previousEntry(prior.value, lift.value, superset.value, pastMoment()));
+const comparison = computed(() => compareForm(lift.value, previous.value, cardio.value));
+const upcomingRecords = computed(() => wouldSetRecords(lift.value, prior.value));
 const NUDGE = { beat: "Beats last time", match: "Matches last time", below: "Below last time" };
 
-/** The sets on the form, whichever mode it's in. */
-const formSets = () =>
-  mode.value === "sets" ? setRows.value : setsOf({ unit: unit.value, reps: null, ...quick() });
-const wholeLift = (list: SetValues[]) =>
-  list.length ? { ...summarizeSets(list), set_details: list } : { set_details: [] };
-
-/** A superset's form is the round coming up: one set. It follows last time set by set while this
- *  time matches it; after a change (more weight, say), it repeats the set just done. */
-function prefillRound() {
-  const from = last.value;
-  const before = from
-    ? workingSets(setsOf(from)).map((s) =>
-        makeSet(
-          round(convert(s.weight, from.unit, unit.value)),
-          measure.value,
-          measure.value === "distance"
-            ? round(convertDistance(s.distance ?? 0, from.unit, unit.value))
-            : amountOf(s),
-        ),
-      )
-    : [];
-  const done = workingSets(setsSoFar.value);
-  const same = done.every((s, i) => s.weight === before[i]?.weight && amountOf(s) === amountOf(before[i]!));
-  const next = (same ? before[done.length] : undefined) ?? done.at(-1);
-  weight.value = next?.weight ?? 0;
-  amount.value = next ? amountOf(next) : DEFAULT_AMOUNT[measure.value];
-  sets.value = 1;
-  mode.value = "quick";
-}
-
-function prefill() {
+function fillForm() {
   pillSet.value = null;
-  if (superset.value !== null) return prefillRound();
-  // Start from last time, so matching it is one tap and beating it is two.
-  // Last time's mode wins: a per-set last time opens per set with the same sets, a quick one
-  // opens quick. With no history, the mode from Settings applies (see `mode` above).
-  const prev = last.value;
-  if (cardio.value) {
-    if (prev?.duration_seconds) {
-      minutes.value = Math.floor(prev.duration_seconds / 60);
-      seconds.value = prev.duration_seconds % 60;
-    }
-    distance.value = prev?.cardio_distance
-      ? round(convertCardioDistance(prev.cardio_distance, prev.unit, unit.value))
-      : NaN;
-    return;
-  }
-  const field = AMOUNT_FIELD[measure.value];
-  // A distance stays in the unit it was logged in, like the weight's, converted.
-  const amountFrom = (x: SetValues | LogEntry) =>
-    measure.value === "distance" ? round(convertDistance(x.distance ?? 0, prev!.unit, unit.value)) : (x[field] ?? 0);
-  amount.value = DEFAULT_AMOUNT[measure.value];
-  if (prev && prev.weight !== null && prev[field] != null && prev.sets !== null) {
-    weight.value = round(convert(prev.weight, prev.unit, unit.value));
-    amount.value = amountFrom(prev);
-    sets.value = prev.sets;
-    if (prev.set_details.length) {
-      // Warm-ups repeat from one session to the next, so their type comes along; RPE and notes
-      // were that day's and don't.
-      setRows.value = prev.set_details.map((x) => ({
-        ...makeSet(round(convert(x.weight, prev.unit, unit.value)), measure.value, amountFrom(x)),
-        ...(x.kind ? { kind: x.kind } : {}),
-      }));
-      mode.value = "sets";
-      return;
-    }
-    mode.value = "quick";
-  }
-  if (mode.value === "sets") {
-    // Opening per set with nothing to copy: start with the quick defaults as rows.
-    setRows.value = setsOf({ unit: unit.value, reps: null, ...quick() });
-  }
+  const next = prefill(form.value, last.value, setsSoFar.value);
+  if (next.mode !== undefined) mode.value = next.mode;
+  if (next.weight !== undefined) weight.value = next.weight;
+  if (next.amount !== undefined) amount.value = next.amount;
+  if (next.sets !== undefined) sets.value = next.sets;
+  if (next.setRows !== undefined) setRows.value = next.setRows;
+  if (next.minutes !== undefined) minutes.value = next.minutes;
+  if (next.seconds !== undefined) seconds.value = next.seconds;
+  if (next.distance !== undefined) distance.value = next.distance;
 }
 
 // Steps missing = an offline copy saved before they existed (ExerciseSteps). Fetch again; on
@@ -482,7 +388,7 @@ onMounted(async () => {
     exercise.value = ex;
     // Merge, don't replace: an entry logged while this was loading must stay, exactly once.
     logs.value = sortLogs(mergeById(logs.value, history));
-    prefill();
+    fillForm();
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -505,31 +411,20 @@ watch(
 // The same exercise can be next again, on its own after a superset: same screen, fresh form.
 watch(superset, () => {
   confirmed.value = null;
-  prefill();
+  fillForm();
 });
 
 async function save() {
   error.value = "";
   saving.value = true;
   // A growing entry keeps the records its earlier rounds set; only new ones get a celebration.
-  const already = new Set(growing.value.flatMap((e) => records.value.get(e.id) ?? []));
-  const newRecords = (entry: LogEntry) => {
-    const set = records.value.get(entry.id)?.filter((k) => !already.has(k));
-    return set?.length ? set : undefined;
-  };
+  const held = recordsHeld(records.value, growing.value);
   try {
-    const body = {
-      ...(cardio.value
-        ? cardioFields()
-        : mode.value === "sets" || superset.value !== null
-          ? { set_details: formSets().map((x) => ({ ...x })) }
-          : quick()),
-      // When it was lifted, not when it reaches the server (it may wait in the queue).
-      performed_at: isToday.value ? new Date().toISOString() : atDay(logDay.value),
+    const body = logBody(form.value, {
+      performed_at: pastMoment() ?? new Date().toISOString(),
       client_id: newClientId(),
-      ...(workoutId.value ? { workout_id: workoutId.value } : {}),
-      ...(superset.value !== null ? { superset: superset.value } : {}),
-    };
+      workoutId: workoutId.value,
+    });
     let entry: LogEntry;
     try {
       // No signal at all: don't wait for a request that can't go anywhere.
@@ -540,8 +435,8 @@ async function save() {
       // Keep it on the phone and send it when there's signal (see outbox.ts).
       enqueue({ client_id: body.client_id, user_id: session.user.id, exercise_id: props.id, unit: unit.value, body });
       const queued = pending.value.find((p) => p.client_id === body.client_id);
-      const set = queued && newRecords(queued);
-      if (set && queued) celebrate(set, queued, "Saved on this phone · syncs when you have signal");
+      const set = queued ? newRecords(records.value, queued.id, held) : [];
+      if (queued && set.length) celebrate(set, queued, "Saved on this phone · syncs when you have signal");
       else showToast("Saved on this phone · syncs when you have signal");
       if (queued) afterLogged(queued);
       return;
@@ -552,8 +447,8 @@ async function save() {
       workout.value.entries = mergeById(workout.value.entries, [{ ...entry, exercise: exercise.value }]);
     }
     loadWorkout();
-    const set = newRecords(entry);
-    if (set) celebrate(set, entry);
+    const set = newRecords(records.value, entry.id, held);
+    if (set.length) celebrate(set, entry);
     else showToast(isToday.value ? "Logged" : `Logged for ${formatDay(logDay.value)}`);
     afterLogged(entry);
   } catch (e) {
