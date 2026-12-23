@@ -2,13 +2,14 @@
 
 The API runs on **AWS Lambda as a container image** (`backend/Dockerfile`, Lambda Web Adapter,
 ARM64) behind a **Lambda Function URL**, in **us-west-2** next to the Neon database. The app is
-served by a Cloudflare Worker from an S3 bucket. Three CloudFormation stacks:
+served by a Cloudflare Worker from an S3 bucket. Four CloudFormation stacks:
 
 | Stack | Template | Creates | Deployed by |
 | --- | --- | --- | --- |
 | `pumpmap-registry` | `registry.yaml` | ECR repo `pumpmap-api` (immutable tags, scan on push, keeps 10 images) and **every IAM role**: `pumpmap-github-deploy` (GitHub Actions on `main`), `pumpmap-cfn-deploy` (what CloudFormation uses for those deploys), `pumpmap-api-exec` (the running API: its own logs and its rest-alert queue, nothing else) | Grant, as root |
 | `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 5, kill switch), log group (30 days), public Function URL, SQS queue `pumpmap-rest-alerts` | Grant once (secrets), then **GitHub Actions on every deploy** |
 | `pumpmap-web` | `web.yaml` | S3 bucket for the PWA (readable only from Cloudflare) + upload rights for the deploy role | Grant, as root |
+| `pumpmap-alerts` | `alerts.yaml` | Error emails: two metric filters on the API's log group, three alarms, SNS topic `pumpmap-alerts` | Grant, as root |
 
 **Deploys are automatic.** A push to `main` that touches `backend/` runs
 `.github/workflows/deploy-api.yml`: build and push the image, migrate and sync the catalog, then
@@ -268,6 +269,49 @@ The API waits out a rest on an SQS queue, then sends the push (`backend/app/push
 
 Lambda polls the queue all the time, used or not, which counts as SQS requests: expect it to stay
 within the 1 million free a month, or cost cents past it. Emptying VapidPrivateKey turns alerts off.
+
+### 16. 🧑 Error emails
+
+Three alarms on the production API, all emailing one address:
+
+| Alarm | Trips when |
+| --- | --- |
+| `pumpmap-api-crash` | a traceback is logged: a request crashed, a caught error was logged, or the app didn't start |
+| `pumpmap-api-5xx` | a request was answered with a 5xx |
+| `pumpmap-api-lambda-errors` | Lambda itself failed: a timeout, out of memory, a failed start |
+
+1. CloudFormation (**us-west-2**) → **Create stack** → *With new resources* → `infra/alerts.yaml` →
+   stack name `pumpmap-alerts` → **AlertEmail**: your address → Submit. The address is a stack
+   parameter so it stays out of this public repo.
+2. Open AWS's "Subscription Confirmation" email and click **Confirm subscription**.
+3. Test the two log alarms by writing a fake crash and a fake 5xx to the log. In **CloudShell** (the
+   `>_` icon in the console's top bar, region us-west-2), paste:
+
+   ```bash
+   G=/aws/lambda/pumpmap-api; S=alert-test-$(date +%s); T=$(date +%s000)
+   aws logs create-log-stream --log-group-name $G --log-stream-name $S
+   aws logs put-log-events --log-group-name $G --log-stream-name $S --log-events \
+     "[{\"timestamp\":$T,\"message\":\"ALERT TEST Traceback (most recent call last)\"},{\"timestamp\":$T,\"message\":\"{\\\"type\\\":\\\"request\\\",\\\"route\\\":\\\"alert-test\\\",\\\"status\\\":500}\"}]"
+   ```
+
+4. Lambda's own metric can't be written to, so set that alarm off by hand. This tests the email; the
+   alarm goes back to OK by itself at its next check:
+
+   ```bash
+   aws cloudwatch set-alarm-state --alarm-name pumpmap-api-lambda-errors --state-value ALARM --state-reason "Alert test"
+   ```
+
+5. Expect three emails within a few minutes, and all three alarms back to **OK** soon after
+   (CloudWatch → Alarms).
+
+An alarm emails when it trips, not once per error, and emails again only after going back to OK. The
+email has the alarm's name and numbers, never log lines or user data. To see what happened, run
+[What broke](../docs/PERFORMANCE.md#what-broke). Quiet hours count as OK.
+
+**Cost:** three alarms and two custom metrics, inside CloudWatch's free 10 of each.
+
+**Pausing them** (before a load test that's meant to break things, say): CloudWatch → Alarms → select
+→ Actions → *Alarm actions* → Disable. Enable them again afterwards.
 
 ## Day to day
 
