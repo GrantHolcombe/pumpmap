@@ -13,6 +13,24 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-23: Rate limiting without Redis
+
+**Situation:** The plan was to move rate limiting to Cloudflare or Redis and add a general API limit. A
+capacity test came first: the API held 150 requests a second with no slowdown, and what gave way at 200
+was Lambda starting new copies, not the database.
+
+**Decision:**
+- **A Cloudflare rule for the general limit**, per IP address, sized from the measured ceiling.
+- **Sign-in limits stay in Postgres.**
+- **No Redis yet.** My one argument for it was the experience, so I had the agent check the other place
+  it was planned, the week summary cache, before deciding. If that ever needs it, rate limiting can follow.
+
+**Why:** The slowest of those reads spends about 24 ms in the database, so a cache would add a service, a
+secret and invalidation bugs to save almost nothing. A limit inside the app also can't protect Lambda: a
+refused request has already used a copy. The trade-off is that the limit is per address, not per person.
+
+---
+
 ## 2026-12-23: One 3D model draws every body in the app, without 3D on every screen
 
 **Situation:** The exercise demos used a 3D mannequin while the body map was a separate hand-drawn

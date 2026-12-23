@@ -68,7 +68,11 @@ async function request<T>(
     location.assign("/signin");
   }
   if (!res.ok) {
-    let message = `Something went wrong (${res.status})`;
+    // A 429 without a detail is Cloudflare's rate limiting rule or a busy Lambda; both pass quickly.
+    let message =
+      res.status === 429
+        ? "Too many requests. Wait a few seconds and try again."
+        : `Something went wrong (${res.status})`;
     try {
       const data = await res.json();
       if (typeof data.detail === "string") message = data.detail;
