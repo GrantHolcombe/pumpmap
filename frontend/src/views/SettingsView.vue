@@ -6,6 +6,7 @@ import ConfirmDialog from "../components/ConfirmDialog.vue";
 import DeleteAccountDialog from "../components/DeleteAccountDialog.vue";
 import InstallHelpDialog from "../components/InstallHelpDialog.vue";
 import PasskeySettings from "../components/PasskeySettings.vue";
+import RestAlertSettings from "../components/RestAlertSettings.vue";
 import Stepper from "../components/Stepper.vue";
 import { bodyStatsOn } from "../lib/body-stats";
 import { bodyStatsCsv, exportFileName, logCsv, saveFile } from "../lib/export";
@@ -18,6 +19,7 @@ import { clearRest, formatClock, MAX_REST, MIN_REST, REST_PRESETS, restSecondsFo
 import { LEGAL } from "../lib/legal";
 import { removeUser } from "../lib/outbox";
 import { planSummary, showsPlan } from "../lib/pro";
+import { restAlertOn, turnOffAlert } from "../lib/push";
 import { session, setUser, signOut, type BodyShape, type LogMode } from "../lib/session";
 
 const SUPPORT_EMAIL = "support@pumpmap.app";
@@ -236,8 +238,10 @@ async function deleteAccount(email: string) {
   location.replace("/signin?deleted=1");
 }
 
-function leave() {
+async function leave() {
   clearRest();
+  // While still signed in, so the API forgets this device. No signal doesn't hold it up long.
+  if (restAlertOn()) await Promise.race([turnOffAlert().catch(() => {}), wait(3000)]);
   signOut();
   // A fresh load, so the sign-in screen has no format-detection tag (lib/phone-links.ts).
   location.replace("/signin");
@@ -362,6 +366,7 @@ function leave() {
           guidelines: 30–60 s for endurance, 1–2 min for muscle size, 2–5 min for heavy strength.
         </p>
         <p v-if="restError" class="error" role="alert">{{ restError }}</p>
+        <RestAlertSettings />
       </div>
 
       <div>
@@ -505,67 +510,5 @@ function leave() {
 .presets small {
   font-size: 0.7rem;
   font-weight: 500;
-}
-/* Toggle switch: the whole row is the button, so the tap target is big. */
-.switch-row {
-  all: unset;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: var(--tap);
-  cursor: pointer;
-}
-.switch-row > span:first-child {
-  flex: 1;
-  min-width: 0;
-}
-.switch-label {
-  display: block;
-  font-weight: 600;
-}
-.switch-row small {
-  display: block;
-  font-size: 0.85rem;
-}
-.switch {
-  flex: none;
-  position: relative;
-  width: 52px;
-  height: 32px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  transition: background 0.15s;
-}
-.knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transition: transform 0.15s, background 0.15s;
-}
-.switch-row[aria-checked="true"] .switch {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.switch-row[aria-checked="true"] .knob {
-  transform: translateX(20px);
-  background: var(--accent-text);
-}
-.switch-row:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 4px;
-  border-radius: 8px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .switch,
-  .knob {
-    transition: none;
-  }
 }
 </style>

@@ -21,6 +21,10 @@ Parameters:
     Type: String
     Default: pumpmap-api
     Description: The CloudFormation stack made from api.yaml (GitHub Actions may update only it).
+  RestQueueName:
+    Type: String
+    Default: pumpmap-rest-alerts
+    Description: The SQS queue api.yaml creates for rest alerts.
 
 Resources:
   Repository:
@@ -133,7 +137,7 @@ Resources:
                     iam:PassedToService: cloudformation.amazonaws.com
 
   # The role CloudFormation uses to apply api-stack changes started by GitHub Actions. It can
-  # manage the one function, its URL, permissions and log group, and nothing in IAM except
+  # manage the one function, its URL, permissions, log group and queue, and nothing in IAM except
   # handing the function its (fixed) execution role. What the API itself may do is decided by
   # ApiExecutionRole here, which only Grant changes (this stack is deployed by hand as root).
   CfnDeployRole:
@@ -176,6 +180,38 @@ Resources:
                 Effect: Allow
                 Action: logs:DescribeLogGroups
                 Resource: "*"
+              - Sid: ItsQueue
+                Effect: Allow
+                Action:
+                  - sqs:CreateQueue
+                  - sqs:DeleteQueue
+                  - sqs:GetQueueUrl
+                  - sqs:GetQueueAttributes
+                  - sqs:SetQueueAttributes
+                  - sqs:ListQueueTags
+                  - sqs:TagQueue
+                  - sqs:UntagQueue
+                Resource: !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${RestQueueName}
+              # The link that hands the queue's messages to the function. A mapping's own name is
+              # random, so it's limited by the function it feeds instead.
+              - Sid: ConnectTheQueueToTheFunction
+                Effect: Allow
+                Action:
+                  - lambda:CreateEventSourceMapping
+                  - lambda:UpdateEventSourceMapping
+                  - lambda:DeleteEventSourceMapping
+                Resource: "*"
+                Condition:
+                  ArnEquals:
+                    lambda:FunctionArn: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${FunctionName}
+              - Sid: ReadAndTagMappings
+                Effect: Allow
+                Action:
+                  - lambda:GetEventSourceMapping
+                  - lambda:ListTags
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:event-source-mapping:*
               - Sid: GiveTheFunctionItsRole
                 Effect: Allow
                 Action: iam:PassRole
@@ -184,13 +220,14 @@ Resources:
                   StringEquals:
                     iam:PassedToService: lambda.amazonaws.com
 
-  # What the running API may do: write its own logs, nothing else (it reaches Neon and Resend
-  # over the internet with credentials from its environment, not through IAM).
+  # What the running API may do: write its own logs, and use its rest-alert queue. Nothing else
+  # (it reaches Neon and Resend over the internet with credentials from its environment, not
+  # through IAM).
   ApiExecutionRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: pumpmap-api-exec
-      Description: The PumpMap API function. Writes its own logs and nothing else.
+      Description: The PumpMap API function. Writes its own logs and uses its rest-alert queue.
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -208,6 +245,18 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${FunctionName}:*
+        - PolicyName: pumpmap-rest-alerts
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Receive and delete are for Lambda, which reads the queue with the function's role.
+              - Effect: Allow
+                Action:
+                  - sqs:SendMessage
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${RestQueueName}
 
 Outputs:
   RepositoryUri:

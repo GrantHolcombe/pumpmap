@@ -134,6 +134,27 @@ class WebauthnChallenge(Base):
     )
 
 
+class PushSubscription(Base):
+    """A device that gets rest alerts (app/push.py): its push service's address, and the rest
+    it's counting down now, if any."""
+
+    __tablename__ = "push_subscription"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = mapped_column(String(1000), unique=True)
+    # New for every rest, so a delayed message for a cleared or extended one matches nothing.
+    rest_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
+    rest_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint(
+            "(rest_id IS NULL) = (rest_ends_at IS NULL)", name="push_subscription_rest"
+        ),
+    )
+
+
 class StripeEvent(Base):
     """Stripe webhook events already handled, so a repeated delivery is ignored."""
 

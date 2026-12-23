@@ -15,7 +15,7 @@ from pydantic import (
     model_validator,
 )
 
-from app import plans
+from app import plans, push
 from app.config import get_settings
 
 Unit = Literal["lb", "kg"]
@@ -77,10 +77,29 @@ class UserOut(BaseModel):
         """Whether this account can buy Pro yet (Stripe set up and the rollout switch on)."""
         return get_settings().billing_enabled(self.email)
 
+    @computed_field
+    @property
+    def push_key(self) -> str | None:
+        """The key a browser subscribes to rest alerts with; null while they aren't set up."""
+        return push.public_key()
+
 
 class TokenOut(BaseModel):
     token: str
     user: UserOut
+
+
+class PushDevice(BaseModel):
+    """A device's push address, from the browser's PushSubscription."""
+
+    endpoint: str = Field(min_length=1, max_length=1000)
+
+
+class PushRest(PushDevice):
+    """Seconds left of the rest being counted down; null when there's none. +30 s can take one
+    past the 15-minute setting."""
+
+    seconds: float | None = Field(gt=0, le=7200, allow_inf_nan=False)
 
 
 class PasskeyCredential(BaseModel):

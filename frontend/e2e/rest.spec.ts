@@ -50,3 +50,55 @@ test("logging a set leaves the rest timer for the Rest button", async ({ page, s
   await expect(page.getByRole("button", { name: "Rest 2:00" })).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
 });
+
+test("locked-phone alert: on in Settings, then the API follows each rest", async ({ page, signIn }) => {
+  // Vite's dev server has no service worker and a test browser no push service, so the browser's
+  // half is a stand-in; the API is real. (Its address is never called: the rest is cleared.)
+  await page.addInitScript(() => {
+    let made: object | null = null;
+    const pushManager = {
+      getSubscription: async () => made,
+      subscribe: async (options: PushSubscriptionOptionsInit) =>
+        (made = {
+          endpoint: `https://fcm.googleapis.com/fcm/send/e2e-${Math.random()}`,
+          options,
+          unsubscribe: async () => !(made = null),
+        }),
+    };
+    navigator.serviceWorker.getRegistration = async () =>
+      ({ active: {}, pushManager, getNotifications: async () => [] }) as unknown as ServiceWorkerRegistration;
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    Notification.requestPermission = async () => "granted";
+  });
+  await signIn();
+  const toRest = () =>
+    page.waitForResponse((r) => r.url().endsWith("/api/push/rest") && r.request().method() === "POST");
+
+  await page.goto("/settings");
+  const toggle = page.getByRole("switch", { name: /Alert when your phone is locked/ });
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+  await openExercise(page, "Bench Press");
+  const timer = page.getByRole("group", { name: "Rest timer" });
+  let told = toRest();
+  await timer.getByRole("button", { name: "Rest 2:00" }).click();
+  let response = await told;
+  expect(response.status()).toBe(204);
+  expect(response.request().postDataJSON().seconds).toBeGreaterThan(115);
+
+  told = toRest();
+  await timer.getByRole("button", { name: "Clear the rest timer" }).click();
+  response = await told;
+  expect(response.status()).toBe(204);
+  expect(response.request().postDataJSON().seconds).toBeNull();
+
+  // Still on after a reload; off drops the device from the API.
+  await page.goto("/settings");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  const removed = page.waitForResponse((r) => r.request().method() === "DELETE");
+  await toggle.click();
+  expect((await removed).status()).toBe(204);
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+});

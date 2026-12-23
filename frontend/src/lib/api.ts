@@ -21,7 +21,7 @@ export class ApiError extends Error {
 
 async function request<T>(
   path: string,
-  init: { method?: string; body?: unknown; timeoutMs?: number; signedOut?: boolean } = {},
+  init: { method?: string; body?: unknown; timeoutMs?: number; signedOut?: boolean; keepalive?: boolean } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
@@ -38,6 +38,8 @@ async function request<T>(
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: controller.signal,
+      // keepalive: finish even if the phone locks or the page closes right after.
+      keepalive: init.keepalive,
     });
   } catch {
     throw new ApiError(0, "Can't reach the server. Check your connection.");
@@ -242,6 +244,18 @@ export const api = {
   updateBodyStat: (id: number, body: { value?: number; unit?: BodyStatUnit; measured_at?: string }) =>
     request<BodyStat>(`/api/body-stats/${id}`, { method: "PATCH", body }),
   deleteBodyStat: (id: number) => request<void>(`/api/body-stats/${id}`, { method: "DELETE" }),
+  /** Rest alerts (lib/push.ts): this device's push address, and the rest it's counting down. */
+  addPushDevice: (endpoint: string) =>
+    request<void>("/api/push/subscription", { method: "POST", body: { endpoint } }),
+  removePushDevice: (endpoint: string) =>
+    request<void>("/api/push/subscription", { method: "DELETE", body: { endpoint } }),
+  setPushRest: (endpoint: string, seconds: number | null) =>
+    request<void>("/api/push/rest", {
+      method: "POST",
+      body: { endpoint, seconds },
+      keepalive: true,
+      timeoutMs: 8000,
+    }),
   /** The catalog plus your custom exercises, with your counts (lib/catalog.ts). */
   exercises: async () => {
     const mine = await request<MyExercises>("/api/exercises/mine");

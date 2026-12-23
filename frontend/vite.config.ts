@@ -55,7 +55,10 @@ export default defineConfig({
         // aren't installed with the app: most visits never open a demo. They're cached the
         // first time one opens (the "demo" rule below). Precaching them instead is a matter of
         // deleting this line (and the model is then needed in globPatterns too).
-        globIgnores: [DEMO_CHUNK],
+        globIgnores: [DEMO_CHUNK, "push-sw.js"],
+        // The rest alert: push and notification-tap handlers, plain JS in public/. The browser
+        // keeps its own copy with the service worker, so it isn't precached either.
+        importScripts: ["push-sw.js"],
         runtimeCaching: [
           {
             // Hashed file names, so a copy is never out of date. Kept to the current build's
