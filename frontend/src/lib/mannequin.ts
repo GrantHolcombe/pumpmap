@@ -43,7 +43,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import type { Muscle } from "./api";
-import { palmAt, poseAt, type Demo, type PadOn } from "./demos";
+import { palmAt, poseAt, type Demo, type Gear, type PadOn } from "./demos";
 import { BUILDS, reshape, type Build } from "./body-build";
 import { MAP, detailMap, glowMap } from "./muscle-detail";
 import { muscleLevels } from "./muscle-map";
@@ -89,6 +89,8 @@ export interface Stage {
   overlap(t: number): Overlap | undefined;
   /** Look from another side (the next render shows it); "behind" is for the regions sheet. */
   setView(v: View | "behind"): void;
+  /** Close in on the hands or feet at t (for the film strip), from the side setView picked. */
+  closeUp(t: number, on: "hand" | "foot"): string;
   setColors(c: Colors): void;
   /** Match the canvas's drawing size to its size on screen. */
   resize(): void;
@@ -134,6 +136,8 @@ interface Rig {
   startAnkle?: V;
   /** How far apart both hands stay on the one thing they hold (fitTo), in model units. */
   grip?: number;
+  /** Which end of each lever's two handles its arm is fixed to (fitTo; handleEnds' order). */
+  leverEnds: Map<Gear, [number, number]>;
   ankleRest: Vector3;
   /** Where the left foot bends at rest, at the base of its toes. */
   toeRest: Vector3;
@@ -206,7 +210,7 @@ async function loadRig(colors: Colors, model?: ArrayBuffer): Promise<Rig> {
   const left = at("upper_arm.L").sub(at("upper_arm.R")).setY(0).normalize();
   const restWorld = new Map<string, Quaternion>();
   for (const b of mesh.skeleton.bones) restWorld.set(b.name, b.getWorldQuaternion(new Quaternion()));
-  return { root, mesh, hullMat, bodyMat, bones, rest, restWorld, height, floorY: box.min.y, hipRest: bones.bone("spine").getWorldPosition(new Vector3()), halfway, ankleRest: footL, toeRest: at("toe.L"), left, fwd };
+  return { root, mesh, hullMat, bodyMat, bones, rest, restWorld, height, floorY: box.min.y, hipRest: bones.bone("spine").getWorldPosition(new Vector3()), halfway, leverEnds: new Map(), ankleRest: footL, toeRest: at("toe.L"), left, fwd };
 }
 
 const restWorld = (rig: Rig, name: string) => rig.restWorld.get(name.replace(/\./g, ""))!;
@@ -310,6 +314,8 @@ const AIM = [
 ] as const;
 const FINGERS = ["f_index", "f_middle", "f_ring", "f_pinky"];
 const FINGER_CURL = [70, 95, 70]; // degrees at each knuckle: a fist around a bar
+const FINGER_FLAT = [-8, -14, -8]; // from the model's relaxed fingers to straight, on the floor
+const THUMB_FLAT = [-25, -15, -10]; // up beside the hand, not down into the floor
 const THUMB_CURL = [15, 35, 45];
 
 function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo) {
@@ -351,8 +357,7 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
       // A planted leg faces the way its toes point, knee and all (up, on a level thigh). The shortest
       // turn from rest rolls a leg set wide, and the ankle takes the twist.
       const leg = s.legs[bone.endsWith("L") ? 0 : 1]!;
-      const toes = toModel(rig, s.dirs[`foot.${bone.slice(-1)}`]!).setY(0).normalize();
-      if (Math.abs(leg.pitch ?? 0) > 90) toes.negate();
+      const toes = toModel(rig, leg.ahead!);
       const front = new Vector3().crossVectors(along, new Vector3().crossVectors(Y, toes)).normalize();
       orient(rig, bone, along, front, rig.fwd);
     } else setWorld(b, new Quaternion().setFromUnitVectors(cur, along).multiply(wq));
@@ -369,12 +374,14 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
     const p = toModel(rig, [m * pv[0], pv[1], pv[2]]).normalize();
     const restPalm = rig.left.clone().multiplyScalar(-m); // at rest the palms face the thighs
     if (demo.hands === "flat") {
-      // Palm down, fingers forward and open: the wrist bends back, so the forearm's palm side
-      // faces forward.
+      // Palm down, fingers forward and open. The wrist only bends back: the forearm's palm side is
+      // where the palm would face with the wrist straight (toward the feet, when the forearm is upright).
       const fwd = rig.fwd.clone().setY(0).normalize();
-      orient(rig, `forearm.${k}`, F, fwd, restPalm);
-      orient(rig, `hand.${k}`, fwd, Y.clone().negate(), restPalm);
-      for (const f of FINGERS) [0, 0, 0].forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
+      const down = Y.clone().negate();
+      orient(rig, `forearm.${k}`, F, down.clone().applyQuaternion(new Quaternion().setFromUnitVectors(fwd, F)), restPalm);
+      orient(rig, `hand.${k}`, fwd, down, restPalm);
+      for (const f of FINGERS) FINGER_FLAT.forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
+      THUMB_FLAT.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
     } else {
       orient(rig, `forearm.${k}`, F, p, restPalm);
       orient(rig, `hand.${k}`, F, p, restPalm);
@@ -391,12 +398,11 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
     const flat = (v: Vector3) => v.setY(0).normalize();
     const r = restWorld(rig, `foot.${k}`);
     const dir = toModel(rig, s.dirs[`foot.${k}`]!).normalize();
-    const leg0 = s.legs[k === "L" ? 0 : 1]!;
     // Tipped past vertical, toes up (a leg press's platform) or down (laces on a bench behind), the
     // foot still faces forward: turned round instead, it would twist the ankle and put the sole down.
-    const want = leg0.pitch !== undefined && Math.abs(leg0.pitch) > 90 ? flat(dir.clone()).negate() : flat(dir.clone());
-    const yaw = new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want);
     const leg = s.legs[k === "L" ? 0 : 1]!;
+    const want = leg.ahead ? toModel(rig, leg.ahead).normalize() : flat(dir.clone());
+    const yaw = new Quaternion().setFromUnitVectors(flat(Y.clone().applyQuaternion(r)), want);
     const foot = new Quaternion().setFromUnitVectors(want, dir).multiply(yaw).multiply(r);
     if (!leg.planted) {
       // A leg swung up or a shin folded back can point the toes straight up or down, where turning
@@ -544,6 +550,18 @@ export const oneGrip = (demo: Demo): boolean =>
 function fitTo(rig: Rig, demo: Demo) {
   rig.startAnkle = demo.frame ? skeleton(poseAt(demo, 0)).legs[0]!.end : undefined;
   rig.grip = undefined;
+  // A machine's arm is welded to one end of its handle: the nearer one at the start, all rep long.
+  rig.leverEnds = new Map();
+  poseRig(rig, at(demo, 0), demo);
+  for (const g of demo.gear ?? [])
+    if (g.kind === "lever")
+      rig.leverEnds.set(
+        g,
+        (["L", "R"] as const).map((k, i) => {
+          const [little, thumb] = handleEnds(rig, k).map((e) => e.distanceTo(floorAt(rig, g.pivots[i]!))) as [number, number];
+          return little < thumb ? 0 : 1;
+        }) as [number, number],
+      );
   if (!oneGrip(demo)) return;
   // The middle of what the poses give, so neither end of the rep moves far.
   const widths = [0, 0.25, 0.5, 0.75, 1].map((t) => {
@@ -688,6 +706,14 @@ function gripPoint(rig: Rig, k: string): Vector3 {
   const knuckles = at(`f_middle.01.${k}`).add(at(`f_ring.01.${k}`)).multiplyScalar(0.5);
   const tips = at(`f_middle.03.${k}`).add(at(`f_ring.03.${k}`)).multiplyScalar(0.5);
   return knuckles.lerp(tips, 0.5);
+}
+
+/** The two ends of a machine's handle across a fist: the little finger's, then the thumb's. */
+function handleEnds(rig: Rig, k: "L" | "R"): [Vector3, Vector3] {
+  const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+  const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize().multiplyScalar((7 * rig.height) / HEIGHT_CM);
+  const g = gripPoint(rig, k);
+  return [g.clone().sub(along), g.add(along)];
 }
 
 /** The demo's equipment, built once and moved to the hands each frame. */
@@ -943,7 +969,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   };
   const cables: { pulley: Vector3; grip: "rope" | "bar" | "left" | "right"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const pads: { on: PadOn; meshes: Mesh[] }[] = [];
-  const levers: { pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
+  const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const unit = new BoxGeometry(1, 1, 1);
   for (const g of demo.gear ?? []) {
     if (g.kind === "pad") {
@@ -957,7 +983,13 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     if (g.kind === "lever") {
       const handles = [0, 1].map(() => new Mesh(new CylinderGeometry(1.4 * u, 1.4 * u, 14 * u, 16), barMat));
       group.add(...handles);
-      levers.push({ pivots: g.pivots.map((p) => floorAt(rig, p)), handles, arms: g.bare ? [] : [rod(1.6, barMat), rod(1.6, barMat)] });
+      levers.push({ gear: g, pivots: g.pivots.map((p) => floorAt(rig, p)), handles, arms: g.bare ? [] : [rod(1.6, barMat), rod(1.6, barMat)] });
+    }
+    if (g.kind === "roller") {
+      // On a post, with a foot to stand on.
+      const [x, y, z] = g.at;
+      rod(g.radius)(floorAt(rig, [x - g.width / 2, y, z]), floorAt(rig, [x + g.width / 2, y, z]));
+      fixed.push(group.children.at(-1) as Mesh, box(4, y - 2, 4, [x, (y - 2) / 2 + 2, z]), box(g.width, 2, 30, [x, 1, z]));
     }
     if (g.kind === "bench") {
       const [w, d] = g.size ?? [28, 40];
@@ -1102,15 +1134,12 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           m.scale.set(60 * u, 3 * u, 42 * u);
         }
       }
-      for (const { pivots, handles, arms } of levers)
+      for (const { gear, pivots, handles, arms } of levers)
         (["L", "R"] as const).forEach((k, i) => {
-          const g = gripPoint(rig, k);
-          const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
-          handles[i]!.position.copy(g);
-          aim(handles[i]!, along);
-          // The arm leaves from the handle's end nearer its pivot.
-          const ends = [-7, 7].map((e) => g.clone().addScaledVector(along, e * u));
-          arms[i]?.(ends[0]!.distanceTo(pivots[i]!) < ends[1]!.distanceTo(pivots[i]!) ? ends[0]! : ends[1]!, pivots[i]!);
+          const ends = handleEnds(rig, k);
+          handles[i]!.position.copy(ends[0]).lerp(ends[1], 0.5);
+          aim(handles[i]!, ends[1].clone().sub(ends[0]));
+          arms[i]?.(ends[rig.leverEnds.get(gear)![i]!]!, pivots[i]!);
         });
       for (const { pulley, grip, rope, rods } of cables) {
         const gl = gripPoint(rig, "L");
@@ -1307,6 +1336,11 @@ export interface Moment {
   palms: [number, number];
   /** How far each foot is turned round on its shin from rest, in degrees. */
   ankleTwists: [number, number];
+  /** How far each hand is turned round on its forearm from rest, in degrees. */
+  wristTwists: [number, number];
+  /** How much further each machine arm runs to its end of the handle than to the other end, in
+   * centimetres: over 0, it crosses the fist. */
+  leverCrossings: number[];
 }
 
 /** The posed model without drawing it (no canvas or WebGL, so tests can run it): `model` is the
@@ -1329,6 +1363,13 @@ export async function poser(model: ArrayBuffer): Promise<(demo: Demo, t: number)
       for (const k of ["L", "R"]) joints[`${b}.${k}`] = rig.bones.bone(`${b}.${k}`).quaternion.clone();
     for (const b of rig.halfway) joints[b.name] = b.quaternion.clone();
     const joint = (n: string) => cm(rig.bones.bone(n).getWorldPosition(new Vector3()));
+    /** How far one bone is turned round on the one it hangs from, about that one's length. */
+    const twist = (on: string, bone: string) => {
+      const turned = (n: string) => rig.bones.bone(n).getWorldQuaternion(new Quaternion()).multiply(restWorld(rig, n).clone().invert());
+      const q = turned(on).invert().multiply(turned(bone));
+      const along = Y.clone().applyQuaternion(restWorld(rig, on)).dot(new Vector3(q.x, q.y, q.z));
+      return MathUtils.radToDeg(2 * Math.atan2(Math.abs(along), Math.abs(q.w)));
+    };
     return {
       joints,
       grips: [cm(gripPoint(rig, "L")), cm(gripPoint(rig, "R"))],
@@ -1339,12 +1380,18 @@ export async function poser(model: ArrayBuffer): Promise<(demo: Demo, t: number)
         const off = (toModel(rig, [k === "L" ? pv[0] : -pv[0], pv[1], pv[2]]).angleTo(toModel(rig, f.s.dirs[`forearm.${k}`]!)) * 180) / Math.PI;
         return Math.min(off, 180 - off);
       }) as [number, number],
-      ankleTwists: (["L", "R"] as const).map((k) => {
-        const turned = (n: string) => rig.bones.bone(n).getWorldQuaternion(new Quaternion()).multiply(restWorld(rig, n).clone().invert());
-        const q = turned(`shin.${k}`).invert().multiply(turned(`foot.${k}`));
-        const along = Y.clone().applyQuaternion(restWorld(rig, `shin.${k}`)).dot(new Vector3(q.x, q.y, q.z));
-        return MathUtils.radToDeg(2 * Math.atan2(Math.abs(along), Math.abs(q.w)));
-      }) as [number, number],
+      ankleTwists: [twist("shin.L", "foot.L"), twist("shin.R", "foot.R")],
+      wristTwists: [twist("forearm.L", "hand.L"), twist("forearm.R", "hand.R")],
+      leverCrossings: (demo.gear ?? []).flatMap((g) =>
+        g.kind !== "lever" || g.bare
+          ? []
+          : (["L", "R"] as const).map((k, i) => {
+              const pivot = floorAt(rig, g.pivots[i]!);
+              const ends = handleEnds(rig, k);
+              const mine = rig.leverEnds.get(g)![i]!;
+              return (ends[mine]!.distanceTo(pivot) - ends[1 - mine]!.distanceTo(pivot)) / u;
+            }),
+      ),
     };
   };
 }
@@ -1568,6 +1615,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
       view.lookAt(f.centre);
     };
     look(DEFAULT_VIEW);
+    let from: View | "behind" = DEFAULT_VIEW;
 
     const solids = solidsOf(props.group, gear.group, demo);
     const stage: Stage = {
@@ -1593,8 +1641,25 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
         stage.render(t, effort);
         return canvas.toDataURL("image/png"); // read before the frame is cleared
       },
+      closeUp(t, on) {
+        stage.render(t);
+        const [l, r] = ["L", "R"].map((k) => rig.bones.bone(`${on}.${k}`).getWorldPosition(new Vector3())) as [Vector3, Vector3];
+        // From the front both; otherwise the nearer one.
+        const near = view.position.distanceTo(l) < view.position.distanceTo(r) ? l : r;
+        const c = from === "front" ? l.lerp(r, 0.5) : near;
+        const wide = (from === "front" ? 90 : 50) * (rig.height / HEIGHT_CM);
+        view.zoom = size / wide;
+        view.updateProjectionMatrix();
+        view.position.copy(c).addScaledVector(view.getWorldDirection(new Vector3()), -rig.height * 5);
+        renderer.render(scene, view);
+        const image = canvas.toDataURL("image/png");
+        view.zoom = 1;
+        view.updateProjectionMatrix();
+        look(from);
+        return image;
+      },
       setView(v) {
-        look(v);
+        look((from = v));
         // From the side, the near plates sit between the camera and the body, hiding the bar,
         // hands and head: show them see-through there.
         const through = v === "side";

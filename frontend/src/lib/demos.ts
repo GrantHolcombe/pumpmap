@@ -28,6 +28,8 @@ export type Prop =
 export type Gear =
   | { kind: "bench"; top: V; size?: [number, number] } // the middle of a bench's top; width (x) and depth (z), default 28 × 40
   | { kind: "block"; at: V; size: V; tilt?: number } // a pad or plate: its middle, size, and how far its top tips forward (degrees)
+  /** A round pad across a post, at a fixed height, to hook a foot over. */
+  | { kind: "roller"; at: V; radius: number; width: number }
   /** A cable column behind a pulley (its stack `stack` from the pulley, default behind it, -z),
    * the cable running to what the hands hold: a rope (default), a bar between the hands, or one
    * handle in the left or right hand. `post`: a slim upright instead of the weight stack, for a
@@ -874,22 +876,22 @@ const dumbbellLunge: Demo = {
 
 // --- Bulgarian split squat --------------------------------------------------------------------
 
-const SPLIT_BENCH = 45; // about knee height
 const SPLIT_FRONT: LegPlant = { ankle: [11, BODY.ankle, 35], pole: [0.1, 0, 1] };
-// The top of the back foot on the bench, toes pointing back.
-const SPLIT_BACK: LegPlant = { ankle: [11, SPLIT_BENCH + 7.5, -60], pole: [0.05, -0.3, 1], pitch: 165 };
+// The back foot hooks over a round pad about knee height and turns about it (Grant, 2026-12-23).
+const SPLIT_PAD = 6; // its radius
+const SPLIT_BACK: LegPlant = { ankle: [11, 43, -57], pole: [0.02, -1, 0.5], over: SPLIT_PAD };
 
 const bulgarianSplitSquat: Demo = {
   start: { torso: 4, head: -4, hip: [0, 84, 4], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
   end: { torso: 10, head: -8, hip: [0, 50, -5], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
   prop: "dumbbells",
-  gear: [{ kind: "bench", top: [-22, SPLIT_BENCH, -96] }],
+  gear: [{ kind: "roller", at: [-22, SPLIT_BACK.ankle[1], SPLIT_BACK.ankle[2] - SPLIT_FRONT.ankle[2]], radius: SPLIT_PAD, width: 36 }],
   palm: [
     [-1, 0, 0],
     [-1, 0, 0],
   ],
   cues: [
-    { says: "Rest your back foot behind you on a bench about knee height.", source: ACE_SPLIT_SQUAT },
+    { says: "Rest your back foot behind you on a pad or bench about knee height.", source: ACE_SPLIT_SQUAT },
     { says: "Keep your chest upright and your weight over your front leg.", source: NASM_SPLIT_SQUAT, check: upright(20) },
     {
       says: "Don't let your front knee cave in.",
@@ -1813,7 +1815,7 @@ const PUSH_UP_DX = PUSH_UP_GRIP - BODY.shoulderSpan;
 const FLAT_HAND = 7;
 /** The flat hand's middle in front of the wrist, which is under the shoulder on the model. */
 const PALM_AHEAD = 17;
-const PUSH_UP_TOP = pushUpLean((s) => s.arms[0]!.root, Math.sqrt(HANG * HANG - PUSH_UP_DX * PUSH_UP_DX) - 0.05 - FLAT_HAND);
+const PUSH_UP_TOP = pushUpLean((s) => s.arms[0]!.root, Math.sqrt(HANG * HANG - PUSH_UP_DX * PUSH_UP_DX) - 0.14 - FLAT_HAND);
 const PUSH_UP_FLOOR = (() => {
   const s = bodyOf(pushUpBody(PUSH_UP_TOP));
   return ballOf(s)[1] - BALL_UP;
@@ -1837,7 +1839,7 @@ const pushUp: Demo = {
   via: [pushUpAt((PUSH_UP_TOP + PUSH_UP_BOTTOM) / 2)],
   end: pushUpAt(PUSH_UP_BOTTOM),
   prop: "none",
-  hold: [PUSH_UP_GRIP, 4.1, PUSH_UP_HOLD[2] - PUSH_UP_BALL[2] + TOE_Z + PALM_AHEAD],
+  hold: [PUSH_UP_GRIP, 5, PUSH_UP_HOLD[2] - PUSH_UP_BALL[2] + TOE_Z + PALM_AHEAD],
   toes: true,
   hands: "flat",
   palm: [
@@ -3735,12 +3737,13 @@ const gluteKickbackMachine: Demo = (() => {
 
 // Machine chest press: seated against the pad, gripping the handles; pressed forward to straight
 // arms and back with control.
-const chestPressStart: Pose = { ...SEATED, torso: -8, arms: { hand: [26, 36, 20], pole: [1, -0.6, -0.6] } };
+// The forearms point straight ahead, behind the handles, whose arms come down outside the hands.
+const chestPressStart: Pose = { ...SEATED, torso: -8, arms: { hand: [36, 34, 18], pole: [0.6, -0.4, -1] } };
 const chestPressMachine: Demo = {
   start: chestPressStart,
-  end: { ...SEATED, torso: -8, arms: reachAlong([-0.12, -0.08, 1], [1, -0.6, -0.2], 61.1) },
+  end: { ...SEATED, torso: -8, arms: reachAlong([0.12, -0.08, 1], [0.6, -0.4, -0.2], 61.1) },
   prop: "none",
-  gear: [seat(chestPressStart), ...backPad(chestPressStart, 0.1, 1.05), sideLevers(chestPressStart, 165, -30, 42)],
+  gear: [seat(chestPressStart), ...backPad(chestPressStart, 0.1, 1.05), sideLevers(chestPressStart, 165, -30, 48)],
   palm: [
     [0, -1, 0],
     [0, -1, 0],
@@ -3813,7 +3816,7 @@ const shoulderPressMachine: Demo = {
   start: shoulderMachineStart,
   end: { ...SEATED, torso: -6, arms: overShoulder(-6, 24, [1, -0.3, 0]) },
   prop: "none",
-  gear: [seat(shoulderMachineStart), ...backPad(shoulderMachineStart, 0.1, 1.05), sideLevers(shoulderMachineStart, 62, -42, 32)],
+  gear: [seat(shoulderMachineStart), ...backPad(shoulderMachineStart, 0.1, 1.05), sideLevers(shoulderMachineStart, 62, -42, 54)],
   palm: [
     [0, 0, 1],
     [0, 0, 1],
@@ -4041,7 +4044,7 @@ const tricepsDipMachine: Demo = {
   start: dipMachineTop,
   end: { ...DIP_MACHINE, arms: { hand: [24, -16.6, 4], pole: [0.3, 0, -1] } },
   prop: "none",
-  gear: [seat(dipMachineTop), ...backPad(dipMachineTop, 0.1, 1.05), sideLevers(dipMachineTop, 66, 55, 34)],
+  gear: [seat(dipMachineTop), ...backPad(dipMachineTop, 0.1, 1.05), sideLevers(dipMachineTop, 88, 55, 34)],
   palm: [
     [-1, 0, 0],
     [-1, 0, 0],

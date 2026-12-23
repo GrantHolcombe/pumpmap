@@ -77,6 +77,15 @@ async function main() {
           row.append(img);
         }
         card.append(row);
+        // The faults beta testers spotted first were at the wrists and ankles, too small to see above.
+        if (strip && v !== "behind")
+          for (const on of ["hand", "foot"] as const) {
+            const close = document.createElement("div");
+            close.className = "close";
+            close.innerHTML = `<small>${labelOf(v)}, ${on === "hand" ? "hands" : "feet"}</small><br />`;
+            for (const t of [0, 0.5, 1]) close.append(Object.assign(document.createElement("img"), { src: stage.closeUp(t, on) }));
+            card.append(close);
+          }
       }
       if (name === "light") {
         for (const cue of demo.cues) card.insertAdjacentHTML("beforeend", `<p class="cue">${cue.says}</p>`);
