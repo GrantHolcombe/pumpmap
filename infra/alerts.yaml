@@ -1,0 +1,126 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  PumpMap: emails Grant when the production API breaks. Two metric filters on the API's log
+  group, three alarms and one SNS topic. Stack 4; deploy in us-west-2 after api.yaml, by hand
+  (GitHub's deploy role can't manage alarms or topics, on purpose). See infra/README.md.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    # NoEcho only keeps it off the console's Parameters tab; it isn't a secret.
+    NoEcho: true
+    AllowedPattern: "[^@\\s]+@[^@\\s]+\\.[^@\\s]+"
+    ConstraintDescription: Must be an email address.
+    Description: >-
+      Where alerts go. AWS sends a confirmation link first; nothing arrives until it's clicked.
+      Never commit it (public repo).
+  FunctionName:
+    Type: String
+    Default: pumpmap-api
+    Description: The Lambda function from api.yaml. Its log group is /aws/lambda/<name>.
+
+Resources:
+  # Not encrypted with a KMS key: AWS's own SNS key doesn't let CloudWatch publish, and an alert
+  # holds only an alarm's name, description and numbers.
+  Topic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: pumpmap-alerts
+      DisplayName: PumpMap alerts
+
+  EmailSubscription:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref Topic
+      Protocol: email
+      Endpoint: !Ref AlertEmail
+
+  # Any logged traceback: a request that crashed ("Exception in ASGI application"), one the code
+  # caught and logged (log.exception, such as "couldn't deliver a rest alert"), or the app failing
+  # to start. backend/tests/test_alerts.py checks both patterns against what the app really logs.
+  # One crash can log two tracebacks (an error caused by another), so the email's number can run
+  # high.
+  # Neither filter has a DefaultValue: with nothing to count there is no data, which the alarms
+  # treat as OK.
+  CrashFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${FunctionName}
+      FilterPattern: '"Traceback (most recent call last)"'
+      MetricTransformations:
+        - MetricNamespace: PumpMap
+          MetricName: ApiCrashes
+          MetricValue: "1"
+          Unit: Count
+
+  # The timing line every request writes (backend/app/timing.py).
+  ServerErrorFilter:
+    Type: AWS::Logs::MetricFilter
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${FunctionName}
+      FilterPattern: '{ $.type = "request" && $.status >= 500 }'
+      MetricTransformations:
+        - MetricNamespace: PumpMap
+          MetricName: Api5xx
+          MetricValue: "1"
+          Unit: Count
+
+  # Each alarm emails once when it trips, not once per error, and again only after it has gone
+  # back to OK (several minutes without an error). No email for OK.
+  CrashAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: pumpmap-api-crash
+      AlarmDescription: >-
+        The API logged a traceback. Run the "What broke" query in docs/PERFORMANCE.md.
+      Namespace: PumpMap
+      MetricName: ApiCrashes
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Topic]
+
+  ServerErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: pumpmap-api-5xx
+      AlarmDescription: >-
+        The API answered a request with a 5xx. Run "Errors by route" in docs/PERFORMANCE.md.
+      Namespace: PumpMap
+      MetricName: Api5xx
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Topic]
+
+  # What the app can't log itself: timeouts, running out of memory, a copy that won't start.
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: pumpmap-api-lambda-errors
+      AlarmDescription: >-
+        Lambda itself failed: a timeout, out of memory, or the app didn't start. Run the "What
+        broke" query in docs/PERFORMANCE.md.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref FunctionName
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Topic]
+
+Outputs:
+  TopicArn:
+    Description: Other alarms can email through this too.
+    Value: !Ref Topic

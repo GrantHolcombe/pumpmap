@@ -100,6 +100,10 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   `/api/shared-routines/<token>` and the `/r/` previews share a copy kept for 60 seconds (`EDGE_CACHE`
   in `app/routers/shares.py`): the longest a turned-off link can still be seen, so don't raise it.
   Per-user data never goes in that cache. Worker changes need Grant to paste and deploy them.
+- **Error emails** (`infra/alerts.yaml`, stack `pumpmap-alerts`, Grant deploys it): alarms on a logged
+  traceback, a 5xx, and Lambda's own errors. Anything logged with `log.exception` emails Grant, so
+  keep it for things worth waking up to; use `log.warning` for expected failures.
+  `tests/test_alerts.py` ties the patterns to the real log output. The address never goes in the repo.
 - **Tests ship with the feature, not after it** (Grant, 2026-12-01). Every change adds or updates:
   - API behavior: pytest in `backend/tests/` (real Postgres).
   - Logic: `frontend/src/lib/*.test.ts` (vitest, Node).

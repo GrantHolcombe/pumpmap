@@ -73,6 +73,21 @@ filter type = "request" and status >= 500
 | stats count(*) by route, status
 ```
 
+### What broke
+
+For an alert email (`infra/alerts.yaml`; setup in [infra/README.md](../infra/README.md), step 16).
+Set the time range around the email. Newest first:
+
+```
+filter @message like /Traceback \(most recent call last\)|Exception in ASGI application|Task timed out|Runtime\.|Error:/
+    or (type = "request" and status >= 500)
+| fields @timestamp, @message, @logStream
+| sort @timestamp desc
+| limit 100
+```
+
+A traceback can be spread over many log events. To read all of one, open its `@logStream` at that time.
+
 ### Exercise demos that can't be shown
 
 Not speed, but the same logs: `backend/app/routers/demos.py` writes one line per outcome per visit
