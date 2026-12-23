@@ -142,7 +142,10 @@ def issue_token(user: User) -> str:
 
 
 bearer = HTTPBearer(auto_error=False)
-DB = Annotated[Session, Depends(get_db)]
+# scope="function": close the session before the response goes out, not after (FastAPI's default).
+# Lambda freezes the copy once the response is sent, so a later ROLLBACK would only run when the
+# copy wakes, often on a connection Neon has dropped by then.
+DB = Annotated[Session, Depends(get_db, scope="function")]
 
 
 def current_user(
