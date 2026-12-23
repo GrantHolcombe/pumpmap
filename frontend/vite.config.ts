@@ -3,6 +3,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 import { inlineMainCss } from "./pages/inline-css.ts";
 import { STATIC_PAGES, staticPages } from "./pages/plugin.ts";
+import { BUILD_TARGET } from "./scripts/browser-support.ts";
 
 // The app's public address, for link previews (og:url, og:image, canonical in index.html, which
 // must be absolute). Change it here when the app moves to its final domain.
@@ -13,6 +14,9 @@ const SITE_URL = process.env.SITE_URL ?? "https://pumpmap.app";
 const DEMO_CHUNK = "assets/mannequin-*.js";
 
 export default defineConfig({
+  // Which build a demo report came from (lib/demo-support.ts): the commit, in the deploy.
+  define: { "import.meta.env.VITE_BUILD": JSON.stringify(process.env.GITHUB_SHA?.slice(0, 7) ?? "dev") },
+  build: { target: BUILD_TARGET },
   plugins: [
     vue(),
     // The knowledge base at /help/ (pages/): plain HTML pages, public and indexable.

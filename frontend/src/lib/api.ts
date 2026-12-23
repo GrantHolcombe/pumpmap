@@ -1,3 +1,5 @@
+import type { DemoOutcome } from "./demo-support";
+import type { Device } from "./device";
 import type { LogEntry, Measure, QuickValues, SetValues, Unit } from "./lifting";
 import type { Bar } from "./plates";
 import type { QueuedLog, SendResult } from "./outbox";
@@ -7,6 +9,12 @@ import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
 import { session, signOut, type BodyShape, type LogMode, type User } from "./session";
 import { mergeCatalog, type MyExercises } from "./catalog";
+
+export interface DemoReport extends Device {
+  outcome: DemoOutcome;
+  webgl2: boolean;
+  build: string;
+}
 
 // Empty in dev (Vite proxies /api to FastAPI). Set VITE_API_BASE when the API lives elsewhere.
 const BASE = import.meta.env.VITE_API_BASE ?? "";
@@ -267,6 +275,9 @@ export const api = {
       keepalive: true,
       timeoutMs: 8000,
     }),
+  /** Whether a demo could be shown (lib/demo-support.ts). */
+  reportDemo: (body: DemoReport) =>
+    request<void>("/api/demos/report", { method: "POST", body, keepalive: true, timeoutMs: 8000 }),
   /** The catalog plus your custom exercises, with your counts (lib/catalog.ts). */
   exercises: async () => {
     const mine = await request<MyExercises>("/api/exercises/mine");

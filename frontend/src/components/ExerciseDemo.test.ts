@@ -14,7 +14,14 @@ const stage = {
   dispose: vi.fn(),
 };
 const createStage = vi.fn(async () => stage);
-vi.mock("../lib/mannequin", () => ({ createStage: (...a: unknown[]) => createStage(...(a as [])) }));
+const warm = vi.fn(async () => {});
+vi.mock("../lib/mannequin", () => ({ createStage: (...a: unknown[]) => createStage(...(a as [])), warm: () => warm() }));
+const support = vi.hoisted(() => ({ webgl2: true, report: vi.fn() }));
+vi.mock("../lib/demo-support", async (original) => ({
+  ...(await original<typeof import("../lib/demo-support")>()),
+  hasWebGL2: () => support.webgl2,
+  reportDemo: support.report,
+}));
 
 const demo = DEMOS["Back Squat"]!;
 
@@ -32,6 +39,8 @@ describe("ExerciseDemo", () => {
     frames = [];
     vi.clearAllMocks();
     createStage.mockImplementation(async () => stage);
+    warm.mockImplementation(async () => {});
+    support.webgl2 = true;
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => frames.push(cb));
     vi.stubGlobal("cancelAnimationFrame", vi.fn());
     vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
@@ -55,6 +64,7 @@ describe("ExerciseDemo", () => {
     ready(stage);
     await flushPromises();
     expect(w.find("[role=status]").exists()).toBe(false);
+    expect(support.report.mock.calls).toEqual([["shown"]]);
     expect(w.get("button[aria-label='Pause the demo']").attributes("disabled")).toBeUndefined();
   });
 
@@ -125,19 +135,60 @@ describe("ExerciseDemo", () => {
     expect(stage.snapshot).toHaveBeenCalledTimes(2);
   });
 
-  it("says so when the device can't draw it, or it's offline before the first time", async () => {
-    motion(false);
-    createStage.mockRejectedValueOnce(new Error("no WebGL"));
-    const w = mount(ExerciseDemo, { props: { demo } });
-    await flushPromises();
-    expect(w.get("[role=status]").text()).toBe("This device can't show the demo.");
-    expect(w.find("canvas").exists()).toBe(false);
+  describe("when it can't be shown", () => {
+    const muscles = { primary: ["quadriceps" as const], secondary: ["glutes" as const, "calves" as const] };
+    const failed = async () => {
+      motion(false);
+      const w = mount(ExerciseDemo, { props: { demo, muscles } });
+      await vi.dynamicImportSettled();
+      await flushPromises();
+      return w;
+    };
+    const retry = (w: Awaited<ReturnType<typeof failed>>) => w.findAll("button").find((b) => b.text() === "Try again");
 
-    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    createStage.mockRejectedValueOnce(new TypeError("Failed to fetch"));
-    const off = mount(ExerciseDemo, { props: { demo } });
-    await flushPromises();
-    expect(off.get("[role=status]").text()).toContain("needs a connection the first time");
+    it("without 3D: says why, shows the muscles instead, and downloads nothing", async () => {
+      support.webgl2 = false;
+      const w = await failed();
+      expect(w.get("[role=status]").text()).toBe("Your device or its settings can't show the 3D demo.");
+      expect(w.find(".body-map").exists()).toBe(true);
+      expect(w.get("figcaption").text()).toBe("Works: Quads. Also: Glutes, Calves");
+      expect(retry(w)).toBeUndefined();
+      expect(warm).not.toHaveBeenCalled();
+      expect(support.report.mock.calls).toEqual([["no-3d"]]);
+    });
+
+    it("a failed download can be tried again", async () => {
+      warm.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const w = await failed();
+      expect(w.get("[role=status]").text()).toContain("didn't download");
+      expect(w.find(".body-map").exists()).toBe(false);
+      await retry(w)!.trigger("click");
+      await flushPromises();
+      expect(w.get("button.play").attributes("disabled")).toBeUndefined();
+      expect(support.report.mock.calls).toEqual([["download"], ["shown"]]);
+    });
+
+    it("offline before the first time: says so, and reports nothing", async () => {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      warm.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+      const w = await failed();
+      expect(w.get("[role=status]").text()).toContain("needs a connection the first time");
+      expect(retry(w)).toBeDefined();
+      expect(support.report).not.toHaveBeenCalled();
+    });
+
+    it("tells a browser that's too old from one that broke while drawing", async () => {
+      warm.mockRejectedValueOnce(new SyntaxError("Unexpected token '{'"));
+      const old = await failed();
+      expect(old.get("[role=status]").text()).toContain("too old");
+      expect(retry(old)).toBeUndefined();
+      createStage.mockRejectedValueOnce(new Error("context lost"));
+      const broke = await failed();
+      expect(broke.get("[role=status]").text()).toContain("stopped working");
+      expect(broke.find("canvas").exists()).toBe(false);
+      expect(retry(broke)).toBeDefined();
+      expect(support.report.mock.calls).toEqual([["unreadable"], ["other"]]);
+    });
   });
 
   it("stops and lets go of the GPU when it goes away", async () => {

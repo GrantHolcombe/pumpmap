@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:phone": "vite --host",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vite build && node scripts/browser-support.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",

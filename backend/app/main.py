@@ -10,6 +10,7 @@ from app.routers import (
     auth,
     billing,
     body_stats,
+    demos,
     exercises,
     passkeys,
     push,
@@ -62,6 +63,7 @@ app.include_router(exercises.router)
 app.include_router(workouts.router)
 app.include_router(shares.router)
 app.include_router(push.router)
+app.include_router(demos.router)
 
 
 @app.get("/api/health")

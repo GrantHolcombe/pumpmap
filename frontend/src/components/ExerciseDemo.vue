@@ -10,18 +10,27 @@
 // animated logo in it (not the full-screen loader, which is for page loads: the steps stay
 // readable).
 //
+// When it can't be shown it says why (lib/demo-support.ts): a failed download offers to try again;
+// a browser without 3D gets the flat body map with the same muscles, which costs no download.
+//
 // The exercise's muscles glow on the body (lib/muscle-map.ts): primaries in the accent colour,
 // secondaries lighter, brightest mid-movement (pose3d's effort()).
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { canRetry, hasWebGL2, loadFailure, reportDemo, type DemoFailure } from "../lib/demo-support";
 import type { Demo } from "../lib/demos";
 import type { Colors, Muscles, Stage } from "../lib/mannequin";
+import { exerciseWeights, REGION_LABELS, REGIONS } from "../lib/muscles";
 import { DEFAULT_VIEW, LOOP_MS, VIEWS, effort, progress, type View } from "../lib/pose3d";
+import { session } from "../lib/session";
 import LoaderMark from "./LoaderMark.vue";
+
+const BodyMap = defineAsyncComponent(() => import("./BodyMap.vue"));
 
 const props = defineProps<{ demo: Demo; muscles?: Muscles }>();
 
 const reduced = ref(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 const state = ref<"loading" | "ready" | "failed">("loading");
+const failure = ref<DemoFailure>("other");
 const offline = ref(false);
 const paused = ref(false);
 const view = ref<View>(DEFAULT_VIEW);
@@ -74,9 +83,39 @@ watch(view, (v) => {
   redraw();
 });
 
-onMounted(async () => {
+// The fallback: the muscles on the body map, and in words.
+const worked = computed(
+  () =>
+    exerciseWeights({
+      muscle_group: "",
+      primary_muscles: props.muscles?.primary,
+      secondary_muscles: props.muscles?.secondary,
+    }).regions,
+);
+const named = (weight: (w: number) => boolean) =>
+  REGIONS.filter((r) => worked.value.has(r) && weight(worked.value.get(r)!))
+    .map((r) => REGION_LABELS[r])
+    .join(", ");
+
+function fail(why: DemoFailure) {
+  if (gone) return;
+  failure.value = why;
+  offline.value = navigator.onLine === false;
+  state.value = "failed";
+  if (!offline.value) reportDemo(why);
+}
+
+async function start() {
+  if (!hasWebGL2()) return fail("no-3d"); // nothing to download, then
+  let createStage: typeof import("../lib/mannequin").createStage;
   try {
-    const { createStage } = await import("../lib/mannequin");
+    const renderer = await import("../lib/mannequin");
+    await renderer.warm();
+    createStage = renderer.createStage;
+  } catch (e) {
+    return fail(loadFailure(e));
+  }
+  try {
     if (gone || !canvas.value) return;
     const made = await createStage(canvas.value, props.demo, colors(), props.muscles);
     if (gone) return made.dispose();
@@ -93,11 +132,18 @@ onMounted(async () => {
     }
     scheme?.addEventListener?.("change", onScheme);
     state.value = "ready";
+    reportDemo("shown");
   } catch {
-    offline.value = navigator.onLine === false;
-    state.value = "failed";
+    fail("other");
   }
-});
+}
+onMounted(start);
+
+async function retry() {
+  state.value = "loading";
+  await nextTick(); // the canvas is back
+  await start();
+}
 onBeforeUnmount(() => {
   gone = true;
   cancelAnimationFrame(raf);
@@ -110,13 +156,32 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="demo-area">
-    <p v-if="state === 'failed'" class="failed muted" role="status">
-      {{
-        offline
-          ? "The demo needs a connection the first time. Try again when you're online."
-          : "This device can't show the demo."
-      }}
-    </p>
+    <div v-if="state === 'failed'" class="failed">
+      <p class="muted" role="status">
+        <template v-if="failure === 'download' && offline">
+          The demo needs a connection the first time. Try again when you're online.
+        </template>
+        <template v-else-if="failure === 'download'">
+          The demo didn't download. Check your connection and try again.
+        </template>
+        <template v-else-if="failure === 'no-3d'">
+          Your device or its settings can't show the 3D demo.
+        </template>
+        <template v-else-if="failure === 'unreadable'">
+          This browser is too old to show the demo.
+        </template>
+        <template v-else>The demo stopped working.</template>
+      </p>
+      <figure v-if="failure !== 'download' && worked.size" class="muscles">
+        <BodyMap :heat="Object.fromEntries(worked)" :shape="session.user?.body_shape ?? 'shoulders'" />
+        <figcaption class="muted">
+          Works: {{ named((w) => w === 1) || named(() => true) }}<template
+            v-if="named((w) => w === 1) && named((w) => w < 1)"
+          >. Also: {{ named((w) => w < 1) }}</template>
+        </figcaption>
+      </figure>
+      <button v-if="canRetry(failure)" type="button" class="btn btn-block" @click="retry">Try again</button>
+    </div>
     <template v-else>
       <div class="frame" :class="{ pair: reduced }">
         <div v-if="state === 'loading'" class="loading" role="status">
@@ -222,7 +287,13 @@ img {
   font-size: 0.75rem;
 }
 .failed {
-  margin: 0;
   font-size: 0.9rem;
+}
+.failed p {
+  margin: 0 0 8px;
+}
+.muscles {
+  margin: 0;
+  text-align: center;
 }
 </style>
