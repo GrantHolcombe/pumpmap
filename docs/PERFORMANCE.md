@@ -173,6 +173,31 @@ before compression.
 
 Run it at a quiet time, and run it twice: the first minute includes cold starts.
 
+### Capacity test
+
+`bench/k6/capacity.js` finds the breaking point, to size the rate limits from. It sends 25 requests a
+second, steps up to 300 (30 seconds each, under 5 minutes in all, about 32,000 requests), and stops by
+itself once 10% of a step fails. The mix is `baseline.js`'s signed-in GETs, so it changes no data.
+
+AWS refuses more than 10 requests a second per reserved copy on a Function URL
+([docs](https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html)), whatever the API could
+do: 50 a second at the normal 5 copies, 250 at 25.
+
+Run it at a quiet time; real visitors share what's left.
+
+1. In CloudShell (us-west-2), raise the limit:
+
+   ```bash
+   aws lambda put-function-concurrency --function-name pumpmap-api --reserved-concurrent-executions 25
+   ```
+
+2. With `PUMPMAP_TOKEN` set as above: `k6 run bench/k6/capacity.js -e CONCURRENCY=25`
+3. **Put it back straight away:** the same command with `5`, the value in the stack, so nothing drifts.
+   Don't deploy the API in between.
+
+In the table, `refused_429` means Lambda said no, `errors_5xx` that the API or Neon broke, and `not_sent`
+that this computer couldn't keep up (then the step doesn't count).
+
 ## Results
 
 | Run | Date | `/api/exercises` p50 / p95 (k6) | server p50 / p95 | payload | Notes |
