@@ -36,6 +36,7 @@ erDiagram
         bool beta "sees Settings > Beta"
         jsonb experiments "beta UI choices {id: variant}"
         timestamptz created_at
+        timestamptz tokens_valid_after "older sign-in tokens are refused; NULL = none are"
         varchar plan "free | pro"
         varchar plan_source "stripe | comp, NULL when free"
         varchar plan_status "Stripe subscription status"
@@ -198,6 +199,12 @@ erDiagram
   (broader shoulders or wider hips), a display preference that nothing else reads; `bar` (migration `0019`) is the
   barbell the plate calculator loads (standard 45 lb / 20 kg, light 35 lb / 15 kg, training
   25 lb / 10 kg), stored as a name so it reads right in either unit.
+- **Signing out everywhere** (migration `0027`): `tokens_valid_after` on `app_user` ends sign-ins
+  early. `current_user` refuses a token issued before it, using the user row it already loads, so
+  it costs no query. `python -m app.sign_out <email>` (owner-run, like the catalog sync) sets it to
+  the current second and deletes the account's `push_subscription` rows. It's a time and not a
+  "revoked" flag so the person can sign straight back in. Passkeys stay; the script says so if
+  there are any.
 - **Plans** (migration `0012`, same shape as Setups.Bike's): everyone starts on `free`.
   `plan_source` says where Pro came from: `stripe` (a subscription; the webhook keeps the
   `plan_*` columns in step, so the API never calls Stripe to check) or `comp` (given free with

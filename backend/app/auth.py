@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
-from app.models import EmailLoginCode, User
+from app.models import EmailLoginCode, PushSubscription, User
 
 CODE_MINUTES = 10
 MAX_GUESSES = 5
@@ -141,6 +141,17 @@ def issue_token(user: User) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
+def sign_out_everywhere(db: Session, user: User) -> None:
+    """Ends every sign-in this account has; signing in again works straight away.
+
+    A token's `iat` is whole seconds, so the time is rounded down to match: otherwise a sign-in
+    later in this same second would be refused. It's the database's clock because this can run
+    from a laptop, whose clock may be off. Rest alerts go too, as when signing out on a device."""
+    user.tokens_valid_after = func.date_trunc("second", func.now())
+    db.execute(delete(PushSubscription).where(PushSubscription.user_id == user.id))
+    db.commit()
+
+
 bearer = HTTPBearer(auto_error=False)
 # scope="function": close the session before the response goes out, not after (FastAPI's default).
 # Lambda freezes the copy once the response is sent, so a later ROLLBACK would only run when the
@@ -157,10 +168,13 @@ def current_user(
     try:
         payload = jwt.decode(creds.credentials, get_settings().jwt_secret, algorithms=["HS256"])
         user = db.get(User, int(payload["sub"]))
+        issued_at = int(payload["iat"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauthorized from None
     if user is None:
         raise unauthorized
+    if user.tokens_valid_after and issued_at < user.tokens_valid_after.timestamp():
+        raise unauthorized  # signed out on every device since
     return user
 
 
