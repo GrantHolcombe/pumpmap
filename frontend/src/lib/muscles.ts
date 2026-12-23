@@ -4,10 +4,13 @@
 // belongs to one of the six main groups, which the list beside the map and the trend use.
 //
 // How much a set counts toward a muscle: fully where the exercise names it as primary, half where
-// it's secondary ("fractional" set counting, common in training-volume research; Grant picked
-// 0.5, 2026-12-17). An exercise without muscles (custom ones, for now) counts fully toward every region
-// of its group; a full-body one without muscles counts half toward every region, as it always did
-// toward every group. Cardio and an "Other" exercise without muscles count toward none.
+// it's secondary ("fractional" set counting; Grant picked 0.5, 2026-12-17). Checked 2026-12-23:
+// in a review of 67 studies, 0.5 fit muscle growth better than 1 or 0 (Pelland et al. 2026, Sports
+// Medicine 56, doi:10.1007/s40279-025-02344-w). It tested no other weight, and the few trials that
+// compare muscles are too small to set one per muscle. An exercise without muscles (custom ones, for
+// now) counts fully toward every region of its group; a full-body one without muscles counts half
+// toward every region, as it always did toward every group. Cardio and an "Other" exercise without
+// muscles count toward none.
 import type { Muscle } from "./api";
 import type { MAIN_GROUPS } from "./summary";
 
@@ -87,7 +90,8 @@ export const REGION_LABELS: Record<Region, string> = {
   abdominals: "Abs",
 };
 
-/** What a secondary muscle's set counts as. The help page (acute-load.html) quotes it. */
+/** What a secondary muscle's set counts as. The help page (acute-load.html) quotes it, and cites the
+ *  study behind it: a different number needs a different source there. */
 export const SECONDARY_WEIGHT = 0.5;
 /** What a full-body set without muscles counts toward every region and group. */
 export const FULL_BODY_WEIGHT = 0.5;
