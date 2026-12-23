@@ -1,6 +1,7 @@
 // Nothing in a demo passes through anything it shouldn't, on the real 3D model, both builds and all
-// through the rep: no part of the body through another, no equipment into the body (2026-12-23, after
-// a look at every demo found forearms through hips and upper arms across the face).
+// through the rep: no part of the body through another or the floor, no equipment into the body
+// (2026-12-23, after a look at every demo found forearms through hips and upper arms across the face,
+// and a tester found the push-up's feet under the floor).
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEMOS, type Demo } from "./demos";
@@ -10,6 +11,8 @@ const MOMENTS = Array.from({ length: 11 }, (_, i) => i / 10);
 /** Skin that touches gives a little: an arm resting on a thigh, a hand on the chest. */
 const MAX_BODY = 2; // cm
 const MAX_GEAR = 1; // cm
+/** The soles and a kneeling shin press into the floor a little. */
+const MAX_FLOOR = 1.5; // cm
 /** Equipment allowed further in, and why. Fix the pose before adding to this. */
 const RESTS: Record<string, { upTo: number; why: string }> = {
   "Concentration Curl": { upTo: 1.5, why: "the dumbbell hangs just inside the shin at the bottom" },
@@ -36,6 +39,7 @@ describe.each(["shoulders", "hips"] as const)("demo clashes, %s build", (shape) 
     const c = check(demo);
     expect(worst(c.body, MAX_BODY), "the body into itself").toBeUndefined();
     expect(worst(c.gear, RESTS[name]?.upTo ?? MAX_GEAR), "equipment into the body").toBeUndefined();
+    expect(worst(c.floor, MAX_FLOOR), "the body through the floor").toBeUndefined();
   });
 });
 

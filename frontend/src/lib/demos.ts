@@ -81,6 +81,9 @@ export interface Demo {
    * its hands (parallel bars, the floor in a push-up) instead of standing on its left foot. The
    * right hand's is its mirror image across x 0, so put what they hold there too. */
   hold?: V;
+  /** Up on the toes with the body out level (a push-up, a plank): the toes bend to lie flat on the
+   * floor. With `hold`, they stay put and the body pivots on them. */
+  toes?: true;
   /** A one-arm exercise worked by the left arm: only the left side's muscles glow. */
   oneSide?: true;
   /** See the side and ¾ views from the figure's left rather than its right (a left-arm exercise
@@ -578,9 +581,9 @@ const romanianDeadlift: Demo = {
 // --- Dumbbell Romanian deadlift ---------------------------------------------------------------
 
 const dumbbellRomanianDeadlift: Demo = {
-  start: hang({ lean: 4, head: -4, grip: [22, 0, 3], ahead: 0, hipY: 90.5, legs: RDL_LEGS }),
-  via: [hang({ lean: 38, head: -10, grip: [22, 0, 7], ahead: 0, hipY: 87.5, legs: RDL_LEGS })],
-  end: hang({ lean: 70, head: -16, grip: [22, 0, 9], ahead: 0, hipY: 82, legs: RDL_LEGS }),
+  start: hang({ lean: 4, head: -4, grip: [25.5, 0, 3], ahead: 0, hipY: 90.5, legs: RDL_LEGS }),
+  via: [hang({ lean: 38, head: -10, grip: [25.5, 0, 7], ahead: 0, hipY: 87.5, legs: RDL_LEGS })],
+  end: hang({ lean: 70, head: -16, grip: [25.5, 0, 9], ahead: 0, hipY: 82, legs: RDL_LEGS }),
   prop: "dumbbells",
   palm: [
     [-1, 0, 0],
@@ -874,13 +877,13 @@ const dumbbellLunge: Demo = {
 const SPLIT_BENCH = 45; // about knee height
 const SPLIT_FRONT: LegPlant = { ankle: [11, BODY.ankle, 35], pole: [0.1, 0, 1] };
 // The top of the back foot on the bench, toes pointing back.
-const SPLIT_BACK: LegPlant = { ankle: [11, SPLIT_BENCH + 8.5, -60], pole: [0.05, -0.3, 1], pitch: 165 };
+const SPLIT_BACK: LegPlant = { ankle: [11, SPLIT_BENCH + 7.5, -60], pole: [0.05, -0.3, 1], pitch: 165 };
 
 const bulgarianSplitSquat: Demo = {
   start: { torso: 4, head: -4, hip: [0, 84, 4], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
   end: { torso: 10, head: -8, hip: [0, 50, -5], arms: HANG_AT_SIDES, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
   prop: "dumbbells",
-  gear: [{ kind: "bench", top: [-22, SPLIT_BENCH, -103] }],
+  gear: [{ kind: "bench", top: [-22, SPLIT_BENCH, -96] }],
   palm: [
     [-1, 0, 0],
     [-1, 0, 0],
@@ -1077,7 +1080,7 @@ const hipThrust: Demo = {
   start: { torso: -58, head: 30, hip: thrustHip(-58), arms: THRUST_HANDS, legs: THRUST_LEGS },
   end: { torso: -90, head: 30, hip: thrustHip(-90), arms: THRUST_HANDS, legs: THRUST_LEGS },
   prop: "barbell",
-  gear: [{ kind: "bench", top: [-BODY.hipSpan - 7, THRUST_BENCH - 1.5, THRUST_EDGE[2] - 16], size: [110, 32] }],
+  gear: [{ kind: "bench", top: [-BODY.hipSpan - 7, THRUST_BENCH - 2.5, THRUST_EDGE[2] - 16], size: [110, 32] }],
   palm: [
     [0, 0, -1],
     [0, 0, -1],
@@ -1785,8 +1788,13 @@ const dip: Demo = {
 
 // Push-ups: the body in one line from the toes; hands flat under the shoulders.
 const PUSH_UP_LEGS = { flex: 0, abd: 3, knee: 0, ankle: 0 };
-const PUSH_UP_GRIP = 22;
+const PUSH_UP_GRIP = 25;
 const pushUpBody = (lean: number): Pose => ({ torso: lean, head: 0, arms: HANG_AT_SIDES, legs: PUSH_UP_LEGS });
+/** Where the left foot bends, on the ball of the foot, and how high that is off the floor: the body
+ * pivots there. TOE_Z is where the renderer keeps it. */
+const ballOf = (s: Skeleton): V => add(s.legs[0]!.end, mul(s.dirs["foot.L"]!, BODY.ball));
+const BALL_UP = 2;
+const TOE_Z = 9.7;
 /** Solve for the lean that puts a point of the body `height` above the floor under the toes. */
 function pushUpLean(point: (s: Skeleton) => V, height: number): number {
   let lo = 40;
@@ -1794,35 +1802,43 @@ function pushUpLean(point: (s: Skeleton) => V, height: number): number {
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2;
     const s = bodyOf(pushUpBody(mid));
-    if (point(s)[1] - s.legs[0]!.tip[1] > height) lo = mid;
+    if (point(s)[1] - ballOf(s)[1] + BALL_UP > height) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;
 }
 // At the top the arms are straight and vertical; the hands stay there.
 const PUSH_UP_DX = PUSH_UP_GRIP - BODY.shoulderSpan;
-const PUSH_UP_TOP = pushUpLean((s) => s.arms[0]!.root, Math.sqrt(HANG * HANG - PUSH_UP_DX * PUSH_UP_DX) - 0.05);
+// (An open hand flat on the floor reaches less far than the skeleton's fist, so its hand goes lower.)
+const FLAT_HAND = 7;
+/** The flat hand's middle in front of the wrist, which is under the shoulder on the model. */
+const PALM_AHEAD = 17;
+const PUSH_UP_TOP = pushUpLean((s) => s.arms[0]!.root, Math.sqrt(HANG * HANG - PUSH_UP_DX * PUSH_UP_DX) - 0.05 - FLAT_HAND);
 const PUSH_UP_FLOOR = (() => {
   const s = bodyOf(pushUpBody(PUSH_UP_TOP));
-  return s.legs[0]!.tip[1];
+  return ballOf(s)[1] - BALL_UP;
 })();
 const PUSH_UP_HOLD: V = (() => {
   const s = bodyOf(pushUpBody(PUSH_UP_TOP));
-  return [s.arms[0]!.root[0] + PUSH_UP_DX, PUSH_UP_FLOOR, s.arms[0]!.root[2]];
+  return [s.arms[0]!.root[0] + PUSH_UP_DX, PUSH_UP_FLOOR - FLAT_HAND, s.arms[0]!.root[2]];
 })();
+const PUSH_UP_BALL = ballOf(bodyOf(pushUpBody(PUSH_UP_TOP)));
 const chestOf = (s: Skeleton) => onTorso(s, 0.68, CHEST);
 // At the bottom the chest is a fist's width off the floor.
-const PUSH_UP_BOTTOM = pushUpLean(chestOf, 7);
+const PUSH_UP_BOTTOM = pushUpLean(chestOf, 9);
 function pushUpAt(lean: number): Pose {
   const s = bodyOf(pushUpBody(lean));
-  return { ...pushUpBody(lean), arms: { hand: inTorso(sub(PUSH_UP_HOLD, s.hip), lean), pole: [0.6, -0.6, -0.5] } };
+  // The hands and the balls of the feet stay put.
+  const from = sub(ballOf(s), PUSH_UP_BALL);
+  return { ...pushUpBody(lean), arms: { hand: inTorso(sub(add(PUSH_UP_HOLD, from), s.hip), lean), pole: [0.7, -0.7, -1] } };
 }
 const pushUp: Demo = {
   start: pushUpAt(PUSH_UP_TOP),
   via: [pushUpAt((PUSH_UP_TOP + PUSH_UP_BOTTOM) / 2)],
   end: pushUpAt(PUSH_UP_BOTTOM),
   prop: "none",
-  hold: [PUSH_UP_GRIP, 2, PUSH_UP_HOLD[2]],
+  hold: [PUSH_UP_GRIP, 4.1, PUSH_UP_HOLD[2] - PUSH_UP_BALL[2] + TOE_Z + PALM_AHEAD],
+  toes: true,
   hands: "flat",
   palm: [
     [0, -1, 0],
@@ -2371,7 +2387,7 @@ const row1Base = (arms: ArmPlace): Pose => ({
   head: -45,
   hip: ROW1_HIP,
   legs: { ankle: [16, BODY.ankle, 6], pole: [0.15, 0, 1] },
-  legsR: { ankle: [8, ROW1_BENCH + 6, -42], pole: [0, -1, 0.15], pitch: 172 },
+  legsR: { ankle: [8, ROW1_BENCH + 8.5, -42], pole: [0, -1, 0.15], pitch: 172 },
   arms,
   armsR: { hand: [0, 0, 0], pole: [0, 0, 1] },
 });
@@ -2389,7 +2405,7 @@ function row1Bench(p: Pose): Gear {
   const knee = s.legs[1]!.mid;
   const back = s.legs[1]!.end[2] - 10; // past the foot, so the shin lies along it
   const front = s.arms[1]!.tip[2] + 10;
-  return { kind: "bench", top: [knee[0], ROW1_BENCH, (back + front) / 2], size: [30, front - back] };
+  return { kind: "bench", top: [knee[0], ROW1_BENCH - 0.8, (back + front) / 2], size: [30, front - back] };
 }
 const dumbbellRow: Demo = (() => {
   const start = { ...ROW1_START, armsR: row1Brace(ROW1_START) };
@@ -3030,6 +3046,7 @@ const plank: Demo = {
   prop: "none",
   ground: true,
   hands: "flat",
+  toes: true,
   palm: [
     [0, -1, 0],
     [0, -1, 0],
@@ -3725,8 +3742,8 @@ const chestPressMachine: Demo = {
   prop: "none",
   gear: [seat(chestPressStart), ...backPad(chestPressStart, 0.1, 1.05), sideLevers(chestPressStart, 165, -30, 42)],
   palm: [
-    [0, 0, 1],
-    [0, 0, 1],
+    [0, -1, 0],
+    [0, -1, 0],
   ],
   cues: [
     { says: "Sit down with your back against the pad and grip the handles.", source: SL_MACHINE_CHEST },

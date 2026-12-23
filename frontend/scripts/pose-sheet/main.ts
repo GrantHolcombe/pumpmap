@@ -62,7 +62,7 @@ async function main() {
     for (const [exercise, demo] of Object.entries(demos)) {
       const stage = await createStage(canvas, demo, colorsOf(c), muscles[exercise], shape);
       const card = document.createElement("div");
-      card.className = "demo";
+      card.className = strip ? "demo strip" : "demo";
       card.innerHTML = `<h3>${exercise}</h3>`;
       for (const v of check ? [] : ([...(Object.keys(VIEWS) as View[]), "behind"] as const)) {
         stage.setView(v);
