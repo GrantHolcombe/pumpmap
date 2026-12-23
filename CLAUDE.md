@@ -66,6 +66,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   field's keyboard suggestions (conditional mediation). Home offers one once after an email-code
   sign-in (`PasskeyOffer.vue`), Settings > Passkeys manages them. pytest uses a software
   authenticator; Playwright uses Chrome's virtual authenticator.
+- **Signing out everywhere** (migration 0027): `python -m app.sign_out <email>` in `backend/` (against
+  prod the same way as the beta script; Grant runs it) ends every sign-in, for a lost phone. It sets
+  `app_user.tokens_valid_after`, checked in `current_user`. Passkeys aren't removed.
 - **Supersets** (migration 0024, Grant 2026-12-22): exercises in a routine done in turns, with a
   number of rounds. Grouping is `src/lib/superset.ts`; which comes next is `routineSteps` /
   `nextStep` in `src/lib/workout.ts`, counting rounds waiting offline too. Every link into a run

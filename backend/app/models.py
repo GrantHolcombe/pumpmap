@@ -47,6 +47,9 @@ class User(Base):
     beta: Mapped[bool] = mapped_column(Boolean, server_default=false())
     experiments: Mapped[dict[str, str]] = mapped_column(JSONB, server_default=text("'{}'::jsonb"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Sign-in tokens issued before this are refused (migration 0027, `python -m app.sign_out`).
+    # Null = every unexpired token works.
+    tokens_valid_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     # Free or Pro (migration 0012). plan_source: 'stripe' (a subscription, kept in step by the
     # webhook) or 'comp' (given free with `python -m app.comp`; the webhook never touches it).
