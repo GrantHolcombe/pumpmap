@@ -12,3 +12,8 @@ base mesh (1,226 vertices, Rigify bone names, no textures).
 
 The model faces +X with its left side toward -Z; `mannequin.ts` reads that from its bones, so a
 replacement model only needs the same bone names.
+
+The model is smooth: the muscles on it are our own art, drawn by `src/lib/muscle-detail.ts` in
+centimetres on this model's rest pose and lit in the shader. They fit these proportions, so a
+replacement model (or a second build) needs its outlines checked, with
+`npm run poses:sheet -- muscles`.

@@ -1,5 +1,5 @@
 // The exercise demo contact sheets: `npm run poses:sheet -- <batch>...` (all batches when none is
-// named), then open pose-sheet-<batch>.png (git-ignored). One sheet per batch in demos.ts's
+// named), then open pose-sheet-<batch>-light.png and -dark.png (git-ignored). A pair per batch in demos.ts's
 // DEMO_BATCHES: every demo at the start, middle and end of its rep, light and dark, drawn by the
 // real renderer (lib/mannequin.ts) in headless Chromium. Look at every new or changed pose here
 // before it ships. `muscles` draws the muscle regions instead (lib/muscle-map.ts), one at a time.
@@ -25,18 +25,35 @@ const server = await createServer({
 await server.listen();
 const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 try {
-  for (const batch of batches) {
-    const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const sheet = async (batch: string) => {
+    const page = await browser.newPage({ viewport: { width: 2000, height: 900 } });
     await page.goto(`http://localhost:5199/scripts/pose-sheet/index.html?batch=${batch}`);
-    await page.waitForSelector("body[data-ready]", { timeout: 60_000 });
+    await page.waitForSelector("body[data-ready]", { timeout: 180_000 });
     const error = await page.locator("pre").textContent({ timeout: 1000 }).catch(() => null);
-    const file = `pose-sheet-${batch}.png`;
-    await page.screenshot({ path: `${root}/${file}`, fullPage: true });
-    console.log(error ? `${file} failed:\n${error}` : `Wrote ${file}`);
+    if (error) {
+      console.log(`${batch} failed:\n${error}`);
+      process.exitCode = 1;
+    }
+    for (const section of await page.locator("section").all()) {
+      const theme = (await section.getAttribute("data-theme"))!;
+      // Past this height Chromium repeats the top of the page instead of drawing the rest, which
+      // hid the last machines in dark mode until 2026-12-22.
+      const { height } = (await section.boundingBox())!;
+      if (height > 8192) throw new Error(`${batch}'s ${theme} sheet is ${height} px tall, over the 8,192 a screenshot can hold: split the batch`);
+      const file = `pose-sheet-${batch}-${theme}.png`;
+      await section.screenshot({ path: `${root}/${file}` });
+      console.log(`Wrote ${file}`);
+    }
     for (const line of await page.locator(".overlap").allTextContents()) console.log(`  overlap: ${line}`);
-    if (error) process.exitCode = 1;
     await page.close();
-  }
+  };
+  // A few at a time: each draws on the CPU.
+  const queue = [...batches];
+  await Promise.all(
+    Array.from({ length: 4 }, async () => {
+      for (let b = queue.shift(); b; b = queue.shift()) await sheet(b);
+    }),
+  );
 } finally {
   await browser.close();
   await server.close();

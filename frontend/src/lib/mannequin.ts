@@ -13,15 +13,21 @@ import {
   CircleGeometry,
   Color,
   CylinderGeometry,
+  DataTexture,
+  DataUtils,
   DirectionalLight,
   Group,
+  HalfFloatType,
   HemisphereLight,
+  LinearFilter,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   OrthographicCamera,
   Quaternion,
+  RGFormat,
+  RedFormat,
   Scene,
   SkinnedMesh,
   SphereGeometry,
@@ -36,7 +42,8 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import type { Muscle } from "./api";
 import { poseAt, type Demo, type PadOn } from "./demos";
-import { muscleLevels, regionAt, type Landmarks } from "./muscle-map";
+import { MAP, detailMap, glowMap } from "./muscle-detail";
+import { muscleLevels } from "./muscle-map";
 import { BODY, DEFAULT_VIEW, VIEWS, camera, skeleton, type Skeleton, type V, type View } from "./pose3d";
 
 export interface Colors {
@@ -87,6 +94,10 @@ export interface Stage {
 const Y = new Vector3(0, 1, 0);
 /** Model units per our centimetre is the model's height over this. */
 const HEIGHT_CM = 172;
+/** How strongly the muscles' shape shows (Grant picked 1.2 over 0.6, 2026-12-22: at 0.6 it's lost
+ * on a phone in dark mode), and how much darker a crease is at 1. */
+const STRENGTH = 1.2;
+const CREASE_SHADE = 0.22;
 
 /** Bone names lose their dots in three.js ("foot.L" is "footL"); look them up either way. */
 class BoneMap extends Map<string, Bone> {
@@ -908,80 +919,102 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   };
 }
 
-/** Tint the exercise's muscles on the body (lib/muscle-map.ts): each vertex gets its region's
- * strength, measured once in the rest pose; the shader blends the accent colour in by that
- * times the effort uniform. */
+/** Where each vertex sits in the rest pose, for lib/muscle-detail.ts's maps: centimetres out from
+ * the midline (positive: the figure's left) and up from the floor, and how far its skin faces
+ * forward (1) or back (-1). */
+function addRestSpots(rig: Rig) {
+  const g = rig.mesh.geometry;
+  const u = rig.height / HEIGHT_CM;
+  const n = g.attributes.position!.count;
+  const spot = new Float32Array(n * 3);
+  const p = new Vector3();
+  const facing = new Vector3();
+  for (let i = 0; i < n; i++) {
+    rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld);
+    // The bones hold the rest pose in the geometry's own axes, so its normals need no turning
+    // (the mesh's matrixWorld would turn them a quarter round).
+    facing.fromBufferAttribute(g.attributes.normal as BufferAttribute, i).normalize();
+    spot.set([p.clone().sub(rig.hipRest).dot(rig.left) / u, (p.y - rig.floorY) / u, facing.dot(rig.fwd)], i * 3);
+  }
+  g.setAttribute("restSpot", new BufferAttribute(spot, 3));
+}
+
+let halves: Uint16Array<ArrayBuffer> | undefined;
+/** The height map as the half floats a texture can smooth on every phone, kept between demos. */
+function shape(): Uint16Array<ArrayBuffer> {
+  if (halves) return halves;
+  const { data } = detailMap();
+  halves = new Uint16Array(data.length);
+  for (let i = 0; i < data.length; i++) if (data[i]) halves[i] = DataUtils.toHalfFloat(data[i]!); // most of it is empty
+  return halves;
+}
+
+/** Muscles on the body (lib/muscle-detail.ts), in the body's shader. Shape: it's lit as if they
+ * stood out from it (bump mapping: the surface normal tilts with the height map's slope across
+ * the screen), with the creases a little darker, which is what still reads at phone size; the
+ * silhouette doesn't change. Glow: the exercise's muscles (lib/muscle-map.ts) blend toward the
+ * accent colour, times the effort uniform. */
 function showMuscles(rig: Rig, muscles: Muscles | undefined, color: string, oneSide = false) {
   const shade = { color: { value: new Color(color) }, effort: { value: 1 } };
-  const g = rig.mesh.geometry;
-  const n = g.attributes.position!.count;
-  const strength = new Float32Array(n);
-  const levels = muscles ? muscleLevels(muscles.primary, muscles.secondary) : {};
-  if (Object.keys(levels).length) {
-    const u = rig.height / HEIGHT_CM;
-    const at = (b: string) => rig.bones.bone(b).getWorldPosition(new Vector3());
-    const mid = at("upper_arm.L").add(at("upper_arm.R")).multiplyScalar(0.5);
-    const cm = (p: Vector3) => {
-      const d = p.clone().sub(mid);
-      return { out: Math.abs(d.dot(rig.left)) / u, y: (p.y - rig.floorY) / u, z: d.dot(rig.fwd) / u, right: d.dot(rig.left) < 0 };
-    };
-    const marks: Landmarks = {
-      shoulderY: cm(at("upper_arm.L")).y,
-      shoulderOut: cm(at("upper_arm.L")).out,
-      hipY: cm(at("thigh.L")).y,
-      neckY: cm(at("spine.004")).y,
-    };
-    const NEXT: Record<string, string> = { upper_arm: "forearm", forearm: "hand", thigh: "shin", shin: "foot" };
-    const idx = g.attributes.skinIndex!;
-    const wt = g.attributes.skinWeight!;
-    const bones = rig.mesh.skeleton.bones;
-    const spots = Array.from({ length: n }, (_, i) => {
-      let best = 0;
-      for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, best)) best = k;
-      const name = bones[idx.getComponent(i, best)]!.name;
-      const side = name.endsWith("L") || name.endsWith("R") ? name.slice(-1) : "";
-      const bone = side ? name.slice(0, -1) : name;
-      const p = rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld);
-      let along = 0;
-      let front: number | undefined;
-      const next = NEXT[bone];
-      if (next) {
-        const a = at(`${bone}.${side}`);
-        const axis = at(`${next}.${side}`).sub(a);
-        along = p.clone().sub(a).dot(axis) / axis.lengthSq();
-        front = p.clone().sub(a.addScaledVector(axis, along)).dot(rig.fwd) / u;
-      }
-      return { bone, side, along, front, ...cm(p) };
-    });
-    // A torso vertex's front is from the middle of the torso's depth at its height.
-    const torso = spots.filter((s) => s.front === undefined);
-    const middle = (y: number) => {
-      const band = torso.filter((s) => Math.abs(s.y - y) < 3);
-      return (Math.min(...band.map((s) => s.z)) + Math.max(...band.map((s) => s.z))) / 2;
-    };
-    spots.forEach((s, i) => {
-      const region = regionAt({ ...s, front: s.front ?? s.z - middle(s.y) }, marks);
-      // A one-arm exercise lights only the working (left) side.
-      const idle = oneSide && (s.side === "R" || (!s.side && s.right));
-      strength[i] = region && !idle ? (levels[region] ?? 0) : 0;
-    });
+  addRestSpots(rig);
+  const map = detailMap();
+  const detail = new DataTexture(shape(), map.width, map.height, RGFormat, HalfFloatType);
+  const glow = new DataTexture(glowMap(muscles ? muscleLevels(muscles.primary, muscles.secondary) : {}), map.width, map.height, RedFormat);
+  for (const t of [detail, glow]) {
+    t.minFilter = t.magFilter = LinearFilter;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
   }
-  g.setAttribute("muscle", new BufferAttribute(strength, 1));
   rig.bodyMat.onBeforeCompile = (sh) => {
     sh.uniforms.muscleColor = shade.color;
     sh.uniforms.effort = shade.effort;
+    sh.uniforms.detailMap = { value: detail };
+    sh.uniforms.glowMap = { value: glow };
+    sh.uniforms.detailRise = { value: (rig.height / HEIGHT_CM) * STRENGTH };
     sh.vertexShader =
-      "attribute float muscle;\nvarying float vMuscle;\n" +
-      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vMuscle = muscle;");
+      "attribute vec3 restSpot;\nvarying vec3 vRestSpot;\n" +
+      sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vRestSpot = restSpot;");
     sh.fragmentShader =
-      "uniform vec3 muscleColor;\nuniform float effort;\nvarying float vMuscle;\n" +
-      sh.fragmentShader.replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\n diffuseColor.rgb = mix(diffuseColor.rgb, muscleColor, clamp(vMuscle * effort, 0.0, 1.0));",
-      );
+      `uniform vec3 muscleColor;
+uniform float effort;
+uniform sampler2D detailMap;
+uniform sampler2D glowMap;
+uniform float detailRise;
+varying vec3 vRestSpot;
+// The front and back drawings sit side by side in a map, and meet on the flanks, where the skin
+// faces sideways.
+vec4 onBody(sampler2D map, vec3 s) {
+  vec2 at = vec2(min(abs(s.x) / ${MAP.out.toFixed(1)}, 0.998) * 0.5, s.y / ${MAP.up.toFixed(1)});
+  return mix(texture2D(map, at + vec2(0.5, 0.0)), texture2D(map, at), smoothstep(-0.25, 0.25, s.z));
+}
+` +
+      sh.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+ vec4 detail = onBody(detailMap, vRestSpot);
+ float glow = onBody(glowMap, vRestSpot).r;
+ ${oneSide ? "glow *= smoothstep(-0.5, 0.5, vRestSpot.x); // a one-arm exercise lights only the working (left) side" : ""}
+ diffuseColor.rgb = mix(diffuseColor.rgb, muscleColor, clamp(glow * effort, 0.0, 1.0));
+ diffuseColor.rgb *= 1.0 - ${(CREASE_SHADE * STRENGTH).toFixed(3)} * detail.g;`,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+ {
+  vec3 px = dFdx(-vViewPosition);
+  vec3 py = dFdy(-vViewPosition);
+  float hx = (onBody(detailMap, vRestSpot + dFdx(vRestSpot)).r - detail.r) * detailRise;
+  float hy = (onBody(detailMap, vRestSpot + dFdy(vRestSpot)).r - detail.r) * detailRise;
+  vec3 r1 = cross(py, normal);
+  vec3 r2 = cross(normal, px);
+  float det = dot(px, r1) * faceDirection;
+  normal = normalize(abs(det) * normal - sign(det) * (hx * r1 + hy * r2));
+ }`,
+        );
   };
   rig.bodyMat.needsUpdate = true;
-  return shade;
+  return { ...shade, textures: [detail, glow] };
 }
 
 /** Where the demo is between start (0) and end (1). */
@@ -1123,6 +1156,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
         scene.traverse((o) => {
           if (o instanceof Mesh) o.geometry.dispose();
         });
+        for (const t of shade.textures) t.dispose();
         for (const m of [rig.bodyMat, rig.hullMat, plateMat, barMat, floorMat]) m.dispose();
         renderer.dispose();
       },
