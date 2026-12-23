@@ -36,9 +36,10 @@ jobs:
         working-directory: backend
     services:
       postgres:
-        # Docker's official image via Amazon's public mirror, not Docker Hub: on 2026-12-16 Hub
-        # rejected the runners' own login, so every job needing Postgres failed to start.
-        image: public.ecr.aws/docker/library/postgres:18
+        # From Docker Hub, which GitHub's docs say doesn't limit public pulls on its runners.
+        # Amazon's mirror (used 2026-12-16 to 22, after Hub refused the runners' login)
+        # has a monthly data limit per address, which runners share: "Data limit exceeded".
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -73,7 +74,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:18
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -171,7 +172,7 @@ jobs:
       image: mcr.microsoft.com/playwright:v${{ needs.playwright-version.outputs.version }}-noble
     services:
       postgres:
-        image: public.ecr.aws/docker/library/postgres:18
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
