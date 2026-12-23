@@ -1,5 +1,5 @@
 // The contact sheet's page (scripts/pose-sheet.ts serves it): every demo at the start, middle
-// and end of its rep, from each view, in the app's light and dark colours, with its cues and its
+// and end of its rep, from each view and behind, in the app's light and dark colours, with its cues and its
 // muscles showing as they do in the app (held at the ends, at full strength mid-movement).
 // ?batch=muscles shows each muscle region alone instead, from the front and behind.
 import catalog from "../../../backend/catalog/exercises.csv?raw";
@@ -24,6 +24,8 @@ function catalogMuscles(): Record<string, Muscles> {
   return out;
 }
 
+const labelOf = (v: View | "behind") => (v === "behind" ? "Behind" : VIEWS[v].label);
+
 const THEMES = {
   light: { bg: "#f5f6f8", surface: "#ffffff", border: "#d9dde3", text: "#15171b", muted: "#5d6573", body: "#e3e6eb", accent: "#e85f00" },
   dark: { bg: "#14161a", surface: "#1e2127", border: "#343944", text: "#f2f3f5", muted: "#9aa1ad", body: "#4a505c", accent: "#ff7a1a" },
@@ -43,6 +45,7 @@ async function main() {
   for (const [name, c] of Object.entries(THEMES)) {
     const sec = document.createElement("section");
     sec.style.cssText = `--bg:${c.bg};--surface:${c.surface};--text:${c.text};--text-muted:${c.muted}`;
+    sec.dataset.theme = name;
     sec.innerHTML = `<h2>${name}</h2>`;
     document.body.append(sec);
     for (const [exercise, demo] of Object.entries(DEMO_BATCHES[batch] ?? {})) {
@@ -50,15 +53,15 @@ async function main() {
       const card = document.createElement("div");
       card.className = "demo";
       card.innerHTML = `<h3>${exercise}</h3>`;
-      for (const v of Object.keys(VIEWS) as View[]) {
+      for (const v of [...(Object.keys(VIEWS) as View[]), "behind"] as const) {
         stage.setView(v);
         const row = document.createElement("div");
-        row.innerHTML = `<small>${VIEWS[v].label}</small><br />`;
+        row.innerHTML = `<small>${labelOf(v)}</small><br />`;
         // A cycle's end is its start: show it a quarter and a half of the way round instead.
         for (const t of demo.cycle ? [0, 0.25, 0.5] : [0, 0.5, 1]) {
           const img = document.createElement("img");
           img.src = stage.snapshot(t, demo.cycle || t === 0.5 ? 1 : HELD);
-          img.alt = `${exercise}, ${VIEWS[v].label}, at ${t}`;
+          img.alt = `${exercise}, ${labelOf(v)}, at ${t}`;
           row.append(img);
         }
         card.append(row);
@@ -89,17 +92,18 @@ function colorsOf(c: (typeof THEMES)[keyof typeof THEMES]) {
 /** Each region alone, as a primary, on a standing figure: front, side and behind. */
 async function regions() {
   const canvas = document.createElement("canvas");
-  canvas.style.cssText = "position:absolute;left:-9999px;width:400px;height:400px";
+  canvas.style.cssText = "position:absolute;left:-9999px;width:620px;height:620px";
   document.body.append(canvas);
   const c = THEMES.light;
   const sec = document.createElement("section");
   sec.style.cssText = `--bg:${c.bg};--surface:${c.surface};--text:${c.text};--text-muted:${c.muted}`;
+  sec.dataset.theme = "light";
   document.body.append(sec);
   for (const region of REGIONS) {
     const muscle = MUSCLES.find((m) => REGION_OF[m] === region)!;
     const stage = await createStage(canvas, DEMOS["Lateral Raise"]!, colorsOf(c), { primary: [muscle], secondary: [] });
     const card = document.createElement("div");
-    card.className = "demo";
+    card.className = "demo region";
     card.innerHTML = `<h3>${region}</h3>`;
     const row = document.createElement("div");
     for (const v of ["front", "side", "behind"] as const) {

@@ -47,6 +47,10 @@ listed every exercise's primary and secondary muscles for the body map.
 - **Fix what reads wrong, even when small.** The first chest region looked like a vest across
   the whole torso. I asked for the pecs instead, and it now sits below the collarbones and
   stops at the armpits.
+- **Make the highlight match the anatomy** (2026-12-22). When the smooth mannequin gained visible
+  muscles, I picked the stronger of two trialled looks and asked for the highlights to follow the
+  same outlines. Shape and glow now come from one drawing, so they can't drift apart, and the
+  blocky per-vertex regions are gone. It added 3 KB to the download and left the model alone.
 
 **Why:** Coaches cue where to feel a lift as much as how to move. Reusing the body map's
 regions keeps the two screens consistent, and trialling on one batch kept the cost low if it

@@ -1,48 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MUSCLES } from "./api";
-import { PRIMARY, SECONDARY, muscleLevels, regionAt, type Landmarks, type VertexSpot } from "./muscle-map";
+import { PRIMARY, SECONDARY, muscleLevels } from "./muscle-map";
 import { REGIONS } from "./muscles";
 import { HELD, effort, progress } from "./pose3d";
-
-// About the mannequin's own rest pose, in centimetres.
-const M: Landmarks = { shoulderY: 142, shoulderOut: 18, hipY: 90, neckY: 150 };
-const spot = (s: Partial<VertexSpot>): VertexSpot => ({ bone: "spine003", y: 130, out: 0, front: 5, along: 0, ...s });
-
-describe("regionAt", () => {
-  it("finds the torso's muscles front and back", () => {
-    expect(regionAt(spot({ y: 132, out: 8, front: 8 }), M)).toBe("chest");
-    expect(regionAt(spot({ bone: "spine001", y: 105, out: 5, front: 8 }), M)).toBe("abdominals");
-    expect(regionAt(spot({ y: 145, out: 6, front: -6 }), M)).toBe("traps");
-    expect(regionAt(spot({ y: 125, out: 4, front: -8 }), M)).toBe("middle back");
-    expect(regionAt(spot({ y: 120, out: 12, front: -6 }), M)).toBe("lats");
-    expect(regionAt(spot({ bone: "spine", y: 100, out: 4, front: -8 }), M)).toBe("lower back");
-    expect(regionAt(spot({ bone: "pelvis", y: 92, out: 8, front: -8 }), M)).toBe("glutes");
-    expect(regionAt(spot({ bone: "spine004", y: 152, front: -3 }), M)).toBe("traps");
-  });
-
-  it("wraps the lats round the flanks and caps the shoulder with the deltoid", () => {
-    expect(regionAt(spot({ y: 120, out: 15, front: 2 }), M)).toBe("lats");
-    expect(regionAt(spot({ bone: "shoulder", y: 143, out: 16, front: 3 }), M)).toBe("shoulders");
-    expect(regionAt(spot({ bone: "upper_arm", y: 138, along: 0.1, front: 0 }), M)).toBe("shoulders");
-  });
-
-  it("splits the limbs front and back", () => {
-    expect(regionAt(spot({ bone: "upper_arm", along: 0.6, front: 3 }), M)).toBe("biceps");
-    expect(regionAt(spot({ bone: "upper_arm", along: 0.6, front: -3 }), M)).toBe("triceps");
-    expect(regionAt(spot({ bone: "forearm", along: 0.5 }), M)).toBe("forearms");
-    expect(regionAt(spot({ bone: "thigh", y: 70, front: 4 }), M)).toBe("quadriceps");
-    expect(regionAt(spot({ bone: "thigh", y: 65, front: -4 }), M)).toBe("hamstrings");
-    expect(regionAt(spot({ bone: "thigh", y: 84, front: -4 }), M)).toBe("glutes");
-    expect(regionAt(spot({ bone: "shin", y: 35, along: 0.3, front: -4 }), M)).toBe("calves");
-  });
-
-  it("leaves the head, hands, feet and shins' fronts plain", () => {
-    expect(regionAt(spot({ bone: "spine005", y: 165, front: 3 }), M)).toBeUndefined();
-    expect(regionAt(spot({ bone: "hand", along: 0.5 }), M)).toBeUndefined();
-    expect(regionAt(spot({ bone: "foot", y: 4 }), M)).toBeUndefined();
-    expect(regionAt(spot({ bone: "shin", y: 35, along: 0.3, front: 4 }), M)).toBeUndefined();
-  });
-});
 
 describe("muscleLevels", () => {
   it("shows primaries strongly and secondaries lighter, primary winning a shared region", () => {
