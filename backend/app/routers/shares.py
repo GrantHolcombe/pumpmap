@@ -3,7 +3,7 @@
 Sending is Pro, receiving is free (Grant, 2026-12-10): anyone signed in can add a shared routine
 and log with it, so a link is also a taste of Pro. The public page and its link preview show only
 the routine: its name and exercises, never who shared it. The link shows the routine as it is
-now; adding it makes an independent copy.
+now, give or take a minute at the edge (EDGE_CACHE); adding it makes an independent copy.
 """
 
 import secrets
@@ -24,6 +24,15 @@ from app.schemas import AddedRoutineOut, RoutineShareOut, SharedExerciseOut, Sha
 MAX_ACTIVE_LINKS = 20  # per person
 MAX_LINKS_PER_HOUR = 10
 VIEWS_PER_MINUTE = 60  # per IP address
+
+# A link dropped in a group chat brings a burst of preview bots, so the pumpmap-edge Worker answers
+# the public page from Cloudflare's cache. A minute is enough to absorb that, and it's the longest
+# a turned-off, edited or deleted routine can still be seen: a purge only reaches one data center,
+# so the time limit is what makes this safe. Browsers keep nothing (max-age=0).
+EDGE_CACHE = {"Cache-Control": "public, max-age=0, s-maxage=60"}
+# Names a path whose copy the Worker drops from the data center it's in, usually the sharer's own,
+# so someone who turns a link off and checks it finds it gone. The Worker removes the header.
+EDGE_PURGE = "X-Edge-Purge"
 
 # The last minute's requests per address. Kept in memory, so it's per API instance: enough to
 # slow a scraper down. What protects a link is its 128-bit token.
@@ -95,7 +104,7 @@ def create_share(routine_id: int, user: ProUser, db: DB) -> RoutineShareOut:
 
 
 @router.delete("/routine-shares/{share_id}", status_code=status.HTTP_204_NO_CONTENT)
-def revoke_share(share_id: int, user: CurrentUser, db: DB) -> None:
+def revoke_share(share_id: int, user: CurrentUser, db: DB, response: Response) -> None:
     """Turns a link off for good. Free to do, so a lapsed Pro can always stop sharing."""
     share = db.get(RoutineShare, share_id)
     routine = db.get(Routine, share.routine_id) if share else None
@@ -104,20 +113,24 @@ def revoke_share(share_id: int, user: CurrentUser, db: DB) -> None:
     if share.revoked_at is None:
         share.revoked_at = datetime.now(UTC)
         db.commit()
+    response.headers[EDGE_PURGE] = f"/api/shared-routines/{share.token}"
 
 
 # Opening a link -------------------------------------------------------------------------------
 
 
 def _shared_or_404(db: DB, token: str) -> tuple[RoutineShare, Routine]:
-    """Unknown and turned-off links look the same."""
+    """Unknown and turned-off links look the same, and neither ever starts working, so the edge can
+    keep the 404 too."""
     row = db.execute(
         select(RoutineShare, Routine)
         .join(Routine, Routine.id == RoutineShare.routine_id)
         .where(RoutineShare.token == token, RoutineShare.revoked_at.is_(None))
     ).one_or_none()
     if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "This link isn't active.")
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, "This link isn't active.", headers=EDGE_CACHE
+        )
     return row[0], row[1]
 
 
@@ -125,7 +138,7 @@ def _shared_or_404(db: DB, token: str) -> tuple[RoutineShare, Routine]:
 def shared_routine(token: str, _: public_limit, db: DB, response: Response) -> SharedRoutineOut:
     """The public page: no sign-in, and nothing about whose routine it is."""
     _share, routine = _shared_or_404(db, token)
-    response.headers["Cache-Control"] = "no-store"  # a turned-off link stops working right away
+    response.headers.update(EDGE_CACHE)
     exercises = []
     for i in routine.items:
         out = SharedExerciseOut.model_validate(i.exercise)

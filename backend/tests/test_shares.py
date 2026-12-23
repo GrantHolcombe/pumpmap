@@ -72,7 +72,8 @@ def test_public_page_shows_only_the_routine(client, shared):
     assert len(link["token"]) >= 22
     res = client.get(f"/api/shared-routines/{link['token']}")
     assert res.status_code == 200
-    assert res.headers["cache-control"] == "no-store"
+    # Kept at the edge for a minute at most, and never by a browser.
+    assert res.headers["cache-control"] == "public, max-age=0, s-maxage=60"
     body = res.json()
     assert set(body) == {"name", "exercises"}
     assert body["name"] == "Pull"
@@ -148,12 +149,17 @@ def test_revoked_and_unknown_links(client, shared, signed_in):
     alice, routine, link = shared
     bob = signed_in(BOB)
     url = f"/api/routine-shares/{link['id']}"
-    assert client.delete(url, headers=bob).status_code == 404
-    assert client.delete(url, headers=alice).status_code == 204
-    assert client.delete(url, headers=alice).status_code == 204
+    refused = client.delete(url, headers=bob)
+    assert (refused.status_code, "x-edge-purge" in refused.headers) == (404, False)
+    for _ in range(2):  # again, in case the first answer got lost
+        res = client.delete(url, headers=alice)
+        assert res.status_code == 204
+        # The Worker drops its copy of the page.
+        assert res.headers["x-edge-purge"] == f"/api/shared-routines/{link['token']}"
     for token in (link["token"], "nope"):
         res = client.get(f"/api/shared-routines/{token}")
         assert (res.status_code, res.json()["detail"]) == (404, "This link isn't active.")
+        assert res.headers["cache-control"] == "public, max-age=0, s-maxage=60"
         assert add(client, bob, token).status_code == 404
     assert client.get(f"/api/routines/{routine['id']}/shares", headers=alice).json() == []
 
@@ -223,7 +229,9 @@ def test_link_limits(client, shared, monkeypatch):
 def test_public_page_is_rate_limited(client, shared, monkeypatch):
     monkeypatch.setattr(shares, "VIEWS_PER_MINUTE", 2)
     url = f"/api/shared-routines/{shared[2]['token']}"
-    assert [client.get(url).status_code for _ in range(3)] == [200, 200, 429]
+    views = [client.get(url) for _ in range(3)]
+    assert [v.status_code for v in views] == [200, 200, 429]
+    assert "cache-control" not in views[2].headers  # one visitor's limit is never kept for others
 
 
 def test_export_lists_links(client, shared, signed_in):
