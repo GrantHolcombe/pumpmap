@@ -73,6 +73,40 @@ filter type = "request" and status >= 500
 | stats count(*) by route, status
 ```
 
+### Exercise demos that can't be shown
+
+Not speed, but the same logs: `backend/app/routers/demos.py` writes one line per outcome per visit
+when someone opens a demo. It says nothing about who or which exercise.
+
+```json
+{"type": "demo", "outcome": "no-3d", "webgl2": false, "os": "iOS", "os_version": "18.6",
+ "browser": "Safari", "browser_version": "26.1", "build": "8797b14"}
+```
+
+`outcome` is `shown`, `no-3d` (WebGL 2 off or missing; Lockdown Mode on an iPhone does this),
+`download`, `unreadable` (the browser is too old for the code) or `other`. Offline failures aren't
+sent. Trust `browser_version` over `os_version`: Android always says 10, and iOS 26 and later says
+18.x. An app on an iPhone's Home Screen leaves its browser version out.
+
+**How often, and why:**
+
+```
+filter type = "demo"
+| stats count(*) as visits by outcome
+| sort visits desc
+```
+
+**On which browsers:**
+
+```
+filter type = "demo" and outcome != "shown"
+| stats count(*) as visits by outcome, os, os_version, browser, browser_version, build
+| sort visits desc
+```
+
+The still-picture fallback (prerendered start and end poses) is only worth building if `no-3d` and
+`unreadable` turn out to be common here (Grant, 2026-12-22).
+
 ### Cache hit rate
 
 Nothing is cached at the edge yet: every `/api/*` request goes to Lambda (Cloudflare reports

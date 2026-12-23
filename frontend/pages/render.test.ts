@@ -335,7 +335,11 @@ describe("the legal pages as written", () => {
     // The network provider's analytics script runs on the live site (2026-12-10).
     const privacy = page("/legal/privacy/").html;
     expect(privacy).toContain("<strong>Visit statistics:</strong>");
-    expect(privacy).toContain("Email link clicks and visit statistics are the only analytics we use");
+    // Demos report whether they could be shown (backend/app/routers/demos.py, 2026-12-22).
+    expect(privacy).toContain("whether it could be shown");
+    expect(privacy).toMatch(
+      /Email link clicks, visit statistics and the note about demos above are the only\s+analytics we use/,
+    );
     const help = page("/help/your-data/").html;
     expect(help).toContain("count\nvisits and measure how fast pages load");
     expect(help).not.toMatch(/no advertising or tracking scripts/);

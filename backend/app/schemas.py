@@ -102,6 +102,22 @@ class PushRest(PushDevice):
     seconds: float | None = Field(gt=0, le=7200, allow_inf_nan=False)
 
 
+Version = Annotated[str, StringConstraints(pattern=r"^\d{1,3}(\.\d{1,3})?$")]
+
+
+class DemoReport(BaseModel):
+    """Whether an exercise demo could be shown, and on what kind of browser. Goes in the logs, so
+    every field is a known word or a short number: nothing typed by anyone."""
+
+    outcome: Literal["shown", "no-3d", "download", "unreadable", "other"]
+    webgl2: bool
+    os: Literal["iOS", "Android", "Windows", "macOS", "Linux", "Other"]
+    os_version: Version | None
+    browser: Literal["Safari", "Chrome", "Edge", "Firefox", "Samsung", "Other"]
+    browser_version: Version | None
+    build: Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{1,12}$")]
+
+
 class PasskeyCredential(BaseModel):
     """A browser's PublicKeyCredential, as JSON (base64url fields); py_webauthn checks it."""
 

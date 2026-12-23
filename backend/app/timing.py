@@ -118,11 +118,13 @@ class TimingMiddleware:
 
 
 def log_to_stdout() -> None:
-    """Production: one bare JSON line per request on stdout, which Lambda sends to CloudWatch."""
+    """Production: one bare JSON line per request on stdout, which Lambda sends to CloudWatch.
+    The demo reports (app/routers/demos.py) go the same way."""
     if log.handlers:
         return
     handler = logging.StreamHandler()
     handler.setFormatter(logging.Formatter("%(message)s"))
-    log.addHandler(handler)
-    log.setLevel(logging.INFO)
-    log.propagate = False
+    for logger in (log, logging.getLogger("pumpmap.demos")):
+        logger.addHandler(handler)
+        logger.setLevel(logging.INFO)
+        logger.propagate = False

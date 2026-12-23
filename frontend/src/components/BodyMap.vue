@@ -74,6 +74,13 @@ const level = (region: Region) => {
   stroke: var(--surface);
   stroke-width: 1.5;
 }
+/* Before Safari 16.2: the accent over the body color, close enough where regions overlap. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .region {
+    fill: var(--accent);
+    fill-opacity: var(--o, 0);
+  }
+}
 .detail {
   fill: none;
   stroke: var(--surface);

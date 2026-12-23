@@ -32,6 +32,41 @@ test("steps that didn't load (an old offline copy) can be fetched again", async 
   await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
 });
 
+test("a browser with 3D off gets the muscles instead of the demo, and it's reported", async ({ page, signIn }) => {
+  await page.addInitScript(() => {
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, ...rest: unknown[]) {
+      return type.startsWith("webgl") ? null : real.call(this, type as "2d", ...(rest as []));
+    } as typeof real;
+  });
+  await signIn();
+  await page.getByLabel("Find an exercise").fill("Back Squat");
+  await page.getByRole("link", { name: /^Back Squat/ }).first().click();
+  await page.getByText("How to do it").click();
+  const reported = page.waitForResponse((r) => r.url().endsWith("/api/demos/report"));
+  await page.getByRole("button", { name: "Show the demo" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "can't show the 3D demo" })).toBeVisible();
+  await expect(page.getByRole("figure")).toContainText("Works: Quads");
+  const response = await reported;
+  expect(response.status()).toBe(204);
+  expect(response.request().postDataJSON()).toMatchObject({ outcome: "no-3d", webgl2: false });
+});
+
+test("a demo that didn't download can be tried again", async ({ page, signIn, allowConsole }) => {
+  allowConsole(/GL Driver Message .*GPU stall due to ReadPixels/);
+  allowConsole(/Failed to load resource: net::ERR_FAILED/); // the download blocked on purpose
+  await signIn();
+  await page.getByLabel("Find an exercise").fill("Back Squat");
+  await page.getByRole("link", { name: /^Back Squat/ }).first().click();
+  await page.getByText("How to do it").click();
+  await page.route(/mannequin\.glb/, (route) => route.abort());
+  await page.getByRole("button", { name: "Show the demo" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "didn't download" })).toBeVisible({ timeout: 20_000 });
+  await page.unroute(/mannequin\.glb/);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Pause the demo" })).toBeEnabled({ timeout: 20_000 });
+});
+
 test("an exercise with pose data shows the demo on request, with views, and it pauses on a tap", async ({ page, signIn, allowConsole }) => {
   // CI's Chrome draws WebGL in software (SwiftShader), and says so; a real GPU doesn't.
   allowConsole(/GL Driver Message .*GPU stall due to ReadPixels/);

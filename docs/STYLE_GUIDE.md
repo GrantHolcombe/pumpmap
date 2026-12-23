@@ -7,6 +7,11 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
 - **Tap targets ≥ 44px**, primary controls 52px (`--tap`).
 - **Numbers first.** Weight, reps and sets are the biggest text on the logging screen.
 - **One primary action per screen** (orange `btn-primary`): "Email me a code", "Sign in", "Log it".
+- **Browser support:** Safari and iOS 15.4 (March 2022), Chrome, Edge and Android Chrome 111, Firefox
+  121. 15.4 is the first with `<dialog>`, `:has()`, `dvh` and `crypto.randomUUID`, which the app
+  uses. The list is `BUILD_TARGET` in `frontend/scripts/browser-support.ts`; `npm run build` fails if
+  a built file has syntax newer than that. It can't check browser features, so look those up; one
+  that's newer needs a fallback (rest alerts hide, `color-mix()` colors).
 - **Mobile-first**, single column, max width 560px (the public pages widen on bigger screens, below), 16px gutters, safe-area insets respected with room to spare: pages pad by `--edge-top` / `--edge-bottom` (`style.css`), the inset plus 16px / 24px, because iOS blurs a band just past the status bar and home indicator.
 - **No zoom, vertical scrolling only** (Grant's call, 2026-11-27): fast + / − taps were zooming
   iPhones. The page is `touch-action: pan-y` with `overflow-x: clip`, controls are
@@ -63,8 +68,10 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   primary), so the steps are read first and nothing loads until asked; "Hide the demo" (also a secondary `.btn`) under it closes it and frees the GPU. While it loads, a skeleton frame holds its exact space with the animated logo
   (`LoaderMark.vue`, the same one as the full-screen loader) inside; never the full-screen
   loader, which would cover the steps. Under it, a segmented Front / Side / ¾ (¾ first). Tap
-  the figure to pause. If it can't show, one muted line says why (offline before its first
-  load, or no 3D support on the device).
+  the figure to pause. If it can't show, a muted line says why (`lib/demo-support.ts`): a failed
+  download gets a "Try again" button; without 3D, or on a browser that's too old, the flat body map
+  takes its place with the exercise's muscles shaded and named. Keep the line short: "Your device or its
+  settings can't show the 3D demo." (Grant, 2026-12-22), not which setting.
 - **Beta section** (`components/BetaSettings.vue`): one fieldset per experiment with radio
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.
