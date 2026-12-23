@@ -1,7 +1,8 @@
 """The few Stripe calls PumpMap makes, behind one small class.
 
-Everything else (the routes, the webhook's plan logic) only talks to `StripeApi`, so tests swap
-in a fake and never reach Stripe. Results come back as plain dicts and strings.
+Everything else (the routes, the webhook's plan logic) only talks to `StripeApi`, so their tests
+swap in a fake and never reach Stripe; tests/test_stripe_api.py tests the class itself, and that
+the fakes match it. Results come back as plain dicts and strings.
 """
 
 from functools import lru_cache
@@ -12,8 +13,9 @@ from app.config import get_settings
 
 
 class StripeApi:
-    def __init__(self, secret_key: str):
-        self.client = stripe.StripeClient(secret_key)
+    def __init__(self, secret_key: str, http_client: stripe.HTTPClient | None = None):
+        # http_client is for tests, which answer Stripe's requests themselves.
+        self.client = stripe.StripeClient(secret_key, http_client=http_client)
 
     def price_id(self, lookup_key: str) -> str | None:
         """The active price with this lookup key (pro_monthly, pro_yearly)."""
