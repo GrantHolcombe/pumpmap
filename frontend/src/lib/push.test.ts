@@ -162,6 +162,83 @@ describe("turning it on and off", () => {
   });
 });
 
+// The app-start check can still be out when Settings' switch is tapped, and must not undo the tap.
+describe("turned off while a refresh is out", () => {
+  /** A browser that has lost its subscription: subscribing makes a new one at /b. */
+  function browser() {
+    let current: ReturnType<typeof made> | null = null;
+    push.getSubscription.mockImplementation(async () => current);
+    push.subscribe.mockImplementation(async () => {
+      current = made("https://push/b");
+      current.unsubscribe.mockImplementation(async () => ((current = null), true));
+      return current;
+    });
+    return { subscribed: () => current !== null };
+  }
+  /** Devices the API has, told in the order requests arrive. */
+  function devices() {
+    const known = new Set(["https://push/a"]);
+    calls.addPushDevice.mockImplementation(async (e: string) => void known.add(e));
+    calls.removePushDevice.mockImplementation(async (e: string) => void known.delete(e));
+    return known;
+  }
+  /** Holds the next call to `fn` until released, then does what it would have done. */
+  function hold(fn: ReturnType<typeof vi.fn>) {
+    const real = fn.getMockImplementation() as (...args: unknown[]) => unknown;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    fn.mockImplementationOnce(async (...args: unknown[]) => {
+      await held;
+      return real(...args);
+    });
+    return () => release();
+  }
+
+  it.each([
+    ["looking for the subscription", push.getSubscription],
+    ["subscribing", push.subscribe],
+    ["telling the API", calls.addPushDevice],
+  ])("while it's %s: stays off, with nothing left behind", async (_, step) => {
+    turnedOn();
+    const phone = browser();
+    const known = devices();
+    const release = hold(step);
+    const refresh = refreshAlert();
+    await settle();
+    const off = turnOffAlert();
+    expect(restAlertOn()).toBe(false); // at once, not when the refresh is done
+    await settle();
+    release();
+    await Promise.all([refresh, off]);
+    expect(restAlertOn()).toBe(false);
+    expect(phone.subscribed()).toBe(false);
+    expect([...known]).toEqual([]);
+  });
+
+  it("turns off when the refresh fails too", async () => {
+    turnedOn();
+    const phone = browser();
+    calls.addPushDevice.mockRejectedValue(new ApiError(0, "offline"));
+    const refresh = refreshAlert().catch(() => {});
+    await Promise.all([refresh, turnOffAlert()]);
+    expect(restAlertOn()).toBe(false);
+    expect(phone.subscribed()).toBe(false);
+  });
+
+  it("doesn't sign the device up for someone else who signed in meanwhile", async () => {
+    turnedOn();
+    browser();
+    const release = hold(push.subscribe);
+    const refresh = refreshAlert();
+    await settle();
+    session.user = { ...session.user!, id: 2 };
+    release();
+    await refresh;
+    expect(calls.addPushDevice).not.toHaveBeenCalled();
+    expect(restAlertOn()).toBe(false);
+  });
+});
+
 describe("following the timer", () => {
   it("knows which rest needs an alert", () => {
     expect(wantedEnd(null, 0, false)).toBeNull();
