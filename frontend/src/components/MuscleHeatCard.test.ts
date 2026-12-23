@@ -92,8 +92,8 @@ describe("MuscleHeatCard", () => {
     const hips = card([entry("Chest", 6)]);
     expect(hips.get(".body-map").attributes("data-shape")).toBe("hips");
     expect(outline(hips)).not.toBe(outline(shoulders));
-    // Same regions and shading either way, Chest shaded.
-    const regions = (w: ReturnType<typeof card>) => w.findAll(".region").map((r) => r.attributes("data-region"));
+    // Same regions and shading either way (each figure cuts them into its own shapes), Chest shaded.
+    const regions = (w: ReturnType<typeof card>) => new Set(w.findAll(".region").map((r) => r.attributes("data-region")));
     expect(regions(hips)).toEqual(regions(shoulders));
     const shaded = (w: ReturnType<typeof card>) =>
       w.findAll(".region").filter((r) => r.attributes("style") === "--o: 1;").map((r) => r.attributes("data-region"));

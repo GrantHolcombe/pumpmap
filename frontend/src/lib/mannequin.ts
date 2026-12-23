@@ -1196,6 +1196,40 @@ export async function poser(model: ArrayBuffer): Promise<(demo: Demo, t: number)
   };
 }
 
+/** The model's skin in a pose, for the flat body map (scripts/body-art.ts). */
+export interface Skin {
+  /** Each vertex in centimetres: to the figure's left, up from the floor, and forward. */
+  at: V[];
+  /** Where it was at rest: out, up, and how far it faced forward (addRestSpots). */
+  rest: V[];
+  triangles: [number, number, number][];
+}
+
+/** A build's skin at a demo's start, with no canvas or WebGL. `model` is the .glb's bytes. */
+export async function skin(model: ArrayBuffer, demo: Demo, shape: BodyShape): Promise<Skin> {
+  const rig = await loadRig({ body: "#000", outline: "#000", prop: "#000", bar: "#000", muscle: "#000", cable: "#000" }, model);
+  addRestSpots(rig);
+  const build = BUILDS[shape];
+  if (build) applyBuild(rig, build);
+  poseRig(rig, at(demo, 0), demo);
+  rig.root.updateMatrixWorld(true);
+  const u = rig.height / HEIGHT_CM;
+  const g = rig.mesh.geometry;
+  const spots = g.attributes.restSpot!;
+  const middle = rig.bones.bone("spine").getWorldPosition(new Vector3());
+  const verts = Array.from({ length: spots.count }, (_, i): V => {
+    const p = rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld).sub(middle);
+    return [p.dot(rig.left) / u, p.y / u, p.dot(rig.fwd) / u];
+  });
+  const floor = Math.min(...verts.map((v) => v[1]));
+  const index = g.index!;
+  return {
+    at: verts.map((v) => [v[0], v[1] - floor, v[2]]),
+    rest: verts.map((_, i) => [spots.getX(i), spots.getY(i), spots.getZ(i)]),
+    triangles: Array.from({ length: index.count / 3 }, (_, i) => [index.getX(3 * i), index.getX(3 * i + 1), index.getX(3 * i + 2)]),
+  };
+}
+
 /** Set up a demo on a canvas, on the build picked in Settings > Body map figure. Throws when the
  * device has no WebGL. */
 export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors: Colors, muscles?: Muscles, shape: BodyShape = "shoulders"): Promise<Stage> {

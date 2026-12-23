@@ -1,8 +1,8 @@
-// The mannequin's muscles (Grant, 2026-12-22, the stronger of two trialled looks): the body map's
-// anatomy (lib/body-figures.ts) redrawn to the 3D model's proportions. Our own art. The same
-// outlines do two jobs in the demo's shader (lib/mannequin.ts): a height map it lights, so a
-// low-poly body shows grooves and muscle bellies, and the glow on the working muscles
-// (lib/muscle-map.ts), so the highlight stops where the muscle does.
+// The mannequin's muscles (Grant, 2026-12-22, the stronger of two trialled looks): our own art,
+// drawn to the 3D model's proportions. The flat body map is traced from it (scripts/body-art.ts),
+// and the same outlines do two jobs in the demo's shader (lib/mannequin.ts): a height map it
+// lights, so a low-poly body shows grooves and muscle bellies, and the glow on the working
+// muscles (lib/muscle-map.ts), so the highlight stops where the muscle does.
 //
 // Outlines are in centimetres on the model's rest pose (standing, arms out in an A): distance
 // out from the midline, then height above the floor. Only one half is drawn; the shader mirrors
@@ -89,7 +89,7 @@ export const BELLIES: readonly Belly[] = [
   { name: "calf, lower", region: "calves", side: "back", outline: [[2.6, 26.5], [5.8, 26.8], [7.5, 31], [9.6, 28.6], [11, 24], [8.4, 15], [6.2, 12.5], [4, 15]], rise: 0.8, round: 2.5 },
 ];
 
-/** The wider-hips build's own drawing, as on its flat body map: a rounded chest set off the midline,
+/** The wider-hips build's own drawing: a rounded chest set off the midline,
  * two lines across longer, softer abs, sides that follow the waist in, fuller glutes, and flatter
  * muscles on the shoulders, arms and legs. What each belly named here changes; null leaves it out.
  * Still in the unshaped model's centimetres: lib/body-build.ts then narrows these with the skin. */

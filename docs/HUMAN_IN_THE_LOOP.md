@@ -13,6 +13,25 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-23: One 3D model draws every body in the app, without 3D on every screen
+
+**Situation:** The exercise demos used a 3D mannequin while the body map was a separate hand-drawn
+SVG, so the two didn't match and every anatomy change had to be drawn twice.
+
+**Decision:**
+- **One source:** the body map's art is generated from the mannequin and its muscle outlines, for
+  both figures.
+- **Still static SVG:** generated ahead of time and committed, not live 3D in the body map.
+- **Side by side before replacing:** nothing changed in the app until I'd compared the old and
+  generated art. First I had the second figure's muscles redrawn, since both bodies shared one set
+  and looked too alike, and kept its body shape as it was when the agent changed that too.
+
+**Why:** Summaries and shared links should open fast on any phone, and a heat map reads best flat,
+front and back together. A test fails if the model and the art drift apart, so they can't fall out
+of step again.
+
+---
+
 ## 2026-12-22: Rest alerts: what waits when the phone and the server can't
 
 **Situation:** A locked phone stops the app's rest timer, so the server has to send a push when
