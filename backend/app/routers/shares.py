@@ -19,7 +19,7 @@ from app.auth import DB, CurrentUser, client_ip
 from app.models import Exercise, Routine, RoutineExercise, RoutineShare, User
 from app.plans import ProUser
 from app.routers.workouts import own_routine_or_404, routine_out
-from app.schemas import AddedRoutineOut, RoutineShareOut, SharedRoutineOut
+from app.schemas import AddedRoutineOut, RoutineShareOut, SharedExerciseOut, SharedRoutineOut
 
 MAX_ACTIVE_LINKS = 20  # per person
 MAX_LINKS_PER_HOUR = 10
@@ -126,7 +126,12 @@ def shared_routine(token: str, _: public_limit, db: DB, response: Response) -> S
     """The public page: no sign-in, and nothing about whose routine it is."""
     _share, routine = _shared_or_404(db, token)
     response.headers["Cache-Control"] = "no-store"  # a turned-off link stops working right away
-    return SharedRoutineOut(name=routine.name, exercises=[i.exercise for i in routine.items])
+    exercises = []
+    for i in routine.items:
+        out = SharedExerciseOut.model_validate(i.exercise)
+        out.superset, out.rounds = i.superset, i.rounds
+        exercises.append(out)
+    return SharedRoutineOut(name=routine.name, exercises=exercises)
 
 
 @router.post("/shared-routines/{token}/add", status_code=status.HTTP_201_CREATED)
@@ -149,7 +154,12 @@ def add_shared_routine(
 
     copy = Routine(user_id=user.id, name=source.name, from_share_id=share.id, received=True)
     copy.items = [
-        RoutineExercise(position=i.position, exercise_id=_own_exercise_id(db, user, i.exercise))
+        RoutineExercise(
+            position=i.position,
+            exercise_id=_own_exercise_id(db, user, i.exercise),
+            superset=i.superset,
+            rounds=i.rounds,
+        )
         for i in source.items
     ]
     db.add(copy)

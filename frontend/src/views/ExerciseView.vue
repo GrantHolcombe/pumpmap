@@ -16,8 +16,17 @@ import { quickWeights } from "../lib/weights";
 import { useRoute, useRouter } from "vue-router";
 import { track } from "../lib/loading";
 import { api, ApiError, type Exercise, type ExerciseFields, type Workout } from "../lib/api";
-import { nextStep, routineSteps, workoutDay } from "../lib/workout";
-import { enqueue, isRetryable, newClientId, outbox, pendingEntries, remove } from "../lib/outbox";
+import { nextStep, roundOver, routineSteps, stepLink, workoutDay } from "../lib/workout";
+import {
+  enqueue,
+  isRetryable,
+  newClientId,
+  outbox,
+  pendingEntries,
+  pendingForRun,
+  remove,
+} from "../lib/outbox";
+import { rest } from "../lib/rest";
 import {
   amountLabel,
   AMOUNT_FIELD,
@@ -47,6 +56,7 @@ import {
   validSets,
   weightStep,
   weightLabel,
+  workingSets,
   wouldSetRecords,
   DEFAULT_AMOUNT,
   type QuickValues,
@@ -79,14 +89,42 @@ async function loadWorkout() {
   }
 }
 const runDay = computed(() => (workout.value ? workoutDay(workout.value) : null));
-const runLink = (exerciseId: number) =>
-  `/exercise/${exerciseId}?workout=${workoutId.value}${runDay.value ? `&day=${runDay.value}` : ""}`;
-const nextInWorkout = computed(() => {
+const steps = computed(() => {
   const w = workout.value;
-  if (!w?.routine_exercises.length) return undefined;
-  return nextStep(routineSteps(w.routine_exercises, w.entries));
+  if (!w) return [];
+  return routineSteps(w.routine_exercises, [...w.entries, ...pendingForRun(session.user?.id, w.id)]);
 });
+const nextInWorkout = computed(() => nextStep(steps.value));
+const nextLink = computed(() =>
+  nextInWorkout.value ? stepLink(workoutId.value!, runDay.value, nextInWorkout.value) : "",
+);
 
+// Logging a round of a superset (&superset=1): the form is one set, which joins this exercise's
+// entry for the superset (Grant, 2026-12-22: one entry that grows, not one per round), and Next
+// takes turns. Not for cardio, which has no sets.
+const superset = computed(() =>
+  workoutId.value && !cardio.value ? Number(route.query.superset) || null : null,
+);
+const step = computed(() =>
+  steps.value.find((s) => s.exercise.id === props.id && s.superset === superset.value),
+);
+/** Next is somewhere other than here. The same exercise can also be in the routine on its own. */
+const nextElsewhere = computed(() => {
+  const n = nextInWorkout.value;
+  return n && (n.exercise.id !== props.id || n.superset !== superset.value) ? n : undefined;
+});
+const roundText = computed(() => {
+  const s = step.value;
+  if (!s || s.superset === null) return "";
+  // Once logged, it's the round just done; before that, the one coming up.
+  const round = Math.min(s.rounds, Math.max(1, s.logged + (confirmed.value ? 0 : 1)));
+  return `${s.label}, round ${round} of ${s.rounds}`;
+});
+// Rest comes after the round, not between its exercises. A timer already running always shows.
+const restHere = computed(
+  () => superset.value === null || rest.endsAt !== null || roundOver(steps.value, superset.value),
+);
+const lastInRound = computed(() => steps.value.filter((s) => s.superset === superset.value).at(-1));
 
 const exercise = ref<Exercise>();
 const logs = ref<LogEntry[]>([]);
@@ -245,7 +283,18 @@ const pending = computed(() => pendingEntries(session.user?.id, props.id));
 const entries = computed(() => sortLogs([...pending.value, ...logs.value]));
 const isPending = (entry: LogEntry) => entry.id < 0;
 
-const last = computed(() => entries.value[0]);
+/** This superset's sets so far: the entry they're in, and any still waiting to sync. */
+const growing = computed(() =>
+  superset.value === null
+    ? []
+    : entries.value.filter(
+        (e) => e.workout_id === workoutId.value && e.superset === superset.value && e.unit === unit.value,
+      ),
+);
+const setsSoFar = computed(() => [...growing.value].reverse().flatMap((e) => setsOf(e)));
+const isGrowing = (e: LogEntry) => growing.value.some((g) => g.id === e.id);
+
+const last = computed(() => entries.value.find((e) => !isGrowing(e)));
 
 // Group the history by day, newest first.
 const history = computed(() => {
@@ -280,6 +329,7 @@ const formLift = computed(() =>
         reps: null,
         ...quick(),
         ...(mode.value === "sets" ? { set_details: setRows.value } : {}),
+        ...(superset.value === null ? {} : wholeLift([...setsSoFar.value, ...formSets()])),
       },
 );
 const lift = computed(() =>
@@ -291,13 +341,18 @@ const lift = computed(() =>
   ),
 );
 const priorEntries = computed(() => {
-  if (isToday.value) return loaded.value;
+  const others = loaded.value.filter((e) => !isGrowing(e));
+  if (isToday.value) return others;
   const moment = atDay(logDay.value);
-  return loaded.value.filter((e) => e.performed_at < moment);
+  return others.filter((e) => e.performed_at < moment);
 });
-const previous = computed(() =>
-  isToday.value ? loaded.value[0] : entryBefore(loaded.value, atDay(logDay.value)),
-);
+const previous = computed(() => {
+  const prev = isToday.value ? priorEntries.value[0] : entryBefore(priorEntries.value, atDay(logDay.value));
+  if (!prev || superset.value === null) return prev;
+  // Partway through a superset: against the same number of sets last time.
+  const sets = workingSets(setsOf(prev)).slice(0, workingSets(setsOf(lift.value)).length);
+  return sets.length ? { ...prev, reps: null, ...wholeLift(sets) } : prev;
+});
 // Lifts: est. 1RM and volume against last time. Cardio: longer is better.
 const comparison = computed(() => {
   const prev = previous.value;
@@ -312,8 +367,39 @@ const comparison = computed(() => {
 const upcomingRecords = computed(() => wouldSetRecords(lift.value, priorEntries.value));
 const NUDGE = { beat: "Beats last time", match: "Matches last time", below: "Below last time" };
 
+/** The sets on the form, whichever mode it's in. */
+const formSets = () =>
+  mode.value === "sets" ? setRows.value : setsOf({ unit: unit.value, reps: null, ...quick() });
+const wholeLift = (list: SetValues[]) =>
+  list.length ? { ...summarizeSets(list), set_details: list } : { set_details: [] };
+
+/** A superset's form is the round coming up: one set. It follows last time set by set while this
+ *  time matches it; after a change (more weight, say), it repeats the set just done. */
+function prefillRound() {
+  const from = last.value;
+  const before = from
+    ? workingSets(setsOf(from)).map((s) =>
+        makeSet(
+          round(convert(s.weight, from.unit, unit.value)),
+          measure.value,
+          measure.value === "distance"
+            ? round(convertDistance(s.distance ?? 0, from.unit, unit.value))
+            : amountOf(s),
+        ),
+      )
+    : [];
+  const done = workingSets(setsSoFar.value);
+  const same = done.every((s, i) => s.weight === before[i]?.weight && amountOf(s) === amountOf(before[i]!));
+  const next = (same ? before[done.length] : undefined) ?? done.at(-1);
+  weight.value = next?.weight ?? 0;
+  amount.value = next ? amountOf(next) : DEFAULT_AMOUNT[measure.value];
+  sets.value = 1;
+  mode.value = "quick";
+}
+
 function prefill() {
   pillSet.value = null;
+  if (superset.value !== null) return prefillRound();
   // Start from last time, so matching it is one tap and beating it is two.
   // Last time's mode wins: a per-set last time opens per set with the same sets, a quick one
   // opens quick. With no history, the mode from Settings applies (see `mode` above).
@@ -382,6 +468,7 @@ onMounted(async () => {
 watch(
   () => outbox.version,
   async () => {
+    loadWorkout();
     try {
       logs.value = sortLogs(mergeById(logs.value, await api.logs(props.id)));
     } catch {
@@ -390,20 +477,33 @@ watch(
   },
 );
 
+// The same exercise can be next again, on its own after a superset: same screen, fresh form.
+watch(superset, () => {
+  confirmed.value = null;
+  prefill();
+});
+
 async function save() {
   error.value = "";
   saving.value = true;
+  // A growing entry keeps the records its earlier rounds set; only new ones get a celebration.
+  const already = new Set(growing.value.flatMap((e) => records.value.get(e.id) ?? []));
+  const newRecords = (entry: LogEntry) => {
+    const set = records.value.get(entry.id)?.filter((k) => !already.has(k));
+    return set?.length ? set : undefined;
+  };
   try {
     const body = {
       ...(cardio.value
         ? { duration_seconds: minutes.value * 60 }
-        : mode.value === "sets"
-          ? { set_details: setRows.value.map((x) => ({ ...x })) }
+        : mode.value === "sets" || superset.value !== null
+          ? { set_details: formSets().map((x) => ({ ...x })) }
           : quick()),
       // When it was lifted, not when it reaches the server (it may wait in the queue).
       performed_at: isToday.value ? new Date().toISOString() : atDay(logDay.value),
       client_id: newClientId(),
       ...(workoutId.value ? { workout_id: workoutId.value } : {}),
+      ...(superset.value !== null ? { superset: superset.value } : {}),
     };
     let entry: LogEntry;
     try {
@@ -415,15 +515,19 @@ async function save() {
       // Keep it on the phone and send it when there's signal (see outbox.ts).
       enqueue({ client_id: body.client_id, user_id: session.user.id, exercise_id: props.id, unit: unit.value, body });
       const queued = pending.value.find((p) => p.client_id === body.client_id);
-      const set = queued && records.value.get(queued.id);
+      const set = queued && newRecords(queued);
       if (set && queued) celebrate(set, queued, "Saved on this phone · syncs when you have signal");
       else showToast("Saved on this phone · syncs when you have signal");
       if (queued) afterLogged(queued);
       return;
     }
     logs.value = sortLogs(mergeById(logs.value, [entry]));
+    // Counted right away, so Next is right before the run is fetched again.
+    if (workout.value && exercise.value) {
+      workout.value.entries = mergeById(workout.value.entries, [{ ...entry, exercise: exercise.value }]);
+    }
     loadWorkout();
-    const set = records.value.get(entry.id);
+    const set = newRecords(entry);
     if (set) celebrate(set, entry);
     else showToast(isToday.value ? "Logged" : `Logged for ${formatDay(logDay.value)}`);
     afterLogged(entry);
@@ -452,6 +556,7 @@ async function confirmDelete() {
   try {
     await api.deleteLog(entry.id);
     logs.value = logs.value.filter((l) => l.id !== entry.id);
+    loadWorkout();
     showToast("Deleted");
   } catch (e) {
     error.value = (e as Error).message;
@@ -473,6 +578,7 @@ async function saveEdit(patch: EntryPatch) {
     const updated = await api.updateLog(entry.id, patch);
     logs.value = sortLogs(logs.value.map((l) => (l.id === updated.id ? updated : l)));
     editing.value = null;
+    loadWorkout();
     showToast("Saved");
   } catch (e) {
     error.value = (e as Error).message;
@@ -564,16 +670,16 @@ const time = (iso: string) =>
 
     <div v-if="workoutId && workout" class="in-workout" aria-live="polite">
       <RouterLink :to="`/?day=${runDay}`" class="workout-link">
-        <small class="muted">Routine</small>
+        <small class="muted">{{ roundText || "Routine" }}</small>
         <strong>{{ workout.name }}</strong>
       </RouterLink>
       <RouterLink
-        v-if="nextInWorkout && nextInWorkout.exercise.id !== id"
-        :to="runLink(nextInWorkout.exercise.id)"
+        v-if="nextElsewhere"
+        :to="nextLink"
         class="btn btn-ghost next"
         replace
       >
-        Next: {{ nextInWorkout.exercise.name }} ›
+        Next: {{ nextElsewhere.exercise.name }} ›
       </RouterLink>
       <RouterLink v-else-if="workout.routine_exercises.length && !nextInWorkout" :to="`/day/${runDay}`" class="btn btn-ghost next" replace>
         Done · see the day ›
@@ -608,7 +714,18 @@ const time = (iso: string) =>
         <strong>{{ formatEntry(confirmed) }}</strong>
       </div>
       <div class="confirm-actions">
-        <button type="button" class="btn btn-primary" @click="logAnother">Log another</button>
+        <!-- In a superset the next exercise comes straight after, so it's the main button. -->
+        <RouterLink v-if="superset !== null && nextElsewhere" :to="nextLink" class="btn btn-primary to-next" replace>
+          Next: {{ nextElsewhere.exercise.name }}
+        </RouterLink>
+        <button
+          type="button"
+          class="btn"
+          :class="{ 'btn-primary': superset === null || !nextElsewhere }"
+          @click="logAnother"
+        >
+          Log another
+        </button>
         <button
           v-if="!isPending(confirmed)"
           type="button"
@@ -721,10 +838,13 @@ const time = (iso: string) =>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </form>
     <!-- Outside the form, so it stays under the confirmation card: logging a set is when rest starts. -->
-    <div v-if="!cardio" class="rest-slot">
+    <div v-if="!cardio && restHere" class="rest-slot">
       <RestTimer />
       <RestAlertHint />
     </div>
+    <p v-else-if="!cardio && lastInRound" class="muted rest-later">
+      Rest after {{ lastInRound.label }}, when the round is done.
+    </p>
 
     <RouterLink
       v-if="logs.length"
@@ -918,8 +1038,16 @@ const time = (iso: string) =>
   grid-template-columns: 2fr 1fr;
   gap: 8px;
 }
+.to-next {
+  grid-column: 1 / -1;
+}
 .rest-slot {
   margin-top: 12px;
+}
+.rest-later {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 0.9rem;
 }
 .rest-slot:empty {
   display: none;

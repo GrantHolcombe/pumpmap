@@ -66,6 +66,12 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   field's keyboard suggestions (conditional mediation). Home offers one once after an email-code
   sign-in (`PasskeyOffer.vue`), Settings > Passkeys manages them. pytest uses a software
   authenticator; Playwright uses Chrome's virtual authenticator.
+- **Supersets** (migration 0024, Grant 2026-12-22): exercises in a routine done in turns, with a
+  number of rounds. Grouping is `src/lib/superset.ts`; which comes next is `routineSteps` /
+  `nextStep` in `src/lib/workout.ts`, counting rounds waiting offline too. Every link into a run
+  comes from `stepLink`, which adds `&superset=`; with it, the exercise screen logs one round. Each
+  round joins **one growing entry** per exercise (Grant's call, over one entry per round) in
+  `_superset_round` (`app/routers/exercises.py`), so history and records compare whole exercises.
 - **Rest alerts** (migration 0023, Grant 2026-12-22): Settings > Rest between sets > "Alert when
   your phone is locked", Free, one switch per device. `src/lib/push.ts` tells the API about each
   rest, `app/push.py` waits it out on an SQS delay queue (15 minutes at most per message; a

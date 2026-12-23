@@ -307,6 +307,9 @@ class LogEntry(Base):
     client_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     # The workout it was grouped into, if any (deleting the workout only ungroups it).
     workout_id: Mapped[int | None] = mapped_column(ForeignKey("workout.id", ondelete="SET NULL"))
+    # Migration 0024: the superset of that run this entry is for (routine_exercise.superset). Each
+    # round adds its set to the entry instead of making a new one.
+    superset: Mapped[int | None] = mapped_column(SmallInteger)
 
     exercise: Mapped[Exercise] = relationship()
     # Empty for a quick entry (every set the same). Otherwise one row per set, and the columns
@@ -358,8 +361,12 @@ class LogSet(Base):
     # Reps-in-reserve RPE: 10 = nothing left, 8 = two reps left. 1-10 in half steps.
     rpe: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
     note: Mapped[str | None] = mapped_column(String(200))
+    # Migration 0024: a superset round's id, picked by the app, so a retry doesn't add it twice.
+    # Every set sent together has the same one.
+    client_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
     __table_args__ = (
+        Index("log_set_client_id", "client_id", postgresql_where=text("client_id IS NOT NULL")),
         UniqueConstraint("log_entry_id", "position", name="log_set_entry_position"),
         CheckConstraint("kind IN ('warmup', 'drop', 'failure')", name="log_set_kind"),
         CheckConstraint("rpe BETWEEN 1 AND 10 AND rpe * 2 = floor(rpe * 2)", name="log_set_rpe"),
@@ -435,12 +442,21 @@ class RoutineExercise(Base):
     # 1-based order within the routine.
     position: Mapped[int] = mapped_column(Integer)
     exercise_id: Mapped[int] = mapped_column(ForeignKey("exercise.id", ondelete="CASCADE"))
+    # Migration 0024: neighbours with the same number are a superset, done in turns for `rounds`
+    # rounds (the same on each of its rows). Both NULL: done on its own.
+    superset: Mapped[int | None] = mapped_column(SmallInteger)
+    rounds: Mapped[int | None] = mapped_column(SmallInteger)
 
     exercise: Mapped[Exercise] = relationship(lazy="selectin")
 
     __table_args__ = (
         UniqueConstraint("routine_id", "position", name="routine_exercise_position"),
         CheckConstraint("position BETWEEN 1 AND 50", name="routine_exercise_position_range"),
+        CheckConstraint(
+            "(superset IS NULL) = (rounds IS NULL)"
+            " AND superset BETWEEN 1 AND 25 AND rounds BETWEEN 1 AND 20",
+            name="routine_exercise_superset",
+        ),
     )
 
 

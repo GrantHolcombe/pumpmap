@@ -9,15 +9,21 @@ import { computed, ref } from "vue";
 import AppModal from "./AppModal.vue";
 import { api, type Workout } from "../lib/api";
 import { track } from "../lib/loading";
-import { nextStep, routineSteps } from "../lib/workout";
+import { pendingForRun } from "../lib/outbox";
+import { session } from "../lib/session";
+import { nextStep, routineSteps, stepLink } from "../lib/workout";
 
 const props = defineProps<{ run: Workout; day: string }>();
 const emit = defineEmits<{ deleted: [] }>();
 
-const steps = computed(() => routineSteps(props.run.routine_exercises, props.run.entries));
+const steps = computed(() =>
+  routineSteps(props.run.routine_exercises, [
+    ...props.run.entries,
+    ...pendingForRun(session.user?.id, props.run.id),
+  ]),
+);
 const next = computed(() => nextStep(steps.value));
 const doneCount = computed(() => steps.value.filter((s) => s.done).length);
-const stepLink = (exerciseId: number) => `/exercise/${exerciseId}?workout=${props.run.id}&day=${props.day}`;
 
 // Open or collapsed: one setting for every routine card, remembered on this device.
 const OPEN_KEY = "pumpmap.routineProgress";
@@ -84,19 +90,22 @@ const confirmLabel = computed(() =>
       <span class="sr-only">{{ open ? "Hide steps" : "Show steps" }}</span>
     </button>
 
-    <RouterLink v-if="next" :to="stepLink(next.exercise.id)" class="btn btn-primary btn-block">
+    <RouterLink v-if="next" :to="stepLink(run.id, day, next)" class="btn btn-primary btn-block">
       Next: {{ next.exercise.name }}
     </RouterLink>
     <p v-else class="done-note">Routine done. Nice work.</p>
 
     <div v-show="open" :id="listId" class="body">
       <ol class="steps">
-        <li v-for="(s, i) in steps" :key="i" :class="{ done: s.done }">
-          <span class="check" aria-hidden="true">{{ s.done ? "✓" : i + 1 }}</span>
-          <RouterLink :to="stepLink(s.exercise.id)" class="step-link">
+        <li v-for="(s, i) in steps" :key="i" :class="{ done: s.done, superset: s.superset !== null }">
+          <span class="check" aria-hidden="true">{{ s.done ? "✓" : s.label }}</span>
+          <RouterLink :to="stepLink(run.id, day, s)" class="step-link">
             {{ s.exercise.name }}
             <span class="sr-only">{{ s.done ? "(done)" : "(not done yet)" }}</span>
           </RouterLink>
+          <small v-if="s.superset !== null" class="muted rounds">
+            {{ Math.min(s.logged, s.rounds) }} of {{ s.rounds }} rounds
+          </small>
         </li>
       </ol>
       <button type="button" class="btn btn-ghost delete" @click="askDelete">Delete this run</button>
@@ -207,6 +216,14 @@ const confirmLabel = computed(() =>
   display: flex;
   align-items: center;
   text-decoration: none;
+}
+.steps .superset {
+  margin-left: -8px;
+  padding-left: 5px;
+  border-left: 3px solid var(--accent);
+}
+.rounds {
+  flex: none;
 }
 .done .step-link {
   color: var(--text-muted);

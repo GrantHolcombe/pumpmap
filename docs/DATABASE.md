@@ -129,6 +129,7 @@ erDiagram
         timestamptz performed_at
         uuid client_id "app-picked; unique per user when set"
         int workout_id FK "routine run; SET NULL"
+        smallint superset "which superset of the run it grows for"
     }
     workout {
         int id PK
@@ -158,6 +159,8 @@ erDiagram
         int routine_id FK "cascade delete"
         int position "1-50, unique per routine"
         int exercise_id FK "cascade delete"
+        smallint superset "1-25, neighbours share it; NULL = on its own"
+        smallint rounds "1-20, with superset"
     }
     log_set {
         int id PK
@@ -170,6 +173,7 @@ erDiagram
         varchar kind "warmup / drop / failure, null = working"
         numeric rpe "1-10 in half steps, nullable"
         varchar note "up to 200, nullable"
+        uuid client_id "superset round, app-picked; nullable"
     }
 ```
 
@@ -297,6 +301,15 @@ erDiagram
   knows "Next: …", and it names that day's summary. Rows made by the old manual grouping are left
   as they are (the export still has the field). Removing a custom exercise removes it from
   routines.
+- **Supersets** (migration `0024`): neighbours in a routine with the same
+  `routine_exercise.superset` are done in turns, one set of each per round, for `rounds` rounds
+  (the same on each of their rows; the API writes them together). Each round is sent as it's done
+  but joins one `log_entry` per exercise, found by `workout_id`, `exercise_id`, `log_entry.superset`
+  and unit, so history, "last time" and records still compare whole exercises. `log_set.client_id`
+  is the round's id, so a retry from the offline queue isn't added twice. The run's row is locked
+  while a round is added, so two arriving together take turns. `performed_at` moves to the latest
+  round. Cardio can't be in a superset (it's logged as one time, not sets), nor the same exercise
+  twice.
 - **routine_share** (migration `0017`): one row per link to a routine (`/r/<token>`). The link
   shows the routine as it is now; adding it makes an independent copy, with the sharer's custom
   exercises copied too (or matched by name). `copies` is only a count. The copy's `from_share_id`

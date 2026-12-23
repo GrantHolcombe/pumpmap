@@ -137,6 +137,8 @@ export interface LogEntry {
   performed_at: string;
   /** The workout it's grouped into, if any. */
   workout_id?: number | null;
+  /** The superset of that workout it's for: each round adds a set to it (lib/superset.ts). */
+  superset?: number | null;
   /** Not from the API: attached by withLoad (lib/body-weight.ts) for bodyweight and assisted exercises. */
   load?: BodyLoad | null;
 }

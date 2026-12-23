@@ -8,6 +8,7 @@ import { api, type Routine } from "../lib/api";
 import { askPro, hasPro } from "../lib/pro";
 import { session } from "../lib/session";
 import { useStartRoutine } from "../lib/start-routine";
+import { routineLine } from "../lib/superset";
 
 const { start, starting, startError } = useStartRoutine();
 const routines = ref<Routine[]>([]);
@@ -42,7 +43,7 @@ const pro = computed(() => hasPro(session.user));
         <li v-for="r in routines" :key="r.id" class="card routine">
           <div class="info">
             <strong>{{ r.name }}</strong>
-            <small class="muted">{{ r.exercises.map((e) => e.name).join(" · ") || "No exercises" }}</small>
+            <small class="muted">{{ routineLine(r.exercises) || "No exercises" }}</small>
           </div>
           <div class="actions">
             <RouterLink :to="`/routines/${r.id}`" class="btn btn-ghost">{{ pro ? "Edit" : "View" }}</RouterLink>

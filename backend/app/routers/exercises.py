@@ -1,6 +1,6 @@
 import hashlib
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Request, Response, status
@@ -16,6 +16,7 @@ from app.models import Exercise, LogEntry, LogSet, User, Workout
 from app.schemas import (
     AMOUNT_FIELD,
     CARDIO,
+    MAX_SETS,
     ExerciseDetailOut,
     ExerciseIn,
     ExerciseListOut,
@@ -349,7 +350,13 @@ def _set_details(db: DB, entry: LogEntry, sets: list[SetIn]) -> None:
     if entry.set_details:
         entry.set_details.clear()
         db.flush()  # delete the old sets first, so positions can be reused
-    entry.set_details = [
+    entry.set_details = _log_sets(sets)
+    _summarize(entry)
+
+
+def _log_sets(sets: list[SetIn], after: int = 0, client_id: UUID | None = None) -> list[LogSet]:
+    """Rows for these sets, numbered on from set `after`."""
+    return [
         LogSet(
             position=i,
             weight=s.weight,
@@ -359,11 +366,16 @@ def _set_details(db: DB, entry: LogEntry, sets: list[SetIn]) -> None:
             kind=s.kind,
             rpe=s.rpe,
             note=s.note,
+            client_id=client_id,
         )
-        for i, s in enumerate(sets, start=1)
+        for i, s in enumerate(sets, start=after + 1)
     ]
+
+
+def _summarize(entry: LogEntry) -> None:
+    sets = entry.set_details
     working = [s for s in sets if s.kind != "warmup"] or sets
-    if sets[0].measure == "reps":
+    if sets[0].reps is not None:
         top = max(working, key=lambda s: s.weight)  # max() keeps the first of equal weights
     else:
         top = max(working, key=lambda s: (s.weight, s.seconds or 0, s.distance or 0))
@@ -381,6 +393,78 @@ def _quick(entry: LogEntry, fields: dict) -> None:
             setattr(entry, field, fields[field])
 
 
+def _superset_round(
+    db: DB, user: User, exercise_id: int, body: LogIn
+) -> tuple[LogEntry, bool] | None:
+    """Adds a round's sets to this exercise's entry for the superset, or starts that entry, and
+    says whether anything was added (not for a retry). One entry per exercise, rather than one
+    per round, keeps history, "last time" and records comparing whole exercises (Grant,
+    2026-12-22). None when the run was deleted: it's logged as an ordinary entry then.
+
+    A round in another unit, or past the most sets an entry holds, starts another entry."""
+    # Locked, so rounds and retries arriving together take turns.
+    workout = db.scalar(select(Workout).where(Workout.id == body.workout_id).with_for_update())
+    saved = db.scalar(
+        select(LogEntry)
+        .join(LogSet, LogSet.log_entry_id == LogEntry.id)
+        .where(LogEntry.user_id == user.id, LogSet.client_id == body.client_id)
+        .limit(1)
+    )
+    if saved is not None:
+        return saved, False
+    if workout is None:
+        return None
+    if workout.user_id != user.id:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such workout")
+    exercise = _exercise_or_404(db, user, exercise_id)
+    _check_kind(exercise, body.measure)
+    unit = body.unit or user.unit
+    entry = db.scalar(
+        select(LogEntry)
+        .where(
+            LogEntry.workout_id == workout.id,
+            LogEntry.exercise_id == exercise_id,
+            LogEntry.superset == body.superset,
+            LogEntry.unit == unit,
+            LogEntry.sets <= MAX_SETS - len(body.set_details),
+        )
+        .order_by(LogEntry.id.desc())
+        .limit(1)
+    )
+    if entry is None:
+        entry = LogEntry(
+            user_id=user.id,
+            exercise_id=exercise_id,
+            unit=unit,
+            workout_id=workout.id,
+            superset=body.superset,
+        )
+        if body.performed_at is not None:
+            entry.performed_at = body.performed_at
+        db.add(entry)
+    else:
+        if not entry.set_details:  # edited into a quick entry since: write its sets out again
+            entry.set_details = [
+                LogSet(
+                    position=i,
+                    weight=entry.weight,
+                    reps=entry.reps,
+                    seconds=entry.seconds,
+                    distance=entry.distance,
+                )
+                for i in range(1, entry.sets + 1)
+            ]
+        # An entry's time is when it was finished, as when all its sets are logged at once.
+        entry.performed_at = max(entry.performed_at, body.performed_at or datetime.now(UTC))
+    entry.set_details.extend(
+        _log_sets(body.set_details, after=len(entry.set_details), client_id=body.client_id)
+    )
+    _summarize(entry)
+    db.commit()
+    db.refresh(entry)
+    return entry, True
+
+
 @router.post("/exercises/{exercise_id}/logs", status_code=status.HTTP_201_CREATED)
 def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: Response) -> LogOut:
     """Logs either a quick entry (weight x reps x sets) or a per-set one (set_details).
@@ -391,6 +475,11 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
     if body.client_id is not None and (saved := _by_client_id(db, user, body.client_id)):
         response.status_code = status.HTTP_200_OK
         return LogOut.model_validate(saved)
+    if body.superset is not None and (grown := _superset_round(db, user, exercise_id, body)):
+        entry, added = grown
+        if not added:
+            response.status_code = status.HTTP_200_OK
+        return LogOut.model_validate(entry)
     exercise = _exercise_or_404(db, user, exercise_id)
     _check_kind(exercise, body.measure)
     workout_id = body.workout_id

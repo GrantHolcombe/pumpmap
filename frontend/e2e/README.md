@@ -48,6 +48,7 @@ npm run e2e:ui     # Playwright's UI: watch, pick and re-run tests
 | `races.spec.ts` | logging while the history is still loading: the new entry shows exactly once, in either arrival order (requests held with `page.route`) |
 | `passkeys.spec.ts` | Chrome's virtual authenticator (DevTools protocol): the offer after an email code, add, sign out, sign in with the passkey; Not now sticks; rename and remove, after which the removed passkey is refused; the email field's keyboard-suggestion request (asked, cancelled quietly when a code is sent). The button tests turn the suggestion request off, because Chromium completes it by itself with a virtual authenticator |
 | `pro.spec.ts` | a free account is asked gently, subscribes and manages its plan (Stripe stood in for); what Free sees; muscle group trends on the body map |
+| `supersets.spec.ts` | group two exercises in a routine and set the rounds, then alternate between them round by round (rest only once a round is done, one entry each); a round logged offline still takes turns and joins its entry when it syncs |
 | `workouts.spec.ts` | build a routine, start it, log through it with "Next"; group a day into a workout (summary laid out like the week), then ungroup; two workouts in a day get separate boxes, rows open exercises, a box's heading opens its summary |
 
 ## Flaky test? Find the race

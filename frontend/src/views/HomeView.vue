@@ -9,6 +9,8 @@ import RoutineProgress from "../components/RoutineProgress.vue";
 import { track } from "../lib/loading";
 import { api, type Exercise, type ExerciseFields, type RecentExercise, type Workout } from "../lib/api";
 import { askPro, needsPro } from "../lib/pro";
+import { outbox, pendingForRun } from "../lib/outbox";
+import { session } from "../lib/session";
 import { byExercise, nextStep, routineSteps } from "../lib/workout";
 import {
   dayRange,
@@ -57,7 +59,7 @@ const unfinished = computed(() =>
   todayRuns.value
     .filter((w) => w.routine_exercises.length)
     .map((w) => {
-      const steps = routineSteps(w.routine_exercises, w.entries);
+      const steps = routineSteps(w.routine_exercises, [...w.entries, ...pendingForRun(session.user?.id, w.id)]);
       return { run: w, done: steps.filter((s) => s.done).length, total: steps.length, next: nextStep(steps) };
     })
     .filter((r) => r.next),
@@ -103,6 +105,15 @@ function runDeleted() {
   loadDay(viewDay.value);
   loadTodayRuns();
 }
+
+// Something logged without signal just synced: it has left the queue, so fetch it back.
+watch(
+  () => outbox.version,
+  () => {
+    loadDay(viewDay.value);
+    loadTodayRuns();
+  },
+);
 
 // The arrows here step one day at a time, empty days included (Grant, 2026-12-10); only the
 // day summary's arrows skip to days with logs. Daily summary is greyed out until the day has something in it.

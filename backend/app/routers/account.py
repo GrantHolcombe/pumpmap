@@ -42,6 +42,15 @@ def _number(value) -> float | None:
     return None if value is None else float(value)
 
 
+def _supersets(routine: Routine) -> list[dict]:
+    groups: dict[int, dict] = {}
+    for i in routine.items:
+        if i.superset is not None:
+            group = groups.setdefault(i.superset, {"exercises": [], "rounds": i.rounds})
+            group["exercises"].append(i.exercise.name)
+    return list(groups.values())
+
+
 @router.get("/export")
 def export(user: CurrentUser, db: DB) -> dict:
     custom = db.scalars(
@@ -141,6 +150,7 @@ def export(user: CurrentUser, db: DB) -> dict:
             {
                 "name": r.name,
                 "exercises": [item.exercise.name for item in r.items],
+                "supersets": _supersets(r),
                 "from_shared_link": r.received,
                 "shared_links": links.get(r.id, []),
             }

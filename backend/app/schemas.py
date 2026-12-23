@@ -393,7 +393,9 @@ class SetIn(BaseModel):
         return _amount(self.__dict__)
 
 
-SetDetails = Annotated[list[SetIn], Field(min_length=1, max_length=100)]
+MAX_SETS = 100
+SetDetails = Annotated[list[SetIn], Field(min_length=1, max_length=MAX_SETS)]
+SupersetNumber = Annotated[int, Field(ge=1, le=25)]
 
 
 class LogIn(BaseModel):
@@ -417,6 +419,17 @@ class LogIn(BaseModel):
     client_id: UUID | None = None
     # Optional: adds it to one of the user's workouts (e.g. while following a routine).
     workout_id: int | None = None
+    # A round of this superset of that workout's routine: its sets join the exercise's entry for
+    # the superset, if there is one already.
+    superset: SupersetNumber | None = None
+
+    @model_validator(mode="after")
+    def _superset_round(self):
+        if self.superset is not None and (
+            self.set_details is None or self.workout_id is None or self.client_id is None
+        ):
+            raise ValueError("a superset round has set_details, workout_id and client_id")
+        return self
 
     @model_validator(mode="after")
     def _quick_or_per_set(self):
@@ -512,6 +525,7 @@ class LogOut(BaseModel):
     set_details: list[SetOut]
     performed_at: datetime
     workout_id: int | None = None
+    superset: int | None = None
 
 
 class LogWithExercise(LogOut):
@@ -541,6 +555,14 @@ class WorkoutIn(BaseModel):
     routine_id: int
 
 
+class RoutineExerciseOut(ExerciseOut):
+    """An exercise in a routine. Neighbours with the same superset number are done in turns, a
+    set of each per round; both are null for one done on its own."""
+
+    superset: int | None = None
+    rounds: int | None = None
+
+
 class WorkoutOut(BaseModel):
     id: int
     name: str
@@ -549,17 +571,56 @@ class WorkoutOut(BaseModel):
     # Oldest first, each with its exercise.
     entries: list[LogWithExercise]
     # The routine's exercises in order, when it was started from one (for "next up").
-    routine_exercises: list[ExerciseOut] = []
+    routine_exercises: list[RoutineExerciseOut] = []
+
+
+class SupersetIn(BaseModel):
+    """`size` exercises of the routine in a row, starting with number `first` (from 1)."""
+
+    first: Annotated[int, Field(ge=1, le=50)]
+    size: Annotated[int, Field(ge=2, le=50)]
+    rounds: Annotated[int, Field(ge=1, le=20)]
+
+
+def _check_supersets(exercise_ids: list[int], supersets: list[SupersetIn]) -> None:
+    end = 0
+    for s in sorted(supersets, key=lambda s: s.first):
+        if s.first <= end:
+            raise ValueError("an exercise can only be in one superset")
+        end = s.first + s.size - 1
+        members = exercise_ids[s.first - 1 : end]
+        if len(members) < s.size:
+            raise ValueError("a superset goes past the end of the routine")
+        if len(set(members)) < s.size:
+            raise ValueError("a superset can't have the same exercise twice")
 
 
 class RoutineIn(BaseModel):
     name: Name60
     exercise_ids: Annotated[list[int], Field(min_length=1, max_length=50)]
+    supersets: list[SupersetIn] = []
+
+    @model_validator(mode="after")
+    def _supersets_fit(self):
+        _check_supersets(self.exercise_ids, self.supersets)
+        return self
 
 
 class RoutineUpdate(BaseModel):
+    """supersets goes with exercise_ids, and replaces them all. Left out (an app from before
+    supersets), they stay if the exercises are unchanged and go otherwise."""
+
     name: Name60 | None = None
     exercise_ids: Annotated[list[int], Field(min_length=1, max_length=50)] | None = None
+    supersets: list[SupersetIn] | None = None
+
+    @model_validator(mode="after")
+    def _supersets_fit(self):
+        if self.supersets is not None:
+            if self.exercise_ids is None:
+                raise ValueError("send exercise_ids with supersets")
+            _check_supersets(self.exercise_ids, self.supersets)
+        return self
 
 
 class RoutineOut(BaseModel):
@@ -567,7 +628,7 @@ class RoutineOut(BaseModel):
     name: str
     # Came from a shared link, so a Free account can start it too.
     received: bool
-    exercises: list[ExerciseOut]
+    exercises: list[RoutineExerciseOut]
 
 
 class RoutineShareOut(BaseModel):
@@ -588,6 +649,8 @@ class SharedExerciseOut(BaseModel):
     # For the body map's shading; catalog data (custom exercises have none).
     primary_muscles: list[Muscle] = []
     secondary_muscles: list[Muscle] = []
+    superset: int | None = None
+    rounds: int | None = None
 
 
 class SharedRoutineOut(BaseModel):
