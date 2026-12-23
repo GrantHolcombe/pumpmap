@@ -58,7 +58,7 @@ describe("ExerciseDemo", () => {
     motion(false);
     let ready!: (s: typeof stage) => void;
     createStage.mockImplementationOnce(() => new Promise((r) => (ready = r)));
-    const w = mount(ExerciseDemo, { props: { demo } });
+    const w = mount(ExerciseDemo, { props: { demo, exerciseId: 1 } });
     await flushPromises();
     expect(w.get("[role=status]").text()).toContain("Loading the demo");
     expect(w.get("button[aria-label='Pause the demo']").attributes("disabled")).toBeDefined();
@@ -69,9 +69,29 @@ describe("ExerciseDemo", () => {
     expect(w.get("button[aria-label='Pause the demo']").attributes("disabled")).toBeUndefined();
   });
 
+  it("offers the review checkbox to beta testers only, and only while the demo shows", async () => {
+    motion(false);
+    const global = { stubs: { DemoFlag: true } };
+    const show = async (beta: boolean) => {
+      const flag = beta ? { flagged: false, note: null } : null; // the API sends none to others
+      const w = mount(ExerciseDemo, { props: { demo, exerciseId: 7, flag }, global });
+      const before = w.findComponent({ name: "DemoFlag" }).exists();
+      await flushPromises();
+      return { before, flag: w.findComponent({ name: "DemoFlag" }), w };
+    };
+    expect((await show(false)).flag.exists()).toBe(false);
+    const { before, flag, w } = await show(true);
+    expect(before).toBe(false); // still loading
+    expect(flag.props()).toMatchObject({ exerciseId: 7, view: "threeQuarter" });
+    await w.get("button[aria-label='Side view']").trigger("click");
+    expect(flag.props("view")).toBe("side");
+    support.webgl2 = false;
+    expect((await show(true)).flag.exists()).toBe(false);
+  });
+
   it("switches between front, side and three-quarter views, three-quarter first", async () => {
     motion(false);
-    const w = mount(ExerciseDemo, { props: { demo } });
+    const w = mount(ExerciseDemo, { props: { demo, exerciseId: 1 } });
     await flushPromises();
     const group = w.get("[role=group][aria-label='Demo view']");
     const buttons = group.findAll("button");
@@ -90,7 +110,7 @@ describe("ExerciseDemo", () => {
   it("loops the rep, and a tap pauses and plays it", async () => {
     motion(false);
     const muscles = { primary: ["chest" as const], secondary: ["triceps" as const] };
-    const w = mount(ExerciseDemo, { props: { demo, muscles } });
+    const w = mount(ExerciseDemo, { props: { demo, muscles, exerciseId: 1 } });
     await flushPromises();
     // The exercise's muscles go to the renderer, to glow in the accent colour.
     expect(createStage).toHaveBeenCalledWith(
@@ -126,7 +146,7 @@ describe("ExerciseDemo", () => {
     motion(false);
     session.user = { id: 1, email: "a@example.com", unit: "lb", body_shape: "hips" };
     try {
-      mount(ExerciseDemo, { props: { demo } });
+      mount(ExerciseDemo, { props: { demo, exerciseId: 1 } });
       await flushPromises();
       expect((createStage.mock.calls.at(-1) as unknown[])[4]).toBe("hips");
     } finally {
@@ -136,7 +156,7 @@ describe("ExerciseDemo", () => {
 
   it("shows start and end side by side, still, with reduced motion", async () => {
     motion(true);
-    const w = mount(ExerciseDemo, { props: { demo } });
+    const w = mount(ExerciseDemo, { props: { demo, exerciseId: 1 } });
     await flushPromises();
     expect(w.find("button.play").exists()).toBe(false);
     const imgs = w.findAll("img");
@@ -153,7 +173,7 @@ describe("ExerciseDemo", () => {
     const muscles = { primary: ["quadriceps" as const], secondary: ["glutes" as const, "calves" as const] };
     const failed = async () => {
       motion(false);
-      const w = mount(ExerciseDemo, { props: { demo, muscles } });
+      const w = mount(ExerciseDemo, { props: { demo, muscles, exerciseId: 1 } });
       await vi.dynamicImportSettled();
       await flushPromises();
       return w;
@@ -207,7 +227,7 @@ describe("ExerciseDemo", () => {
 
   it("stops and lets go of the GPU when it goes away", async () => {
     motion(false);
-    const w = mount(ExerciseDemo, { props: { demo } });
+    const w = mount(ExerciseDemo, { props: { demo, exerciseId: 1 } });
     await flushPromises();
     w.unmount();
     expect(cancelAnimationFrame).toHaveBeenCalled();

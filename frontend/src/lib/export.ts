@@ -37,6 +37,15 @@ export interface AccountExport {
   passkeys: { name: string; created_at: string; last_used_at: string | null }[];
   /** Devices with the locked-phone rest alert on. */
   rest_alert_devices?: { turned_on_at: string }[];
+  /** Beta testers' "This animation needs review". */
+  demo_flags?: {
+    exercise: string;
+    note: string | null;
+    view: string;
+    app_version: string;
+    flagged_at: string;
+    resolved_at: string | null;
+  }[];
   custom_exercises: {
     name: string;
     equipment: string;

@@ -17,16 +17,18 @@
 // secondaries lighter, brightest mid-movement (pose3d's effort()).
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { canRetry, hasWebGL2, loadFailure, reportDemo, type DemoFailure } from "../lib/demo-support";
+import type { DemoFlag as Flag } from "../lib/api";
 import type { Demo } from "../lib/demos";
 import type { Colors, Muscles, Stage } from "../lib/mannequin";
 import { exerciseWeights, REGION_LABELS, REGIONS } from "../lib/muscles";
 import { DEFAULT_VIEW, LOOP_MS, VIEWS, effort, progress, type View } from "../lib/pose3d";
 import { session } from "../lib/session";
+import DemoFlag from "./DemoFlag.vue";
 import LoaderMark from "./LoaderMark.vue";
 
 const BodyMap = defineAsyncComponent(() => import("./BodyMap.vue"));
 
-const props = defineProps<{ demo: Demo; muscles?: Muscles }>();
+const props = defineProps<{ demo: Demo; muscles?: Muscles; exerciseId: number; flag?: Flag | null }>();
 
 const reduced = ref(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
 const state = ref<"loading" | "ready" | "failed">("loading");
@@ -221,6 +223,7 @@ onBeforeUnmount(() => {
           {{ v.label }}
         </button>
       </div>
+      <DemoFlag v-if="state === 'ready' && flag" :flag="flag" :exercise-id="exerciseId" :view="view" />
     </template>
   </div>
 </template>

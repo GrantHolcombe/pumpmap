@@ -155,6 +155,31 @@ class PushSubscription(Base):
     )
 
 
+class DemoFlag(Base):
+    """A beta tester's "This animation needs review" on an exercise's demo (app/demo_flags.py):
+    one per person per exercise, reopened if they flag it again after it was resolved."""
+
+    __tablename__ = "demo_flag"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    exercise_id: Mapped[int] = mapped_column(
+        ForeignKey("exercise.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    note: Mapped[str | None] = mapped_column(String(200))
+    # What they were looking at: the demo's view and the app's build (a short commit hash).
+    view: Mapped[str] = mapped_column(String(12))
+    build: Mapped[str] = mapped_column(String(12))
+    flagged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Set when the fix ships; the tester's checkbox is clear again.
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("view IN ('front', 'side', 'threeQuarter')", name="demo_flag_view"),
+    )
+
+
 class StripeEvent(Base):
     """Stripe webhook events already handled, so a repeated delivery is ignored."""
 

@@ -7,11 +7,14 @@
 // The API always sends steps ([] for custom exercises), so none at all means this copy came
 // from the phone's offline cache, saved before steps existed: say so and offer to retry.
 import { computed, ref } from "vue";
-import type { Muscle } from "../lib/api";
+import type { DemoFlag, Muscle } from "../lib/api";
 import { DEMOS } from "../lib/demos";
 import ExerciseDemo from "./ExerciseDemo.vue";
 
 const props = defineProps<{
+  exerciseId: number;
+  /** Beta testers: their flag on the demo (DemoFlag.vue). */
+  flag?: DemoFlag | null;
   name: string;
   steps?: string[];
   custom: boolean;
@@ -53,6 +56,8 @@ const showDemo = ref(false);
       <template v-if="showDemo">
         <ExerciseDemo
           :demo="demo"
+          :exercise-id="exerciseId"
+          :flag="flag"
           :muscles="{ primary: primaryMuscles ?? [], secondary: secondaryMuscles ?? [] }"
         />
         <button type="button" class="btn btn-block hide" @click="showDemo = false">

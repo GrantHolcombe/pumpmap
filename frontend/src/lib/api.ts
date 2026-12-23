@@ -2,6 +2,7 @@ import type { DemoOutcome } from "./demo-support";
 import type { Device } from "./device";
 import type { LogEntry, Measure, QuickValues, SetValues, Unit } from "./lifting";
 import type { Bar } from "./plates";
+import type { View } from "./pose3d";
 import type { QueuedLog, SendResult } from "./outbox";
 import type { Grouped } from "./superset";
 import type { AccountExport } from "./export";
@@ -14,6 +15,12 @@ export interface DemoReport extends Device {
   outcome: DemoOutcome;
   webgl2: boolean;
   build: string;
+}
+
+/** A beta tester's "This animation needs review" on an exercise's demo. */
+export interface DemoFlag {
+  flagged: boolean;
+  note: string | null;
 }
 
 // Empty in dev (Vite proxies /api to FastAPI). Set VITE_API_BASE when the API lives elsewhere.
@@ -95,6 +102,8 @@ export interface Exercise {
   primary_muscles?: Muscle[];
   /** How to do it, step by step; only api.exercise() sends it ([] for custom exercises). */
   steps?: string[];
+  /** This beta tester's flag on its demo; only api.exercise() sends it, null for everyone else. */
+  demo_flag?: DemoFlag | null;
   secondary_muscles?: Muscle[];
   /** Added by the free-exercise-db import; search ranks our own first on the same match. */
   imported?: boolean;
@@ -278,6 +287,11 @@ export const api = {
   /** Whether a demo could be shown (lib/demo-support.ts). */
   reportDemo: (body: DemoReport) =>
     request<void>("/api/demos/report", { method: "POST", body, keepalive: true, timeoutMs: 8000 }),
+  /** A beta tester's flag on a demo (DemoFlag.vue). Leaving `note` out keeps the one that's there. */
+  flagDemo: (id: number, body: { view: View; build: string; note?: string | null }) =>
+    request<DemoFlag>(`/api/exercises/${id}/demo-flag`, { method: "PUT", body, keepalive: true, timeoutMs: 8000 }),
+  unflagDemo: (id: number) =>
+    request<void>(`/api/exercises/${id}/demo-flag`, { method: "DELETE", keepalive: true, timeoutMs: 8000 }),
   /** The catalog plus your custom exercises, with your counts (lib/catalog.ts). */
   exercises: async () => {
     const mine = await request<MyExercises>("/api/exercises/mine");

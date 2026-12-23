@@ -22,6 +22,8 @@ erDiagram
     app_user |o--o{ webauthn_challenge : "adding a passkey"
     app_user ||--o{ body_stat : "measures (opt-in)"
     app_user ||--o{ push_subscription : "rest alerts (opt-in)"
+    app_user ||--o{ demo_flag : "flags (beta)"
+    exercise ||--o{ demo_flag : "demo needs review"
 
     app_user {
         int id PK
@@ -75,6 +77,15 @@ erDiagram
         uuid rest_id UK "the rest running now; NULL = none"
         timestamptz rest_ends_at "NULL with rest_id"
         timestamptz created_at
+    }
+    demo_flag {
+        int user_id PK,FK "cascade delete"
+        int exercise_id PK,FK "cascade delete"
+        varchar note "what looks wrong, optional"
+        varchar view "front | side | threeQuarter"
+        varchar build "app version they saw"
+        timestamptz flagged_at
+        timestamptz resolved_at "fix shipped; NULL = open"
     }
     webauthn_challenge {
         int id PK
@@ -226,6 +237,13 @@ erDiagram
   A row goes when the switch is turned off, on sign-out, or when the push service says the
   device is gone (404 or 410). If someone else turns the alert on in the same browser, the row
   moves to them.
+- **Demo flags** (migration `0025`, `backend/app/demo_flags.py`): a **demo_flag** is one beta
+  tester's "This animation needs review" on one catalog exercise. Flagging again updates the same
+  row; unticking deletes it. The tester's own flag comes with `GET /api/exercises/{id}`
+  (`demo_flag`, null for everyone else); PUT and DELETE `/api/exercises/{id}/demo-flag` change it.
+  `python -m app.demo_flags` lists the open ones without saying whose they are, and
+  `python -m app.demo_flags resolve "<exercise>"`, once a fix is live, sets `resolved_at`, which
+  clears the checkboxes. `build` tells whether a flag is older than a fix.
 - **exercise**: two kinds in one table so log entries point at either the same way.
   - *Catalog* (`user_id` NULL): the shared list, managed from `backend/catalog/exercises.csv` with
     `python -m app.catalog --apply` (see `backend/catalog/README.md`). Removing a row sets

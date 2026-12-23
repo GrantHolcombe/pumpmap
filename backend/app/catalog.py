@@ -248,8 +248,9 @@ def read_merges(rows: list[Row], directory: Path = CATALOG_DIR) -> list[tuple[st
 
 def move_rows(db: Session, source: Exercise, target: Exercise) -> tuple[int, int]:
     """Points every log entry and routine row at `source` to `target` instead; returns how many
-    of each. Doesn't commit. Those two tables are everything that refers to an exercise, so
-    afterwards nothing points at the source. Shared by merges and app.fold."""
+    of each. Doesn't commit. Beta testers' demo flags aren't moved: they're about the source's own
+    demo, and go with its row. Nothing else refers to an exercise. Shared by merges and
+    app.fold."""
     logs = db.execute(
         update(LogEntry)
         .where(LogEntry.exercise_id == source.id)
