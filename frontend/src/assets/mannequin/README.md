@@ -15,5 +15,7 @@ replacement model only needs the same bone names.
 
 The model is smooth: the muscles on it are our own art, drawn by `src/lib/muscle-detail.ts` in
 centimetres on this model's rest pose and lit in the shader. They fit these proportions, so a
-replacement model (or a second build) needs its outlines checked, with
-`npm run poses:sheet -- muscles`.
+replacement model needs its outlines checked, with `npm run poses:sheet -- muscles`.
+
+The second build (Settings > Body map figure > Wider hips) is the same model with its skin reshaped
+when it loads (`src/lib/body-build.ts`), measured on this model too.

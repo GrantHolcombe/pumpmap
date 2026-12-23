@@ -2,6 +2,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEMOS } from "../lib/demos";
+import { session } from "../lib/session";
 import ExerciseDemo from "./ExerciseDemo.vue";
 
 // The real renderer needs WebGL; these tests check the component around it.
@@ -97,6 +98,7 @@ describe("ExerciseDemo", () => {
       demo,
       expect.objectContaining({ muscle: expect.any(String) }),
       muscles,
+      "shoulders",
     );
     const button = w.get("button.play");
     expect(button.attributes("aria-label")).toBe("Pause the demo");
@@ -118,6 +120,18 @@ describe("ExerciseDemo", () => {
     await button.trigger("click");
     run(1800);
     expect(lastT()).not.toBe(moved);
+  });
+
+  it("draws the build picked in Settings > Body map figure", async () => {
+    motion(false);
+    session.user = { id: 1, email: "a@example.com", unit: "lb", body_shape: "hips" };
+    try {
+      mount(ExerciseDemo, { props: { demo } });
+      await flushPromises();
+      expect((createStage.mock.calls.at(-1) as unknown[])[4]).toBe("hips");
+    } finally {
+      session.user = null;
+    }
   });
 
   it("shows start and end side by side, still, with reduced motion", async () => {

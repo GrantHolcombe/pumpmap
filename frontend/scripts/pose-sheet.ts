@@ -3,11 +3,16 @@
 // DEMO_BATCHES: every demo at the start, middle and end of its rep, light and dark, drawn by the
 // real renderer (lib/mannequin.ts) in headless Chromium. Look at every new or changed pose here
 // before it ships. `muscles` draws the muscle regions instead (lib/muscle-map.ts), one at a time.
+// `--hips` draws the wider-hipped build (lib/body-build.ts) into pose-sheet-<batch>-hips-*.png.
+// `--check` draws no sheets and only prints where equipment sinks into the body, which is quicker.
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
 import { DEMO_BATCHES } from "../src/lib/demos.ts";
 
-const batches = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(DEMO_BATCHES);
+const hips = process.argv.includes("--hips");
+const check = process.argv.includes("--check");
+const named = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const batches = named.length ? named : Object.keys(DEMO_BATCHES);
 for (const b of batches)
   if (!DEMO_BATCHES[b] && b !== "muscles")
     throw new Error(`No demo batch "${b}" (there are: ${Object.keys(DEMO_BATCHES).join(", ")}, or muscles)`);
@@ -27,20 +32,20 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 try {
   const sheet = async (batch: string) => {
     const page = await browser.newPage({ viewport: { width: 2000, height: 900 } });
-    await page.goto(`http://localhost:5199/scripts/pose-sheet/index.html?batch=${batch}`);
+    await page.goto(`http://localhost:5199/scripts/pose-sheet/index.html?batch=${batch}${hips ? "&shape=hips" : ""}${check ? "&check=1" : ""}`);
     await page.waitForSelector("body[data-ready]", { timeout: 180_000 });
     const error = await page.locator("pre").textContent({ timeout: 1000 }).catch(() => null);
     if (error) {
       console.log(`${batch} failed:\n${error}`);
       process.exitCode = 1;
     }
-    for (const section of await page.locator("section").all()) {
+    for (const section of check ? [] : await page.locator("section").all()) {
       const theme = (await section.getAttribute("data-theme"))!;
       // Past this height Chromium repeats the top of the page instead of drawing the rest, which
       // hid the last machines in dark mode until 2026-12-22.
       const { height } = (await section.boundingBox())!;
       if (height > 8192) throw new Error(`${batch}'s ${theme} sheet is ${height} px tall, over the 8,192 a screenshot can hold: split the batch`);
-      const file = `pose-sheet-${batch}-${theme}.png`;
+      const file = `pose-sheet-${batch}${hips ? "-hips" : ""}-${theme}.png`;
       await section.screenshot({ path: `${root}/${file}` });
       console.log(`Wrote ${file}`);
     }

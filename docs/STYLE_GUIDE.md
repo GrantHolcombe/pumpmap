@@ -68,7 +68,7 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   primary), so the steps are read first and nothing loads until asked; "Hide the demo" (also a secondary `.btn`) under it closes it and frees the GPU. While it loads, a skeleton frame holds its exact space with the animated logo
   (`LoaderMark.vue`, the same one as the full-screen loader) inside; never the full-screen
   loader, which would cover the steps. Under it, a segmented Front / Side / ¾ (¾ first). Tap
-  the figure to pause. If it can't show, a muted line says why (`lib/demo-support.ts`): a failed
+  the figure to pause. The figure's build follows Settings > Body map figure. If it can't show, a muted line says why (`lib/demo-support.ts`): a failed
   download gets a "Try again" button; without 3D, or on a browser that's too old, the flat body map
   takes its place with the exercise's muscles shaded and named. Keep the line short: "Your device or its
   settings can't show the 3D demo." (Grant, 2026-12-22), not which setting.

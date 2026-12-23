@@ -36,6 +36,8 @@ const paused = ref(false);
 const view = ref<View>(DEFAULT_VIEW);
 const stills = ref<string[]>([]);
 const canvas = ref<HTMLCanvasElement>();
+/** The build picked in Settings > Body map figure. */
+const shape = computed(() => session.user?.body_shape ?? "shoulders");
 const views = Object.entries(VIEWS) as [View, (typeof VIEWS)[View]][];
 
 function colors(): Colors {
@@ -117,7 +119,7 @@ async function start() {
   }
   try {
     if (gone || !canvas.value) return;
-    const made = await createStage(canvas.value, props.demo, colors(), props.muscles);
+    const made = await createStage(canvas.value, props.demo, colors(), props.muscles, shape.value);
     if (gone) return made.dispose();
     stage = made;
     made.setView(view.value);
@@ -173,7 +175,7 @@ onBeforeUnmount(() => {
         <template v-else>The demo stopped working.</template>
       </p>
       <figure v-if="failure !== 'download' && worked.size" class="muscles">
-        <BodyMap :heat="Object.fromEntries(worked)" :shape="session.user?.body_shape ?? 'shoulders'" />
+        <BodyMap :heat="Object.fromEntries(worked)" :shape="shape" />
         <figcaption class="muted">
           Works: {{ named((w) => w === 1) || named(() => true) }}<template
             v-if="named((w) => w === 1) && named((w) => w < 1)"

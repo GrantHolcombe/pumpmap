@@ -96,7 +96,8 @@ async function toggleLogMode() {
   }
 }
 
-// Body map figure: which figure the Acute load map is drawn on. Only the drawing changes.
+// Body map figure: which figure the Acute load map and the exercise demos are drawn on. Only the
+// drawings change.
 const bodyShape = computed<BodyShape>(() => session.user?.body_shape ?? "shoulders");
 const shapeError = ref("");
 async function chooseShape(shape: BodyShape) {
@@ -376,8 +377,8 @@ async function leave() {
           <button :aria-pressed="bodyShape === 'hips'" @click="chooseShape('hips')">Wider hips</button>
         </div>
         <p class="muted small">
-          The figure the Acute load map is drawn on. It only changes the drawing and isn't used for
-          anything else.
+          The figure the Acute load map and the exercise demos are drawn on. It only changes the
+          drawings and isn't used for anything else.
         </p>
         <p v-if="shapeError" class="error" role="alert">{{ shapeError }}</p>
       </div>

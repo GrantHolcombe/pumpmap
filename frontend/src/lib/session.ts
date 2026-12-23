@@ -3,8 +3,8 @@ import type { Unit } from "./lifting";
 import type { Bar } from "./plates";
 
 export type LogMode = "quick" | "sets";
-/** The figure the Acute load body map is drawn on (broader shoulders or wider hips): a display
- *  preference, used for nothing else. */
+/** The figure the body map and the exercise demos are drawn on (broader shoulders or wider hips): a
+ *  display preference, used for nothing else. */
 export type BodyShape = "shoulders" | "hips";
 
 export interface User {
