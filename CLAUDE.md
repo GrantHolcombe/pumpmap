@@ -174,13 +174,21 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   and the same outlines shape the body (grooves and bellies, in the shader; the `.glb` is unchanged)
   and bound the glow, so move a muscle there and both follow; check it on
   `npm run poses:sheet -- muscles`. `src/lib/body-build.ts` reshapes the skin into the second build
-  (Settings > Body map figure > Wider hips) without moving a joint, so poses, cues and muscle
-  outlines serve both; check a new or changed pose on it too (`npm run poses:sheet -- <batch> --hips`). The sheet also
+  (Settings > Body map figure > Wider hips) without moving a joint, so poses and cues
+  serve both; its chest, abs, obliques and glutes have their own outlines and the rest are softer
+  (`HIPS` in `muscle-detail.ts`, Grant 2026-12-23), so check a moved muscle on `muscles --hips` too; check a new or changed pose on it too (`npm run poses:sheet -- <batch> --hips`). The sheet also
   flags equipment sinking over 1 cm into the body (red line, and printed): fix the pose, or say why it stays. The renderer and three.js load
   only when a demo first opens and are cached then, not precached (`globIgnores` and the
   "demo" rule in `vite.config.ts`); `src/lib/demo-warmup.ts` fetches them when the phone is idle
   (signed in, a service worker in control, no data saver or 2G). Rendering stays on the phone
   for switchable views and bodies; prerendering to video is an optional Backlog card.
+- **Body map art** (Grant, 2026-12-17; swapped in 2026-12-23): the flat body map is traced from the
+  mannequin, one source for both. `npm run body:art` in `frontend/` draws the new art beside the
+  current one (`pose-sheet-body-map.png`; look at it), and `-- --write` puts it in
+  `src/lib/body-art.json`. Never edit that by hand. Run it after changing a muscle in
+  `muscle-detail.ts` or a build in `body-build.ts` (`scripts/body-art/trace.test.ts` fails until you
+  do), and retake the landing shots if the change shows there. The body map stays static SVG: no
+  three.js on the summary or shared routine screens.
 - **Flagged demos** (migration 0025, Grant 2026-12-22): beta testers can tick "This animation
   needs review" under a demo. `python -m app.demo_flags` in `backend/` lists open flags (against
   prod the same way as the beta script; Grant runs it), with the view, app build and note, never

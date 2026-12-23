@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { BELLIES, MAP, detailMap, glowMap, inside, smooth } from "./muscle-detail";
+import { BELLIES, BUILD_BELLIES, MAP, detailMap, glowMap, inside, smooth } from "./muscle-detail";
 import { REGIONS, type Region } from "./muscles";
+import type { BodyShape } from "./session";
 
 /** The map's height and crease at a spot, in centimetres on the rest pose. */
-function at(side: "front" | "back", out: number, y: number) {
-  const m = detailMap();
+function at(side: "front" | "back", out: number, y: number, shape: BodyShape = "shoulders") {
+  const m = detailMap(shape);
   const c = Math.floor(out * MAP.perCm) + (side === "back" ? m.width / 2 : 0);
   const i = 2 * (Math.floor(y * MAP.perCm) * m.width + c);
   return { height: m.data[i]!, crease: m.data[i + 1]! };
@@ -43,13 +44,36 @@ describe("muscle detail map", () => {
   });
 
   it("keeps every outline on the half it is drawn for", () => {
-    for (const b of BELLIES)
+    for (const b of Object.values(BUILD_BELLIES).flat())
       for (const [out, y] of smooth(b.outline)) {
         expect(out, b.name).toBeGreaterThan(0);
         expect(out, b.name).toBeLessThan(MAP.out);
         expect(y, b.name).toBeGreaterThan(0);
         expect(y, b.name).toBeLessThan(MAP.up);
       }
+  });
+});
+
+describe("the wider-hips build's muscles", () => {
+  it("draws the chest and abs its own way, and still draws every region", () => {
+    const row = (name: string) => BUILD_BELLIES.hips.find((b) => b.name === name);
+    expect(row("pec")!.outline).not.toEqual(BELLIES.find((b) => b.name === "pec")!.outline);
+    expect(new Set(BUILD_BELLIES.hips.map((b) => b.region))).toEqual(new Set(BELLIES.map((b) => b.region)));
+    // Two lines across the abs, not three: no crease where the first build's top one is.
+    expect(at("front", 3, 113.5, "hips").crease).toBe(0);
+    expect(at("front", 3, 108.3, "hips").crease).toBeGreaterThan(0.3);
+    expect(row("abs 4")).toBeUndefined();
+  });
+
+  it("draws the limbs flatter", () => {
+    expect(at("front", 8, 72, "hips").height).toBeLessThan(at("front", 8, 72).height);
+  });
+
+  it("bounds the glow by its own outlines", () => {
+    const { width } = detailMap();
+    const i = Math.floor(113.5 * MAP.perCm) * width + 3 * MAP.perCm;
+    expect(glowMap({ abdominals: 1 }, "hips")[i]).toBe(255);
+    expect(glowMap({ abdominals: 1 })[i]).toBeLessThan(20);
   });
 });
 

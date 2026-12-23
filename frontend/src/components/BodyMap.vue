@@ -44,8 +44,6 @@ const level = (region: Region) => {
             />
           </g>
         </template>
-        <!-- a few anatomy lines: the midline, ab rows or shoulder blades -->
-        <path :d="side === 'front' ? fig.frontLines : fig.backLines" class="detail" />
       </g>
       <path :d="fig.outline" class="outline" />
       <text x="100" y="449" class="caption">{{ side === "front" ? "Front" : "Back" }}</text>
@@ -80,13 +78,6 @@ const level = (region: Region) => {
     fill: var(--accent);
     fill-opacity: var(--o, 0);
   }
-}
-.detail {
-  fill: none;
-  stroke: var(--surface);
-  stroke-width: 1.2;
-  stroke-linecap: round;
-  opacity: 0.8;
 }
 .outline {
   fill: none;
