@@ -162,7 +162,11 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   of our own (not imported) exercises needs a demo or a `STEPS_ONLY` line saying why (the test
   fails otherwise), so a new catalog row comes with its demo or that reason.
   `demos.test.ts` runs every cue's check through the whole rep, plus names, joint limits and
-  where the feet stand. Demos are grouped in `DEMO_BATCHES`, one batch per PR; look at every new
+  where the feet stand. `demo-motion.test.ts` plays every demo on the real model (`poser` in
+  `mannequin.ts`, no WebGL needed) and fails on a joint that snaps or twists there and back, a hand
+  sliding on a bar or handle, or feet apart while hanging (Grant, 2026-12-22). A twist is usually
+  the `palm`: one that turns right round needs a middle direction. The renderer keeps both hands
+  where they grip (`reachFor`). Demos are grouped in `DEMO_BATCHES`, one batch per PR; look at every new
   or changed pose on its batch's contact sheet (`npm run poses:sheet -- <batch>` in `frontend/`,
   then open `pose-sheet-<batch>-light.png` and `-dark.png`) before it ships. The exercise's catalog muscles glow on the
   body (`src/lib/muscle-map.ts`: primaries in the accent colour, secondaries lighter, brightest

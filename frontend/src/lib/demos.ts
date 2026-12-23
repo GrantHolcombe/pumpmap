@@ -78,7 +78,8 @@ export interface Demo {
   /** How far above the floor the figure is, on a machine (its feet on a footplate). */
   raise?: number;
   /** Where the left hand's grip stays, in the floor frame, when the figure holds itself up by
-   * its hands (parallel bars, the floor in a push-up) instead of standing on its left foot. */
+   * its hands (parallel bars, the floor in a push-up) instead of standing on its left foot. The
+   * right hand's is its mirror image across x 0, so put what they hold there too. */
   hold?: V;
   /** A one-arm exercise worked by the left arm: only the left side's muscles glow. */
   oneSide?: true;
@@ -87,9 +88,9 @@ export interface Demo {
   viewFrom?: "left";
   /** Open hands lying flat (a push-up), rather than fists around a bar or handle. */
   hands?: "flat";
-  /** The right palm, when it stays put while the left works (a one-arm exercise): given like
-   * `palm`, x out to its own side. */
-  palmR?: V;
+  /** The right palm, when it doesn't mirror the left's: one direction when it stays put while the
+   * left works (a one-arm exercise), or a path like `palm`. Given like `palm`, x out to its own side. */
+  palmR?: V | Demo["palm"];
   /** A thrown ball (prop "medicine-ball"): it leaves the hands at t = `from`, reaches `at` (floor
    * frame, the target) halfway, and is back in the hands at t = `to`. */
   flight?: { from: number; to: number; at: V };
@@ -99,8 +100,9 @@ export interface Demo {
    * Gear is placed in the same frame (`inFrame`). */
   frame?: "pose";
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
-   * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. */
-  palm: [V, V];
+   * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. A palm that
+   * turns right round needs a middle one too, saying which way round it goes. */
+  palm: [V, V] | [V, V, V];
   cues: Cue[];
 }
 
@@ -110,6 +112,15 @@ export function poseAt(demo: Demo, t: number): Pose {
   const n = keys.length - 1;
   const i = Math.min(n - 1, Math.max(0, Math.floor(t * n)));
   return mix(keys[i]!, keys[i + 1]!, t * n - i);
+}
+
+/** Which way a palm faces at t, through its middle one if it has one (`palm` or `palmR`). */
+export function palmAt(palm: V | Demo["palm"], t: number): V {
+  if (typeof palm[0] === "number") return palm as V;
+  const keys = palm as V[];
+  const n = keys.length - 1;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(t * n)));
+  return lerpV(keys[i]!, keys[i + 1]!, t * n - i);
 }
 
 /** Every keyframe of a demo, start to end. */
@@ -372,7 +383,7 @@ const deadliftGrip = (y: number): V => [24, y, DEADLIFT_BAR];
 const deadlift: Demo = {
   start: hang({ lean: 60, head: -10, grip: deadliftGrip(22), ahead: 3, legs: DEADLIFT_LEGS }),
   via: [
-    hang({ lean: 57, head: -10, grip: deadliftGrip(48), ahead: 3, legs: DEADLIFT_LEGS }),
+    hang({ lean: 57, head: -10, grip: deadliftGrip(45), ahead: 3, legs: DEADLIFT_LEGS }),
     hang({ lean: 36, head: -6, grip: deadliftGrip(0), ahead: 0, hipY: 89, legs: DEADLIFT_LEGS }),
     hang({ lean: 18, head: -4, grip: deadliftGrip(0), ahead: -5, hipY: 90.3, legs: DEADLIFT_LEGS }),
   ],
@@ -623,7 +634,7 @@ const goodMorning: Demo = {
   prop: "barbell-back",
   palm: [
     [0, 0.3, 1],
-    [0, 0.3, 1],
+    [0, -0.9, 0.5], // turning with the torso
   ],
   cues: [
     {
@@ -1661,6 +1672,7 @@ const arnoldPress: Demo = {
   gear: [seat(arnoldStart), ...backPad(arnoldStart, 0.1, 1)],
   palm: [
     [0.15, 0, -1],
+    [-1, 0, 0], // turning in past each other, not out
     [0, 0, 1],
   ],
   cues: [
@@ -1687,7 +1699,7 @@ const arnoldPress: Demo = {
 // --- Bodyweight -------------------------------------------------------------------------------
 
 // Dips: held up on parallel bars, knees a little bent, leaning forward slightly.
-const DIP_LEGS = { flex: 10, abd: 2, knee: 35, ankle: 15 };
+const DIP_LEGS = { flex: 10, abd: -2.5, knee: 35, ankle: 15 };
 const DIP_GRIP = 22;
 /** Hands under the shoulders on straight arms. */
 const dipTop = (lean: number): ArmPlace => ({
@@ -1805,7 +1817,7 @@ const pushUp: Demo = {
   via: [pushUpAt((PUSH_UP_TOP + PUSH_UP_BOTTOM) / 2)],
   end: pushUpAt(PUSH_UP_BOTTOM),
   prop: "none",
-  hold: [PUSH_UP_HOLD[0], 2, PUSH_UP_HOLD[2]],
+  hold: [PUSH_UP_GRIP, 2, PUSH_UP_HOLD[2]],
   hands: "flat",
   palm: [
     [0, -1, 0],
@@ -1979,6 +1991,7 @@ const ezBarCurl: Demo = {
   prop: "ez-bar",
   palm: [
     [-0.45, 0, 1],
+    [-0.45, 1, 0.2], // facing up as the forearms pass level
     [-0.45, 0.3, -1],
   ],
   cues: [
@@ -2437,7 +2450,7 @@ const PFIZER_DEAD_HANG = "Pfizer Health Answers, How to Do Dead Hang: https://he
 const LIFE_DEAD_HANG = "Experience Life, The Benefits of the Dead Hang: https://experiencelife.lifetime.life/article/the-benefits-of-the-dead-hang/";
 
 /** Legs hanging straight under a bar, together, toes pointed a little. */
-const HANG_LEGS = { flex: 6, abd: 2, knee: 4, ankle: 20 };
+const HANG_LEGS = { flex: 6, abd: -2.5, knee: 4, ankle: 20 };
 /** A bar high enough that the hanging feet clear the floor in every pose, centred between the
  * hands; `hold` and the bar's gear for a demo hanging from it. */
 function pullUpBar(poses: Pose[], clear = 22): { hold: V; gear: Gear[] } {
@@ -2546,7 +2559,7 @@ const deadHang: Demo = {
 };
 
 // Hanging leg raise: straight legs lifted to hip height or higher, without swinging.
-const legRaise = (flex: number, torso: number): Pose => ({ torso, head: 0, arms: overShoulder(torso, 22, [1, -0.3, 0]), legs: { flex, abd: 2, knee: 3, ankle: 15 } });
+const legRaise = (flex: number, torso: number): Pose => ({ torso, head: 0, arms: overShoulder(torso, 22, [1, -0.3, 0]), legs: { flex, abd: -2.5, knee: 3, ankle: 15 } });
 const hangingLegRaise: Demo = {
   start: legRaise(4, 0),
   end: legRaise(100, -12),
@@ -2730,6 +2743,7 @@ const straightArmPulldown: Demo = {
   gear: [{ kind: "cable", pulley: nearHips(sapPose(118), 200, 95), grip: "bar", stack: [0, 0, 1], post: true }],
   palm: [
     [0, -0.3, 1],
+    [0, -1, 0.1], // facing down as the arms pass level
     [0, 0, -1],
   ],
   cues: [
@@ -2873,7 +2887,7 @@ const tricepsPushdown: Demo = {
   gear: [{ kind: "cable", pulley: nearHips(pushdownPose(128), 205, 34), grip: "bar", stack: [0, 0, 1], post: true }],
   palm: [
     [0, -1, 0.3],
-    [0, -0.3, 1],
+    [0, -0.3, -1], // overhand all the way down
   ],
   cues: [
     {
@@ -3155,6 +3169,11 @@ const cableWoodchopper: Demo = {
   gear: [{ kind: "cable", pulley: nearHips(CHOP_START, 200, 10, -80), grip: "left", stack: [-1, 0, 0] }],
   palm: [
     [-0.5, 0, 1],
+    [0, -1, 0.1], // facing down as the arm passes level
+    [0, -0.3, -1],
+  ],
+  palmR: [
+    [-0.5, 0, 1],
     [0, -0.3, -1],
   ],
   cues: [
@@ -3255,8 +3274,8 @@ const wallBall: Demo = {
   prop: "medicine-ball",
   gear: [{ kind: "wall", z: WALL_BALL_FACE + 4, height: 300, from: 215 }],
   palm: [
-    [-0.6, 0.6, 0.4],
-    [-0.6, 0.6, 0.4],
+    [-1, 0, 0.3],
+    [-1, 0, 0.3],
   ],
   cues: [
     {
