@@ -104,6 +104,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   traceback, a 5xx, and Lambda's own errors. Anything logged with `log.exception` emails Grant, so
   keep it for things worth waking up to; use `log.warning` for expected failures.
   `tests/test_alerts.py` ties the patterns to the real log output. The address never goes in the repo.
+- **Rate limits** (Grant, 2026-12-23): a Cloudflare rule blocks an IP address over 150 API requests in 10
+  seconds (dashboard only, infra/README.md step 17); sign-in code, passkey and share link limits count
+  rows in Postgres. No Redis until something measured needs it (docs/PERFORMANCE.md, "Capacity").
 - **Tests ship with the feature, not after it** (Grant, 2026-12-01). Every change adds or updates:
   - API behavior: pytest in `backend/tests/` (real Postgres).
   - Logic: `frontend/src/lib/*.test.ts` (vitest, Node).

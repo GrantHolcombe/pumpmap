@@ -313,6 +313,27 @@ email has the alarm's name and numbers, never log lines or user data. To see wha
 **Pausing them** (before a load test that's meant to break things, say): CloudWatch → Alarms → select
 → Actions → *Alarm actions* → Disable. Enable them again afterwards.
 
+### 17. 🧑 API rate limit (Cloudflare)
+
+Cloudflare blocks an IP address that sends more than **150 API requests in 10 seconds**, before they
+reach the Worker or the Lambda. Production's ceiling is 50 requests a second (docs/PERFORMANCE.md,
+"Capacity"), so one address can use under a third of it, and a gym's shared Wi-Fi still has room.
+
+Cloudflare dashboard → `pumpmap.app` → **Security → Security rules** → **Create rule → Rate limiting
+rules**:
+
+| Field | Value |
+| --- | --- |
+| Rule name | `API per IP` |
+| Expression (*Edit expression*) | `starts_with(http.request.uri.path, "/api/") and http.request.uri.path ne "/api/billing/webhook"` |
+| Same characteristics | IP |
+| Requests / period | 150 / 10 seconds |
+| Action / duration | Block / 10 seconds |
+
+Stripe's webhook is left out so a burst of payments is never refused. This is the one rate limiting rule
+the free plan includes. Limits that need exact counts over hours stay in Postgres: sign-in codes
+(`app/auth.py`), passkey sign-ins (`app/passkeys.py`) and share links (`app/routers/shares.py`).
+
 ## Day to day
 
 - **Deploy:** push to `main` (backend → API, frontend → app). Or Actions → deploy-api /

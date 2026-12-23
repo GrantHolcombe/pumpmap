@@ -183,7 +183,9 @@ AWS refuses more than 10 requests a second per reserved copy on a Function URL
 ([docs](https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html)), whatever the API could
 do: 50 a second at the normal 5 copies, 250 at 25.
 
-Run it at a quiet time; real visitors share what's left.
+Run it at a quiet time; real visitors share what's left. Turn off Cloudflare's rate limiting rule first
+(infra/README.md, step 17) and back on afterwards, or it blocks the test. `baseline.js` at 4 virtual users
+sends about 120 requests in 10 seconds, just under the rule's 150.
 
 1. In CloudShell (us-west-2), raise the limit:
 
