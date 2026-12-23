@@ -177,6 +177,11 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   "demo" rule in `vite.config.ts`); `src/lib/demo-warmup.ts` fetches them when the phone is idle
   (signed in, a service worker in control, no data saver or 2G). Rendering stays on the phone
   for switchable views and bodies; prerendering to video is an optional Backlog card.
+- **Flagged demos** (migration 0025, Grant 2026-12-22): beta testers can tick "This animation
+  needs review" under a demo. `python -m app.demo_flags` in `backend/` lists open flags (against
+  prod the same way as the beta script; Grant runs it), with the view, app build and note, never
+  who. After a fix is live, `python -m app.demo_flags resolve "<exercise>"` clears them. The
+  contact sheet shows only three moments per view, so render more frames for a flagged demo.
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.

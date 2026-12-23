@@ -105,6 +105,10 @@ class PushRest(PushDevice):
 Version = Annotated[str, StringConstraints(pattern=r"^\d{1,3}(\.\d{1,3})?$")]
 
 
+# The app's version: a short commit hash, or "dev".
+Build = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{1,12}$")]
+
+
 class DemoReport(BaseModel):
     """Whether an exercise demo could be shown, and on what kind of browser. Goes in the logs, so
     every field is a known word or a short number: nothing typed by anyone."""
@@ -115,7 +119,25 @@ class DemoReport(BaseModel):
     os_version: Version | None
     browser: Literal["Safari", "Chrome", "Edge", "Firefox", "Samsung", "Other"]
     browser_version: Version | None
-    build: Annotated[str, StringConstraints(pattern=r"^[a-z0-9]{1,12}$")]
+    build: Build
+
+
+def _one_line(v: str) -> str | None:
+    """Printable text on one line (it's read in a terminal); None when nothing is left."""
+    return "".join(c for c in " ".join(v.split()) if c.isprintable()) or None
+
+
+class DemoFlagIn(BaseModel):
+    """A beta tester's flag on a demo: what they were looking at, and what looks wrong."""
+
+    view: Literal["front", "side", "threeQuarter"]
+    build: Build
+    note: Annotated[str, Field(max_length=200), AfterValidator(_one_line)] | None = None
+
+
+class DemoFlagOut(BaseModel):
+    flagged: bool
+    note: str | None
 
 
 class PasskeyCredential(BaseModel):
@@ -263,6 +285,8 @@ class ExerciseDetailOut(ExerciseOut):
     custom exercises). Steps stay out of the cached catalog, which every screen loads."""
 
     steps: list[str] = []
+    # Beta testers only, on catalog exercises: whether they flagged its demo. Null = not offered.
+    demo_flag: DemoFlagOut | None = None
 
 
 class ExerciseListOut(ExerciseOut):

@@ -23,6 +23,7 @@ from app.auth import DB, CurrentUser
 from app.config import get_settings
 from app.models import (
     BodyStat,
+    DemoFlag,
     EmailLoginCode,
     Exercise,
     LogEntry,
@@ -86,6 +87,12 @@ def export(user: CurrentUser, db: DB) -> dict:
         .where(PushSubscription.user_id == user.id)
         .order_by(PushSubscription.id)
     ).all()
+    demo_flags = db.execute(
+        select(DemoFlag, Exercise.name)
+        .join(Exercise, Exercise.id == DemoFlag.exercise_id)
+        .where(DemoFlag.user_id == user.id)
+        .order_by(DemoFlag.flagged_at, Exercise.name)
+    ).all()
     body_stats = db.scalars(
         select(BodyStat)
         .where(BodyStat.user_id == user.id)
@@ -118,6 +125,18 @@ def export(user: CurrentUser, db: DB) -> dict:
         ],
         # Devices with the locked-phone rest alert on (the address itself is only for sending).
         "rest_alert_devices": [{"turned_on_at": at.isoformat()} for at in alert_devices],
+        # Beta testers' "This animation needs review".
+        "demo_flags": [
+            {
+                "exercise": name,
+                "note": f.note,
+                "view": f.view,
+                "app_version": f.build,
+                "flagged_at": f.flagged_at.isoformat(),
+                "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
+            }
+            for f, name in demo_flags
+        ],
         # Health data, only kept while body stats are on: when they were turned on (and to
         # which consent wording) and every measurement. Null when they're off.
         "body_stats": None

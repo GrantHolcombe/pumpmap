@@ -72,6 +72,10 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   download gets a "Try again" button; without 3D, or on a browser that's too old, the flat body map
   takes its place with the exercise's muscles shaded and named. Keep the line short: "Your device or its
   settings can't show the 3D demo." (Grant, 2026-12-22), not which setting.
+- **Demo review flag** (`components/DemoFlag.vue`, beta testers only, Grant 2026-12-22): a
+  checkbox under the demo's views, "This animation needs review", only while the demo is showing.
+  It saves on the tap; once ticked, an optional one-line "What looks wrong?". Unlike a logged
+  set it isn't kept for later without signal: it unticks itself and says it needs a connection.
 - **Beta section** (`components/BetaSettings.vue`): one fieldset per experiment with radio
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.

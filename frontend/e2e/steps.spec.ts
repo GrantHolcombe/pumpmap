@@ -1,4 +1,10 @@
+import { execFileSync } from "node:child_process";
+import { apiEnv, backend, python } from "../playwright.config";
 import { expect, test } from "./fixtures";
+
+/** One of the owner's commands (python -m app.<name>), against the test database. */
+const command = (...args: string[]) =>
+  execFileSync(python, ["-m", ...args], { cwd: backend, env: { ...process.env, ...apiEnv }, encoding: "utf8" });
 
 test("an exercise shows how to do it, collapsed until tapped", async ({ page, signIn }) => {
   await signIn();
@@ -112,4 +118,45 @@ test("the demo is drawn on the figure picked in Settings > Body map figure", asy
   await wider.click();
   await expect(wider).toHaveAttribute("aria-pressed", "true");
   expect(await still()).not.toBe(shoulders);
+});
+
+test("a beta tester flags a demo with a note, it's still there later, and resolving clears it", async ({ page, signIn, allowConsole }) => {
+  allowConsole(/GL Driver Message .*GPU stall due to ReadPixels/);
+  const email = await signIn();
+  // An exercise no other test flags, since resolving closes everyone's.
+  const openDemo = async () => {
+    await page.goto("/");
+    await page.getByLabel("Find an exercise").fill("Good Morning");
+    await page.getByRole("link", { name: /^Good Morning/ }).first().click();
+    await page.getByText("How to do it").click();
+    await page.getByRole("button", { name: "Show the demo" }).click();
+    await expect(page.getByRole("button", { name: "Pause the demo" })).toBeEnabled({ timeout: 20_000 });
+  };
+  const box = page.getByRole("checkbox", { name: "This animation needs review" });
+  await openDemo();
+  await expect(box).toHaveCount(0); // not a tester yet
+
+  command("app.beta", "add", email);
+  await openDemo();
+  await page.getByRole("button", { name: "Side view" }).click();
+  await box.check();
+  await expect(page.getByText("Flagged. Thanks!")).toBeVisible();
+  await page.getByLabel(/What looks wrong/).fill("back bends at the top");
+  await page.getByLabel(/What looks wrong/).press("Enter");
+  await expect(page.getByText("Note saved.")).toBeVisible();
+
+  await openDemo();
+  await expect(box).toBeChecked();
+  await expect(page.getByLabel(/What looks wrong/)).toHaveValue("back bends at the top");
+  const report = command("app.demo_flags");
+  expect(report).toContain("side view: back bends at the top");
+  expect(report).not.toContain(email);
+
+  command("app.demo_flags", "resolve", "Good Morning");
+  await openDemo();
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await expect(page.getByText("Flagged. Thanks!")).toBeVisible();
+  await box.uncheck();
+  await expect(page.getByText("Flag removed.")).toBeVisible();
 });
