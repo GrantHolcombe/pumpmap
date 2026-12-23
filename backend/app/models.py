@@ -179,7 +179,7 @@ class DemoFlag(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
-        CheckConstraint("view IN ('front', 'side', 'threeQuarter')", name="demo_flag_view"),
+        CheckConstraint("view IN ('front', 'side', 'back', 'threeQuarter')", name="demo_flag_view"),
     )
 
 

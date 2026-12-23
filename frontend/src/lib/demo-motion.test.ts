@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import type { Quaternion } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEMOS, type Demo } from "./demos";
-import { oneGrip, poser, type Moment } from "./mannequin";
+import { hidesFromBehind, oneGrip, poser, type Moment } from "./mannequin";
 import { LOOP_MS, len, progress, sub } from "./pose3d";
 
 const FRAMES = 100;
@@ -107,5 +107,19 @@ describe("demo motion", () => {
   it("keeps the feet together while hanging", () => {
     for (const name of offFloor())
       for (const m of frames(DEMOS[name]!).moments) expect(len(sub(m.ankles[0], m.ankles[1])), name).toBeLessThan(TOGETHER);
+  });
+});
+
+// Seen from behind, equipment that would cover the body fades (setView); the rest stays solid.
+describe("the back view", () => {
+  it("fades walls, backrests, benches and weight stacks", () => {
+    for (const name of ["Wall Sit", "Dumbbell Shoulder Press", "Hack Squat", "Cable Pull-Through", "Leg Extension"])
+      expect(hidesFromBehind(DEMOS[name]!), name).toBe(true);
+    // A backrest alone, its size given lying flat and tipped up.
+    expect(hidesFromBehind({ gear: [{ kind: "block", at: [0, 80, 0], size: [28, 6, 50], tilt: 85 }] })).toBe(true);
+  });
+  it("keeps bars, rails and free weights solid", () => {
+    for (const name of ["Pull-Up", "Assisted Pull-Up", "Dip", "Inverted Row", "Smith Machine Squat", "T-Bar Row", "Back Squat"])
+      expect(hidesFromBehind(DEMOS[name]!), name).toBe(false);
   });
 });

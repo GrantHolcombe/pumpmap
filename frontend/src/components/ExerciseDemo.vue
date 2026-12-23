@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The exercise demo: a 3D mannequin (lib/mannequin.ts) easing through one rep as a loop, shown
 // when someone taps "Show the demo" under the steps (ExerciseSteps.vue). Tap it to pause; the
-// buttons under it switch between front, side and three-quarter views. With reduced motion, the
+// buttons under it switch between front, side, back and three-quarter views. With reduced motion, the
 // start and end show side by side instead. The drawing is decorative (aria-hidden): the steps
 // carry the meaning.
 //

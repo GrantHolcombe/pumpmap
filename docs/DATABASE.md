@@ -83,7 +83,7 @@ erDiagram
         int user_id PK,FK "cascade delete"
         int exercise_id PK,FK "cascade delete"
         varchar note "what looks wrong, optional"
-        varchar view "front | side | threeQuarter"
+        varchar view "front | side | back | threeQuarter"
         varchar build "app version they saw"
         timestamptz flagged_at
         timestamptz resolved_at "fix shipped; NULL = open"
@@ -245,7 +245,7 @@ erDiagram
   A row goes when the switch is turned off, on sign-out, or when the push service says the
   device is gone (404 or 410). If someone else turns the alert on in the same browser, the row
   moves to them.
-- **Demo flags** (migration `0025`, `backend/app/demo_flags.py`): a **demo_flag** is one beta
+- **Demo flags** (migration `0025`; `0028` added the back view; `backend/app/demo_flags.py`): a **demo_flag** is one beta
   tester's "This animation needs review" on one catalog exercise. Flagging again updates the same
   row; unticking deletes it. The tester's own flag comes with `GET /api/exercises/{id}`
   (`demo_flag`, null for everyone else); PUT and DELETE `/api/exercises/{id}/demo-flag` change it.

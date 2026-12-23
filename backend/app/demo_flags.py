@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from app.db import get_engine
 from app.models import DemoFlag, Exercise
 
-VIEW_LABELS = {"front": "front", "side": "side", "threeQuarter": "three-quarter"}
+VIEW_LABELS = {"front": "front", "side": "side", "back": "back", "threeQuarter": "three-quarter"}
 
 
 def open_flags(db: Session) -> list[tuple[str, list[DemoFlag]]]:

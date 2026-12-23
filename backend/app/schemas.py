@@ -130,7 +130,7 @@ def _one_line(v: str) -> str | None:
 class DemoFlagIn(BaseModel):
     """A beta tester's flag on a demo: what they were looking at, and what looks wrong."""
 
-    view: Literal["front", "side", "threeQuarter"]
+    view: Literal["front", "side", "back", "threeQuarter"]
     build: Build
     note: Annotated[str, Field(max_length=200), AfterValidator(_one_line)] | None = None
 

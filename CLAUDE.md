@@ -168,7 +168,7 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
 - **Exercise demos** (Grant, 2026-12-17; replaced a 2D SVG figure): a rigged 3D mannequin
   (`frontend/src/assets/mannequin/`, CC0, source in its README), never photos, traced images or
   motion taken from videos. `src/lib/pose3d.ts` is the skeleton (joint angles, or hands and feet
-  placed where a cue puts them); `src/lib/mannequin.ts` aims the model's bones along it with
+  placed where a cue puts them) and the four views (`VIEWS`; a new one also needs the demo flag's check, `demo_flag_view`); `src/lib/mannequin.ts` aims the model's bones along it with
   three.js; `src/lib/demos.ts` holds the poses keyed by catalog name (no entry = steps only,
   from `backend/catalog/steps.json`), each with the cues it follows and their sources. Every one
   of our own (not imported) exercises needs a demo or a `STEPS_ONLY` line saying why (the test
