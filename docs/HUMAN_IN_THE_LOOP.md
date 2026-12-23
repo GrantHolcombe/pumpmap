@@ -13,6 +13,25 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-22: Rest alerts: what waits when the phone and the server can't
+
+**Situation:** A locked phone stops the app's rest timer, so the server has to send a push when
+the rest ends. But the API runs on Lambda, which can't wait two minutes by itself. The agent laid
+out three ways to do the waiting, with what each would cost.
+
+**Decision:**
+- **An SQS delay queue**, over an alarm in the Cloudflare Worker or one-time EventBridge
+  schedules.
+- **Free, not Pro.** The rest timer is already Free.
+
+**Why:** Schedules can fire up to a minute late, which is useless for a 90-second rest. The Worker
+is accurate, but it's pasted in by hand, outside the tested deploy, and I don't want app logic
+there. The queue is accurate to about a second, its 15-minute limit matches the longest rest, and
+the sign-in email and webhook queue on the backlog can follow the same setup. An alert that stops
+at the lock screen would feel broken, not limited, so it isn't something to charge for.
+
+---
+
 ## 2026-12-17: Exercise demos: showing which muscles to feel
 
 **Situation:** The demos showed how a lift moves, but not where to feel it. The catalog already

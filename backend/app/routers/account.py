@@ -26,6 +26,7 @@ from app.models import (
     EmailLoginCode,
     Exercise,
     LogEntry,
+    PushSubscription,
     Routine,
     RoutineShare,
     WebauthnCredential,
@@ -71,6 +72,11 @@ def export(user: CurrentUser, db: DB) -> dict:
         .where(WebauthnCredential.user_id == user.id)
         .order_by(WebauthnCredential.created_at)
     ).all()
+    alert_devices = db.scalars(
+        select(PushSubscription.created_at)
+        .where(PushSubscription.user_id == user.id)
+        .order_by(PushSubscription.id)
+    ).all()
     body_stats = db.scalars(
         select(BodyStat)
         .where(BodyStat.user_id == user.id)
@@ -101,6 +107,8 @@ def export(user: CurrentUser, db: DB) -> dict:
             }
             for p in passkeys
         ],
+        # Devices with the locked-phone rest alert on (the address itself is only for sending).
+        "rest_alert_devices": [{"turned_on_at": at.isoformat()} for at in alert_devices],
         # Health data, only kept while body stats are on: when they were turned on (and to
         # which consent wording) and every measurement. Null when they're off.
         "body_stats": None

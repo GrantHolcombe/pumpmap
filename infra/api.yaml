@@ -73,6 +73,13 @@ Parameters:
     Description: >-
       Who can buy Pro: "all", or comma-separated email addresses (for testing in production
       before launch). Empty means nobody.
+  VapidPrivateKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+    Description: >-
+      Signs rest alerts (Web Push), made with backend/scripts/new_vapid_key.py. Empty means the
+      alert is off and hidden in Settings.
   MemorySize:
     Type: Number
     Default: 512
@@ -103,6 +110,33 @@ Resources:
     Properties:
       LogGroupName: /aws/lambda/pumpmap-api
       RetentionInDays: 30
+
+  # Rest alerts (backend/app/push.py): a message waits here until the rest is over, then goes to
+  # the function, which sends the push. No dead-letter queue: an alert that couldn't be sent is
+  # too late to send again, so old messages just expire.
+  RestQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: pumpmap-rest-alerts
+      # Longer than the longest wait, 15 minutes.
+      MessageRetentionPeriod: 1200
+      # At least 6 times the function's timeout, as AWS advises.
+      VisibilityTimeout: 90
+      ReceiveMessageWaitTimeSeconds: 20
+      SqsManagedSseEnabled: true
+
+  RestQueueToFunction:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt RestQueue.Arn
+      FunctionName: !GetAtt Function.Arn
+      # One alert at a time and no batching window, so nobody's waits for someone else's.
+      BatchSize: 1
+      MaximumBatchingWindowInSeconds: 0
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        # The minimum. Leaves the rest of ReservedConcurrency for people using the app.
+        MaximumConcurrency: 2
 
   Function:
     Type: AWS::Lambda::Function
@@ -136,6 +170,8 @@ Resources:
           STRIPE_SECRET_KEY: !Ref StripeSecretKey
           STRIPE_WEBHOOK_SECRET: !Ref StripeWebhookSecret
           BILLING_ENABLED_FOR: !Ref BillingEnabledFor
+          VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
+          REST_QUEUE_URL: !Ref RestQueue
 
   FunctionUrl:
     Type: AWS::Lambda::Url

@@ -5,7 +5,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import get_settings
-from app.routers import account, auth, billing, body_stats, exercises, passkeys, shares, workouts
+from app.routers import (
+    account,
+    auth,
+    billing,
+    body_stats,
+    exercises,
+    passkeys,
+    push,
+    shares,
+    workouts,
+)
 from app.timing import TimingMiddleware, log_to_stdout
 
 settings = get_settings()
@@ -19,9 +29,10 @@ app = FastAPI(title="PumpMap API", version="0.1.0")
 async def require_origin_secret(request: Request, call_next):
     """With ORIGIN_SECRET set, only requests that came through Cloudflare (which adds the
     X-Origin-Verify header) get in. /api/health stays open for the Lambda Web Adapter's
-    readiness check, which comes from inside the container."""
+    readiness check, which comes from inside the container, and /events for queue messages, which
+    the adapter hands over without headers (each is signed instead: app/push.py)."""
     secret = get_settings().origin_secret
-    if secret and request.url.path != "/api/health":
+    if secret and request.url.path not in ("/api/health", "/events"):
         given = request.headers.get("x-origin-verify", "")
         if not hmac.compare_digest(given.encode(), secret.encode()):
             return JSONResponse({"detail": "Forbidden"}, status_code=403)
@@ -50,6 +61,7 @@ app.include_router(body_stats.router)
 app.include_router(exercises.router)
 app.include_router(workouts.router)
 app.include_router(shares.router)
+app.include_router(push.router)
 
 
 @app.get("/api/health")

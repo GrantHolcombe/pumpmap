@@ -43,6 +43,10 @@ countries.</p>
     sign-in attempt also creates a one-time challenge, stored with the time and the IP address that
     asked for it, to stop abuse; these are cleared once they're {{signinRecordDays}} day old.
     Removing a passkey in Settings, or deleting your account, deletes its record.</li>
+  <li><strong>Rest alerts, only if you turn them on:</strong> to notify a locked phone when your
+    rest is over, we store the address your browser's notification service gives us for that
+    device, when you turned the alert on and, while a rest is running, when it ends. Turning the
+    alert off or signing out on that device, or deleting your account, deletes them.</li>
   <li><strong>Email link clicks:</strong> links in our emails pass through our email
     provider's address, which records which link was clicked, with the time and the device and network
     details your mail app sends (such as IP address and browser type), so we can see which emails
@@ -116,6 +120,11 @@ provide the app:</p>
     only offered in {{countries}}. It also collects the visit statistics described above.</li>
   <li><strong>Email delivery:</strong> sends our emails, sign-in codes and the Pro confirmation (your
     email address and what the email says), and records clicks on links in them.</li>
+  <li><strong>Notification delivery, only if you turn on rest alerts:</strong> the notification
+    service built into your browser or phone, run by its maker, passes the alert to your device. We
+    send it an empty signal: nothing about you, your workout or your log. It can see that
+    {{appName}} sent your device something, and when. It works for you under its maker's own terms,
+    not under a contract with us.</li>
   <li><strong>Stripe:</strong> payments for Pro. Stripe handles your card details under its own
     privacy policy.</li>
 </ul>
@@ -125,7 +134,7 @@ We may also disclose information if the law requires it.</p>
 <h2 id="your-device">On your device</h2>
 <p>To keep you signed in, the app stores a sign-in token and your basic account details on your
 device. The token lasts {{tokenDays}} days. The app also keeps entries waiting to sync (when you
-log without signal), a running rest timer, a few display choices, and copies of what you've
+log without signal), a running rest timer, whether rest alerts are on, a few display choices, and copies of what you've
 viewed so it opens without signal. Signing out removes the sign-in and the cached copies. Stripe's
 checkout and billing pages may set their own cookies.</p>
 

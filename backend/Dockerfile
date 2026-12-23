@@ -45,6 +45,7 @@ USER pumpmap
 
 # ENV=production: the app refuses to start without a real JWT_SECRET (see app/main.py) and
 # never prints sign-in codes. Local runs can pass -e ENV=dev.
+# /events is where the adapter posts anything that isn't a web request (app/routers/push.py).
 ENV PATH=/venv/bin:$PATH \
     PYTHONPATH=/srv \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -52,7 +53,8 @@ ENV PATH=/venv/bin:$PATH \
     ENV=production \
     PORT=8080 \
     AWS_LWA_READINESS_CHECK_PATH=/api/health \
-    AWS_LWA_READINESS_CHECK_HEALTHY_STATUS=200-299
+    AWS_LWA_READINESS_CHECK_HEALTHY_STATUS=200-299 \
+    AWS_LWA_PASS_THROUGH_PATH=/events
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health')"

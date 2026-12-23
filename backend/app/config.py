@@ -53,6 +53,13 @@ class Settings(BaseSettings):
     passkey_rp_id: str | None = None
     passkey_origins: str = ""
 
+    # Rest alerts on a locked phone (app/push.py). The VAPID private key (base64url, made by
+    # scripts/new_vapid_key.py) identifies us to the browsers' push services; without it the
+    # alerts are off and the app hides them. The SQS queue does the waiting; dev and tests do
+    # without one.
+    vapid_private_key: str | None = None
+    rest_queue_url: str | None = None
+
     @property
     def passkey_rp(self) -> str:
         if self.passkey_rp_id:

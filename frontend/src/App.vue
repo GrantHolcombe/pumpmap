@@ -12,6 +12,7 @@ import { scheduleWarmup } from "./lib/demo-warmup";
 import { installOption, promptInstall } from "./lib/install";
 import { enhanceLanding, showsLanding, startSlideshow, syncLanding } from "./lib/landing";
 import { flush, startOutbox } from "./lib/outbox";
+import { startRestAlerts } from "./lib/push";
 import { resumeRest } from "./lib/rest";
 import { session, setUser } from "./lib/session";
 
@@ -26,6 +27,9 @@ startOutbox(() => flush(session.user?.id, sendQueued));
 
 // A rest timer that was running before a reload carries on.
 resumeRest();
+
+// On devices that turned it on, the API sends a notification if the phone is locked at the end.
+startRestAlerts();
 
 // Signed in: fetch the exercise demo's files when idle, so a demo works offline before it's
 // first opened (lib/demo-warmup.ts). Visitors on the landing page don't pay for it.

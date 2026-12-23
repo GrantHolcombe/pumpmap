@@ -66,6 +66,14 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   field's keyboard suggestions (conditional mediation). Home offers one once after an email-code
   sign-in (`PasskeyOffer.vue`), Settings > Passkeys manages them. pytest uses a software
   authenticator; Playwright uses Chrome's virtual authenticator.
+- **Rest alerts** (migration 0023, Grant 2026-12-22): Settings > Rest between sets > "Alert when
+  your phone is locked", Free, one switch per device. `src/lib/push.ts` tells the API about each
+  rest, `app/push.py` waits it out on an SQS delay queue (15 minutes at most per message; a
+  thread in dev) and sends an empty Web Push, and `public/push-sw.js` (imported into the service
+  worker) holds the words. The queue's messages arrive at `POST /events` through the Lambda Web
+  Adapter, signed because they carry no origin secret. Keep the push empty: the Privacy Policy says so.
+  Off, and hidden, without `VAPID_PRIVATE_KEY` (infra/README.md step 15). Vite's dev server has no
+  service worker, so try it on a build (`npm run build && npm run preview`).
 - **Body stats** (migration 0014, Grant 2026-12-08): weight, body fat % and height are consumer
   health data, so they're opt-in, Free, and never in logs or emails. The API stores nothing until
   the person agrees (`body_stats_consent_at` / `_version`), and turning them off deletes them all.

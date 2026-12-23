@@ -6,8 +6,8 @@ served by a Cloudflare Worker from an S3 bucket. Three CloudFormation stacks:
 
 | Stack | Template | Creates | Deployed by |
 | --- | --- | --- | --- |
-| `pumpmap-registry` | `registry.yaml` | ECR repo `pumpmap-api` (immutable tags, scan on push, keeps 10 images) and **every IAM role**: `pumpmap-github-deploy` (GitHub Actions on `main`), `pumpmap-cfn-deploy` (what CloudFormation uses for those deploys), `pumpmap-api-exec` (the running API: its own logs, nothing else) | Grant, as root |
-| `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 5, kill switch), log group (30 days), public Function URL | Grant once (secrets), then **GitHub Actions on every deploy** |
+| `pumpmap-registry` | `registry.yaml` | ECR repo `pumpmap-api` (immutable tags, scan on push, keeps 10 images) and **every IAM role**: `pumpmap-github-deploy` (GitHub Actions on `main`), `pumpmap-cfn-deploy` (what CloudFormation uses for those deploys), `pumpmap-api-exec` (the running API: its own logs and its rest-alert queue, nothing else) | Grant, as root |
+| `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 5, kill switch), log group (30 days), public Function URL, SQS queue `pumpmap-rest-alerts` | Grant once (secrets), then **GitHub Actions on every deploy** |
 | `pumpmap-web` | `web.yaml` | S3 bucket for the PWA (readable only from Cloudflare) + upload rights for the deploy role | Grant, as root |
 
 **Deploys are automatic.** A push to `main` that touches `backend/` runs
@@ -250,6 +250,24 @@ Gmail's "Send mail as" later.
 
 **At launch**, repeat 1 and 2 in live mode (live key, the live endpoint's secret) and set
 BillingEnabledFor to `all`. Comped accounts (`python -m app.comp`) stay Pro throughout.
+
+### 15. 🧑 Rest alerts (Web Push)
+
+The API waits out a rest on an SQS queue, then sends the push (`backend/app/push.py`).
+
+1. **Before merging the PR that adds it**, update `pumpmap-registry`: CloudFormation → the stack →
+   **Update** → *Replace existing template* → `infra/registry.yaml` → keep the defaults → tick the
+   IAM box → Submit. It lets deploys create the queue and the API use it. Without it the deploy
+   fails (and rolls back) on the queue.
+2. Merge. The deploy creates the queue; the alert stays hidden until there's a key.
+3. Run `.venv\Scripts\python scripts\new_vapid_key.py` in `backend/`, then CloudFormation →
+   `pumpmap-api` → **Update** → *Use existing template* → paste it into **VapidPrivateKey**, leave
+   the rest → Submit. Press Enter in the terminal to clear the clipboard.
+4. Check: Settings › Rest between sets shows **Alert when your phone is locked**. Turn it on, start a
+   short rest and lock the phone.
+
+Lambda polls the queue all the time, used or not, which counts as SQS requests: expect it to stay
+within the 1 million free a month, or cost cents past it. Emptying VapidPrivateKey turns alerts off.
 
 ## Day to day
 

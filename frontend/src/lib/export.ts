@@ -35,6 +35,8 @@ export interface AccountExport {
   account: { email: string; created_at: string; unit: string; body_shape: string; plan: string };
   /** What's kept about each passkey (not its key). */
   passkeys: { name: string; created_at: string; last_used_at: string | null }[];
+  /** Devices with the locked-phone rest alert on. */
+  rest_alert_devices?: { turned_on_at: string }[];
   custom_exercises: {
     name: string;
     equipment: string;

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import { generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,6 +39,9 @@ const apiEnv = {
   // Each test sends its own made-up address, so the per-IP sign-in limit doesn't trip.
   CLIENT_IP_HEADER: "x-e2e-client-ip",
   ORIGIN_SECRET: "",
+  // Rest alerts on, with a key made for this run and the in-process wait instead of SQS.
+  VAPID_PRIVATE_KEY: generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }).d!,
+  REST_QUEUE_URL: "",
   PYTHONPATH: backend,
 };
 

@@ -21,6 +21,7 @@ erDiagram
     app_user ||--o{ webauthn_credential : "signs in with"
     app_user |o--o{ webauthn_challenge : "adding a passkey"
     app_user ||--o{ body_stat : "measures (opt-in)"
+    app_user ||--o{ push_subscription : "rest alerts (opt-in)"
 
     app_user {
         int id PK
@@ -66,6 +67,14 @@ erDiagram
         varchar name "user's label, default the device"
         timestamptz created_at
         timestamptz last_used_at
+    }
+    push_subscription {
+        int id PK
+        int user_id FK "cascade delete"
+        varchar endpoint UK "the push service's address for this device"
+        uuid rest_id UK "the rest running now; NULL = none"
+        timestamptz rest_ends_at "NULL with rest_id"
+        timestamptz created_at
     }
     webauthn_challenge {
         int id PK
@@ -205,6 +214,14 @@ erDiagram
   allows only each kind's units and a plausible adult range (the API checks the same ranges
   first, so a typo gets a 422, not a 500). Index `(user_id, kind, measured_at)`. Values never go
   in logs or emails. They're in the export, and cascade with the account.
+- **Rest alerts** (migration `0023`, `backend/app/push.py`): a **push_subscription** is one device
+  that turned on the locked-phone alert (at most 10 per account). Only the address is kept, not
+  the browser's encryption keys, because the push has no content. `rest_id` is new for every
+  rest and every +30 s, and the delayed queue message carries it: a message for a rest that was
+  cleared or extended matches no row, and sending clears it, so a repeated delivery sends nothing.
+  A row goes when the switch is turned off, on sign-out, or when the push service says the
+  device is gone (404 or 410). If someone else turns the alert on in the same browser, the row
+  moves to them.
 - **exercise**: two kinds in one table so log entries point at either the same way.
   - *Catalog* (`user_id` NULL): the shared list, managed from `backend/catalog/exercises.csv` with
     `python -m app.catalog --apply` (see `backend/catalog/README.md`). Removing a row sets
