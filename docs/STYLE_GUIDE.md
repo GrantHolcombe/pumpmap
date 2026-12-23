@@ -183,6 +183,14 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   page puts the one primary action, "Add to my routines", above a small body map and the list.
   Signed out, it goes through sign-in and adds it on the way back. Without Pro a routine opens
   read-only: the list, Start (if it came from a link), Share · Pro and Delete.
+- **Supersets** (`lib/superset.ts`; Grant, 2026-12-22): exercises done in turns are numbered as
+  training programs do (A1, A2; B1, B2), beside plain 1, 2 for the rest, with an accent bar down
+  their left edge. In the routine editor a ghost "+ Superset with next" under a row joins it to the
+  one below ("✓ Superset with next" when joined; tap to split), and the group's first row names
+  it and sets the rounds. It isn't offered for cardio or the same exercise twice. Logging one,
+  the banner says "A1, round 2 of 3", the form is one set, and the confirmation card's primary
+  button is "Next: …" with Log another beside it. The rest button waits until the round is done;
+  before that a muted line says when it comes.
 - **Body stats** (`views/BodyView.vue`, `/body`; Grant, 2026-12-08): opt-in health data. Until
   someone agrees, the screen is only the consent card (`BodyStatsConsent.vue`): what's kept, why,
   who stores it, how to undo it, a link to the Consumer Health Data Notice, then **Not now**

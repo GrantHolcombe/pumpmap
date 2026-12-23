@@ -23,11 +23,14 @@ from app.auth import DB, CurrentUser
 from app.models import Exercise, LogEntry, Routine, RoutineExercise, User, Workout
 from app.plans import ProUser
 from app.schemas import (
+    CARDIO,
     ExerciseOut,
     LogWithExercise,
+    RoutineExerciseOut,
     RoutineIn,
     RoutineOut,
     RoutineUpdate,
+    SupersetIn,
     WorkoutIn,
     WorkoutOut,
 )
@@ -75,9 +78,7 @@ def _workouts_out(db: DB, workouts: Sequence[Workout]) -> list[WorkoutOut]:
                 routine_id=w.routine_id,
                 created_at=w.created_at,
                 entries=[LogWithExercise.model_validate(e) for e in entries[w.id]],
-                routine_exercises=[ExerciseOut.model_validate(i.exercise) for i in routine.items]
-                if routine
-                else [],
+                routine_exercises=_exercises_out(routine) if routine else [],
             )
         )
     return out
@@ -162,8 +163,15 @@ def own_routine_or_404(db: DB, user: User, routine_id: int) -> Routine:
     return routine
 
 
-def _set_exercises(db: DB, user: User, routine: Routine, exercise_ids: list[int]) -> None:
-    """Catalog exercises (not retired) or the user's own custom ones, in this order."""
+def _set_exercises(
+    db: DB,
+    user: User,
+    routine: Routine,
+    exercise_ids: list[int],
+    supersets: list[SupersetIn],
+) -> None:
+    """Catalog exercises (not retired) or the user's own custom ones, in this order. Supersets
+    are numbered from 1 in the order they come."""
     rows = {
         e.id: e
         for e in db.scalars(select(Exercise).where(Exercise.id.in_(set(exercise_ids))))
@@ -171,11 +179,37 @@ def _set_exercises(db: DB, user: User, routine: Routine, exercise_ids: list[int]
     }
     if any(i not in rows for i in exercise_ids):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such exercise")
+    group: dict[int, tuple[int, int]] = {}  # position -> (superset number, rounds)
+    for number, s in enumerate(sorted(supersets, key=lambda s: s.first), start=1):
+        for position in range(s.first, s.first + s.size):
+            if rows[exercise_ids[position - 1]].muscle_group == CARDIO:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    "Cardio is logged as one time, so it can't be in a superset.",
+                )
+            group[position] = (number, s.rounds)
     routine.items.clear()
     db.flush()  # free the positions before reusing them
     routine.items.extend(
-        RoutineExercise(position=n, exercise_id=i) for n, i in enumerate(exercise_ids, start=1)
+        RoutineExercise(
+            position=n,
+            exercise_id=i,
+            superset=group[n][0] if n in group else None,
+            rounds=group[n][1] if n in group else None,
+        )
+        for n, i in enumerate(exercise_ids, start=1)
     )
+
+
+def _exercises_out(routine: Routine) -> list[RoutineExerciseOut]:
+    return [
+        RoutineExerciseOut(
+            **ExerciseOut.model_validate(i.exercise).model_dump(),
+            superset=i.superset,
+            rounds=i.rounds,
+        )
+        for i in routine.items
+    ]
 
 
 def routine_out(routine: Routine) -> RoutineOut:
@@ -183,7 +217,7 @@ def routine_out(routine: Routine) -> RoutineOut:
         id=routine.id,
         name=routine.name,
         received=routine.received,
-        exercises=[ExerciseOut.model_validate(i.exercise) for i in routine.items],
+        exercises=_exercises_out(routine),
     )
 
 
@@ -199,7 +233,7 @@ def list_routines(user: CurrentUser, db: DB) -> list[RoutineOut]:
 def create_routine(body: RoutineIn, user: ProUser, db: DB) -> RoutineOut:
     routine = Routine(user_id=user.id, name=body.name)
     db.add(routine)
-    _set_exercises(db, user, routine, body.exercise_ids)
+    _set_exercises(db, user, routine, body.exercise_ids, body.supersets)
     db.commit()
     db.refresh(routine)
     return routine_out(routine)
@@ -216,7 +250,9 @@ def update_routine(routine_id: int, body: RoutineUpdate, user: ProUser, db: DB) 
     if body.name is not None:
         routine.name = body.name
     if body.exercise_ids is not None:
-        _set_exercises(db, user, routine, body.exercise_ids)
+        unchanged = body.exercise_ids == [i.exercise_id for i in routine.items]
+        if body.supersets is not None or not unchanged:
+            _set_exercises(db, user, routine, body.exercise_ids, body.supersets or [])
     db.commit()
     db.refresh(routine)
     return routine_out(routine)

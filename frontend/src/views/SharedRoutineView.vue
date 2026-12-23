@@ -10,6 +10,7 @@ import { ApiError, api, type SharedRoutine } from "../lib/api";
 import { track } from "../lib/loading";
 import { session } from "../lib/session";
 import { clearPendingShare, pendingShare, routineHeat, setPendingShare } from "../lib/share";
+import { labels, letter } from "../lib/superset";
 
 const props = defineProps<{ token: string }>();
 const router = useRouter();
@@ -66,6 +67,7 @@ onMounted(async () => {
 });
 
 const heat = computed(() => routineHeat(routine.value?.exercises ?? []));
+const numbers = computed(() => labels(routine.value?.exercises ?? []));
 const trains = computed(() => Object.values(heat.value).some((n) => n > 0));
 </script>
 
@@ -109,9 +111,9 @@ const trains = computed(() => Object.values(heat.value).some((n) => n > 0));
         <BodyMap :heat="heat" :shape="session.user?.body_shape ?? 'shoulders'" />
       </div>
       <ol class="list" aria-label="Exercises">
-        <li v-for="(e, i) in routine.exercises" :key="i" class="list-row">
-          <span class="num" aria-hidden="true">{{ i + 1 }}</span>
-          <span class="grow">{{ e.name }}<small>{{ e.equipment }} · {{ e.muscle_group }}</small></span>
+        <li v-for="(e, i) in routine.exercises" :key="i" class="list-row" :class="{ superset: e.superset != null }">
+          <span class="num" aria-hidden="true">{{ numbers[i] }}</span>
+          <span class="grow">{{ e.name }}<small>{{ e.equipment }} · {{ e.muscle_group }}<template v-if="e.superset != null"> · Superset {{ letter(e.superset) }}, {{ e.rounds }} rounds</template></small></span>
         </li>
       </ol>
     </div>
@@ -124,6 +126,9 @@ const trains = computed(() => Object.values(heat.value).some((n) => n > 0));
 </template>
 
 <style scoped>
+.superset {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
 .logo {
   display: grid;
   place-items: center;

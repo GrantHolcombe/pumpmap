@@ -1,17 +1,31 @@
 <script setup lang="ts">
 import BackButton from "../components/BackButton.vue";
 // Make or edit a routine: a name and exercises in order (↑ ↓ to reorder, × to remove, search
-// to add; the same exercise may appear twice). Share and Delete live here too. Without Pro it's
+// to add; the same exercise may appear twice). "Superset with next" under a row groups it with the
+// one below, to do in turns for a number of rounds (lib/superset.ts). Share and Delete live here too. Without Pro it's
 // read-only: one added from a shared link can still be started, any can be deleted.
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
 import ShareRoutineDialog from "../components/ShareRoutineDialog.vue";
 import { track } from "../lib/loading";
-import { api, type Exercise, type Routine } from "../lib/api";
+import { api, type Exercise, type Routine, type RoutineExercise } from "../lib/api";
 import { askPro, hasPro, needsPro } from "../lib/pro";
 import { session } from "../lib/session";
 import { useStartRoutine } from "../lib/start-routine";
+import {
+  canLink,
+  isLinked,
+  labels,
+  letter,
+  link,
+  MAX_ROUNDS,
+  move,
+  removeAt,
+  setRounds,
+  supersetsOf,
+  unlink,
+} from "../lib/superset";
 import ExerciseBrowser from "../components/ExerciseBrowser.vue";
 
 const props = defineProps<{ id: number | null }>();
@@ -25,7 +39,7 @@ const readOnly = computed(() => !!props.id && !pro.value);
 const { start, starting, startError } = useStartRoutine();
 
 const name = ref("");
-const items = ref<Exercise[]>([]);
+const items = ref<RoutineExercise[]>([]);
 const catalog = ref<Exercise[]>([]);
 const query = ref("");
 const error = ref("");
@@ -53,17 +67,14 @@ onMounted(async () => {
 });
 
 function add(exercise: Exercise) {
-  if (items.value.length < MAX) items.value = [...items.value, exercise];
+  if (items.value.length < MAX) items.value = [...items.value, { ...exercise }];
   query.value = "";
 }
-function move(index: number, by: -1 | 1) {
-  const list = [...items.value];
-  const [item] = list.splice(index, 1);
-  list.splice(index + by, 0, item!);
-  items.value = list;
-}
-function removeAt(index: number) {
-  items.value = items.value.filter((_, i) => i !== index);
+const numbers = computed(() => labels(items.value));
+/** The first exercise of a superset, whose row names it and sets its rounds. */
+const leads = (i: number) => items.value[i]!.superset != null && !isLinked(items.value, i - 1);
+function toggleLink(i: number) {
+  items.value = isLinked(items.value, i) ? unlink(items.value, i) : link(items.value, i);
 }
 
 const valid = computed(() => name.value.trim() !== "" && items.value.length > 0);
@@ -71,7 +82,7 @@ const valid = computed(() => name.value.trim() !== "" && items.value.length > 0)
 async function save() {
   error.value = "";
   saving.value = true;
-  const body = { name: name.value.trim(), exercise_ids: items.value.map((e) => e.id) };
+  const body = { name: name.value.trim(), exercise_ids: items.value.map((e) => e.id), supersets: supersetsOf(items.value) };
   try {
     if (props.id) await api.updateRoutine(props.id, body);
     else await api.createRoutine(body);
@@ -155,13 +166,29 @@ async function remove() {
       <div>
         <span class="label">Exercises, in order</span>
         <ol v-if="items.length" class="list items">
-          <li v-for="(e, i) in items" :key="`${i}-${e.id}`" class="list-row">
-            <span class="num" aria-hidden="true">{{ i + 1 }}</span>
+          <li v-for="(e, i) in items" :key="`${i}-${e.id}`" class="list-row" :class="{ superset: e.superset != null }">
+            <div v-if="leads(i)" class="superset-head" role="group" :aria-label="`Superset ${letter(e.superset!)} rounds`">
+              <strong>Superset {{ letter(e.superset!) }}</strong>
+              <button v-if="!readOnly" type="button" class="btn btn-ghost icon-btn small" aria-label="Fewer rounds" :disabled="e.rounds! <= 1" @click="items = setRounds(items, e.superset!, e.rounds! - 1)">−</button>
+              <span aria-live="polite">{{ e.rounds }} {{ e.rounds === 1 ? "round" : "rounds" }}</span>
+              <button v-if="!readOnly" type="button" class="btn btn-ghost icon-btn small" aria-label="More rounds" :disabled="e.rounds! >= MAX_ROUNDS" @click="items = setRounds(items, e.superset!, e.rounds! + 1)">+</button>
+            </div>
+            <span class="num" aria-hidden="true">{{ numbers[i] }}</span>
             <span class="grow">{{ e.name }}<small>{{ e.equipment }} · {{ e.muscle_group }}</small></span>
             <template v-if="!readOnly">
-              <button type="button" class="btn btn-ghost icon-btn small" :aria-label="`Move ${e.name} up`" :disabled="i === 0" @click="move(i, -1)">↑</button>
-              <button type="button" class="btn btn-ghost icon-btn small" :aria-label="`Move ${e.name} down`" :disabled="i === items.length - 1" @click="move(i, 1)">↓</button>
-              <button type="button" class="btn btn-ghost icon-btn small" :aria-label="`Remove ${e.name}`" @click="removeAt(i)">×</button>
+              <button type="button" class="btn btn-ghost icon-btn small" :aria-label="`Move ${e.name} up`" :disabled="i === 0" @click="items = move(items, i, -1)">↑</button>
+              <button type="button" class="btn btn-ghost icon-btn small" :aria-label="`Move ${e.name} down`" :disabled="i === items.length - 1" @click="items = move(items, i, 1)">↓</button>
+              <button type="button" class="btn btn-ghost icon-btn small" :aria-label="`Remove ${e.name}`" @click="items = removeAt(items, i)">×</button>
+              <button
+                v-if="isLinked(items, i) || canLink(items, i)"
+                type="button"
+                class="btn btn-ghost link-next"
+                :aria-pressed="isLinked(items, i)"
+                :aria-label="`Superset ${e.name} with ${items[i + 1]!.name}`"
+                @click="toggleLink(i)"
+              >
+                {{ isLinked(items, i) ? "✓ Superset with next" : "+ Superset with next" }}
+              </button>
             </template>
           </li>
         </ol>
@@ -230,8 +257,35 @@ async function remove() {
   gap: 4px;
   padding-right: 4px;
 }
+.items .list-row {
+  flex-wrap: wrap;
+}
+.superset {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.superset-head {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.superset-head strong {
+  flex: 1;
+}
+.link-next {
+  flex: 0 0 100%;
+  justify-content: flex-start;
+  min-height: 44px;
+  padding: 0 0 0 32px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: left;
+}
+.link-next[aria-pressed="true"] {
+  color: var(--accent);
+}
 .num {
-  width: 22px;
+  width: 28px;
   color: var(--text-muted);
   font-weight: 700;
   flex: none;

@@ -1,6 +1,7 @@
 import type { LogEntry, Measure, QuickValues, SetValues, Unit } from "./lifting";
 import type { Bar } from "./plates";
 import type { QueuedLog, SendResult } from "./outbox";
+import type { Grouped } from "./superset";
 import type { AccountExport } from "./export";
 import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
@@ -144,6 +145,15 @@ export type LogBody = QuickValues | { set_details: SetValues[] } | { duration_se
 
 export type EntryWithExercise = LogEntry & { exercise: Exercise };
 
+/** An exercise in a routine, and the superset it's in, if any (lib/superset.ts). */
+export type RoutineExercise = Exercise & Grouped;
+
+export interface RoutineBody {
+  name: string;
+  exercise_ids: number[];
+  supersets: { first: number; size: number; rounds: number }[];
+}
+
 /** One run of a routine (named after it), with what's been logged into it and what's next. */
 export interface Workout {
   id: number;
@@ -153,7 +163,7 @@ export interface Workout {
   created_at: string;
   /** Oldest first. */
   entries: EntryWithExercise[];
-  routine_exercises: Exercise[];
+  routine_exercises: RoutineExercise[];
 }
 
 /** A saved workout: exercises in order. */
@@ -162,7 +172,7 @@ export interface Routine {
   name: string;
   /** Came from a shared link, so a free account can start it too. */
   received: boolean;
-  exercises: Exercise[];
+  exercises: RoutineExercise[];
 }
 
 /** A link to one of your routines (lib/share.ts shareUrl). */
@@ -177,7 +187,8 @@ export interface RoutineShare {
 /** What anyone with a link sees. */
 export interface SharedRoutine {
   name: string;
-  exercises: Pick<Exercise, "name" | "equipment" | "muscle_group" | "primary_muscles" | "secondary_muscles">[];
+  exercises: (Pick<Exercise, "name" | "equipment" | "muscle_group" | "primary_muscles" | "secondary_muscles"> &
+    Grouped)[];
 }
 
 export interface RecentExercise {
@@ -282,7 +293,7 @@ export const api = {
    */
   addLog: (
     exerciseId: number,
-    body: LogBody & { performed_at?: string; client_id?: string; workout_id?: number },
+    body: LogBody & { performed_at?: string; client_id?: string; workout_id?: number; superset?: number },
   ) =>
     request<LogEntry>(`/api/exercises/${exerciseId}/logs`, { method: "POST", body, timeoutMs: 8000 }),
   updateLog: (id: number, body: Partial<LogBody> & { unit?: Unit; performed_at?: string }) =>
@@ -309,9 +320,9 @@ export const api = {
 
   routines: () => request<Routine[]>("/api/routines"),
   routine: (id: number) => request<Routine>(`/api/routines/${id}`),
-  createRoutine: (body: { name: string; exercise_ids: number[] }) =>
+  createRoutine: (body: RoutineBody) =>
     request<Routine>("/api/routines", { method: "POST", body }),
-  updateRoutine: (id: number, body: { name?: string; exercise_ids?: number[] }) =>
+  updateRoutine: (id: number, body: RoutineBody) =>
     request<Routine>(`/api/routines/${id}`, { method: "PATCH", body }),
   deleteRoutine: (id: number) => request<void>(`/api/routines/${id}`, { method: "DELETE" }),
 

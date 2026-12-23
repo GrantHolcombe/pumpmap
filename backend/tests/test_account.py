@@ -96,6 +96,7 @@ def test_export_has_everything_in_order(client, lifter):
         {
             "name": "Day 1",
             "exercises": ["Back Squat", "Sled Push"],
+            "supersets": [],
             "from_shared_link": False,
             "shared_links": [],
         }

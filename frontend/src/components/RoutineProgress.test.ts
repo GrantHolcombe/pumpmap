@@ -51,6 +51,16 @@ describe("RoutineProgress", () => {
     expect(mountIt(run([entry(1, squat), entry(2, bench)])).text()).toContain("Routine done.");
   });
 
+  it("shows a superset's rounds and takes turns", () => {
+    const pair = { superset: 1, rounds: 3 };
+    const one = { ...entry(1, squat), superset: 1, sets: 1, set_details: [{ weight: 100, reps: 5 }] };
+    const w = mountIt({ ...run([one]), routine_exercises: [{ ...squat, ...pair }, { ...bench, ...pair }] });
+    expect(w.findAll("li").map((li) => li.find(".check").text())).toEqual(["A1", "A2"]);
+    expect(w.findAll("li")[0]!.text()).toContain("1 of 3 rounds");
+    const next = w.findAllComponents(RouterLinkStub).find((l) => l.text() === "Next: Bench Press");
+    expect(next?.props("to")).toBe("/exercise/2?workout=9&superset=1&day=2026-12-15");
+  });
+
   it("collapses to its header and Next button, and remembers it", async () => {
     const w = mountIt();
     const head = w.find("button.head");

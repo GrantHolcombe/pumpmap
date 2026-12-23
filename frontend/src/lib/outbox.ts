@@ -17,7 +17,7 @@ export interface QueuedLog {
   /** In the user's unit at the time (the API defaults to it). */
   unit: Unit;
   /** What gets POSTed. performed_at is always set: when it was logged, not when it synced. */
-  body: LogBody & { performed_at: string; client_id: string };
+  body: LogBody & { performed_at: string; client_id: string; workout_id?: number; superset?: number };
 }
 
 export type SendResult = { ok: true; entry: LogEntry } | { ok: false; status: number; message: string };
@@ -114,6 +114,8 @@ export function toEntry(item: QueuedLog, id = -1): PendingEntry {
     ...summary,
     set_details,
     performed_at: body.performed_at,
+    workout_id: body.workout_id ?? null,
+    superset: body.superset ?? null,
     client_id: item.client_id,
   };
 }
@@ -122,6 +124,13 @@ export function toEntry(item: QueuedLog, id = -1): PendingEntry {
 export function pendingEntries(userId: number | undefined, exerciseId: number): PendingEntry[] {
   return waitingFor(userId)
     .filter((i) => i.exercise_id === exerciseId)
+    .map((i, n) => toEntry(i, -(n + 1)));
+}
+
+/** Queued entries logged into one routine run, so its next step is right without signal too. */
+export function pendingForRun(userId: number | undefined, workoutId: number): PendingEntry[] {
+  return waitingFor(userId)
+    .filter((i) => i.body.workout_id === workoutId)
     .map((i, n) => toEntry(i, -(n + 1)));
 }
 

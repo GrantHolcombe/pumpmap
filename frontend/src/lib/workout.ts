@@ -1,8 +1,9 @@
 // Day summaries and routines: pure helpers (unit tested) for the day summary and following a
 // routine.
-import type { EntryWithExercise, Exercise, Workout } from "./api";
-import { dayKey, type Unit } from "./lifting";
+import type { EntryWithExercise, Exercise, RoutineExercise, Workout } from "./api";
+import { dayKey, type LogEntry, type Unit } from "./lifting";
 import { totals, type Totals } from "./summary";
+import { DEFAULT_ROUNDS, labels } from "./superset";
 
 export interface WorkoutStats extends Totals {
   /** Minutes from the first entry to the last (0 for a single entry). */
@@ -33,26 +34,78 @@ export function formatMinutes(minutes: number): string {
 }
 
 export interface RoutineStep {
-  exercise: Exercise;
+  exercise: RoutineExercise;
   done: boolean;
+  /** "2", or "A1" in a superset. */
+  label: string;
+  /** In a superset: which, how many rounds it has, and how many this exercise has a set for. */
+  superset: number | null;
+  rounds: number;
+  logged: number;
 }
+type StepEntry = Pick<LogEntry, "exercise_id" | "superset" | "sets" | "set_details">;
+
+/** Superset rounds an entry covers: its sets, without warm-ups, and a drop set belongs to the
+ *  set before it. */
+const roundsIn = (e: StepEntry) =>
+  e.set_details?.length
+    ? e.set_details.filter((s) => s.kind !== "warmup" && s.kind !== "drop").length
+    : (e.sets ?? 0);
 
 /**
  * The routine's exercises in order, each marked done when the workout has an entry for it. An
  * exercise listed twice needs two entries; extra entries of the same exercise don't count twice.
+ * One in a superset is done when it has a set for every round.
  */
-export function routineSteps(routine: Exercise[], entries: EntryWithExercise[]): RoutineStep[] {
-  const logged = new Map<number, number>();
-  for (const e of entries) logged.set(e.exercise.id, (logged.get(e.exercise.id) ?? 0) + 1);
-  return routine.map((exercise) => {
-    const left = logged.get(exercise.id) ?? 0;
-    if (left > 0) logged.set(exercise.id, left - 1);
-    return { exercise, done: left > 0 };
+export function routineSteps(routine: RoutineExercise[], entries: StepEntry[]): RoutineStep[] {
+  const names = labels(routine);
+  const used = new Set<StepEntry>();
+  // Supersets first: an entry says which one it's for. If the exercise is in the routine only
+  // once, everything logged for it counts (sets logged before it was put in a superset, say).
+  const rounds = routine.map((exercise) => {
+    if (exercise.superset == null) return 0;
+    const once = routine.filter((e) => e.id === exercise.id).length === 1;
+    const mine = entries.filter(
+      (e) => e.exercise_id === exercise.id && (once || e.superset === exercise.superset),
+    );
+    mine.forEach((e) => used.add(e));
+    return mine.reduce((sum, e) => sum + roundsIn(e), 0);
+  });
+  const single = new Map<number, number>();
+  for (const e of entries) if (!used.has(e)) single.set(e.exercise_id, (single.get(e.exercise_id) ?? 0) + 1);
+  return routine.map((exercise, i) => {
+    const label = names[i]!;
+    if (exercise.superset != null) {
+      const total = exercise.rounds ?? DEFAULT_ROUNDS;
+      const logged = rounds[i]!;
+      return { exercise, label, superset: exercise.superset, rounds: total, logged, done: logged >= total };
+    }
+    const left = single.get(exercise.id) ?? 0;
+    if (left > 0) single.set(exercise.id, left - 1);
+    return { exercise, label, superset: null, rounds: 1, logged: left > 0 ? 1 : 0, done: left > 0 };
   });
 }
 
-/** The first step not done yet, or undefined when the routine is finished. */
-export const nextStep = (steps: RoutineStep[]) => steps.find((s) => !s.done);
+/** The first step not done yet, or undefined when the routine is finished. In a superset it's
+ *  the exercise with the fewest rounds so far, so they take turns: A1, A2, A1, A2. */
+export function nextStep(steps: RoutineStep[]): RoutineStep | undefined {
+  const first = steps.find((s) => !s.done);
+  if (!first || first.superset === null) return first;
+  const open = steps.filter((s) => s.superset === first.superset && !s.done);
+  return open.reduce((best, s) => (s.logged < best.logged ? s : best));
+}
+
+/** Everyone in the superset has done the same number of rounds: the moment to rest. */
+export function roundOver(steps: RoutineStep[], superset: number): boolean {
+  const counts = steps.filter((s) => s.superset === superset).map((s) => Math.min(s.logged, s.rounds));
+  return new Set(counts).size <= 1;
+}
+
+/** Where a step is logged: the exercise, in this run (and superset), and the day to go back to. */
+export function stepLink(runId: number, day: string | null, step: Pick<RoutineStep, "exercise" | "superset">): string {
+  const superset = step.superset === null ? "" : `&superset=${step.superset}`;
+  return `/exercise/${step.exercise.id}?workout=${runId}${superset}${day ? `&day=${day}` : ""}`;
+}
 
 /** The local day a routine run belongs to: its first entry's, or the day it was started. */
 export function workoutDay(w: Pick<Workout, "entries" | "created_at">): string {
