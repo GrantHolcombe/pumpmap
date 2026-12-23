@@ -2,6 +2,7 @@
 import { mount, RouterLinkStub } from "@vue/test-utils";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Exercise } from "../lib/api";
+import { session, type User } from "../lib/session";
 import ExerciseBrowser from "./ExerciseBrowser.vue";
 
 const GROUPS = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core"];
@@ -50,6 +51,7 @@ async function toggle(w: W, group: string) {
 
 beforeEach(() => {
   document.body.innerHTML = "";
+  session.user = null;
 });
 
 describe("ExerciseBrowser", () => {
@@ -137,6 +139,84 @@ describe("ExerciseBrowser", () => {
     const mine = w.find('ul[aria-label="Your exercises"]');
     expect(mine.findAll("li").map((li) => li.text().slice(0, 8))).toEqual(["Lift 020", "Lift 010"]);
     expect(w.findAll("h2").map((h) => h.text())).toEqual(["Your exercises", "Browse all"]);
+  });
+
+  describe("Your exercises length (beta)", () => {
+    const tryLength = (variant: string) => {
+      session.user = { beta: true, experiments: { "your-exercises-length": variant } } as unknown as User;
+    };
+    /** The first `n` logged, Lift 000 the most. */
+    const logged = (n: number) => {
+      const list = bigCatalog();
+      for (let i = 0; i < n; i++) list[i]!.logged = 100 - i;
+      return list;
+    };
+    const mine = (w: W) => w.findAll('ul[aria-label="Your exercises"] > li');
+    const showAll = (w: W) => w.findAll("button").find((b) => b.text().startsWith("Show all"));
+
+    it.each([
+      ["5", 5],
+      ["10", 10],
+      ["20", 20],
+    ])("%s: shows that many, then the rest in place", async (variant, count) => {
+      tryLength(variant);
+      const w = mountIt({}, logged(33));
+      expect(mine(w)).toHaveLength(count);
+      expect(showAll(w)!.text()).toBe("Show all 33");
+      await showAll(w)!.trigger("click");
+      expect(mine(w)).toHaveLength(33);
+      expect(showAll(w)).toBeUndefined();
+      // Focus moves to the first one revealed, since the button is gone.
+      await w.vm.$nextTick();
+      expect(document.activeElement?.textContent).toContain(`Lift ${String(count).padStart(3, "0")}`);
+    });
+
+    it("shows everything for All, and for anyone not in beta", () => {
+      tryLength("all");
+      const all = mountIt({}, logged(33));
+      expect(mine(all)).toHaveLength(33);
+      expect(showAll(all)).toBeUndefined();
+      session.user = { beta: false, experiments: { "your-exercises-length": "5" } } as unknown as User;
+      expect(mine(mountIt({}, logged(33)))).toHaveLength(33);
+    });
+
+    it("has no button when they all fit", () => {
+      tryLength("5");
+      const w = mountIt({}, logged(5));
+      expect(mine(w)).toHaveLength(5);
+      expect(showAll(w)).toBeUndefined();
+    });
+
+    it("counts after leaving out what Recent shows", () => {
+      tryLength("5");
+      const w = mountIt({ except: [1, 2, 3] }, logged(9));
+      expect(mine(w).map((li) => li.text().slice(0, 8))).toEqual([
+        "Lift 003",
+        "Lift 004",
+        "Lift 005",
+        "Lift 006",
+        "Lift 007",
+      ]);
+      expect(showAll(w)!.text()).toBe("Show all 6");
+    });
+
+    it("stays open for the visit, per list, until another length is chosen", async () => {
+      tryLength("5");
+      const first = mountIt({ listKey: "length" }, logged(33));
+      await showAll(first)!.trigger("click");
+      first.unmount();
+      expect(mine(mountIt({ listKey: "length" }, logged(33)))).toHaveLength(33);
+      expect(mine(mountIt({ listKey: "length-elsewhere" }, logged(33)))).toHaveLength(5);
+      tryLength("10");
+      expect(mine(mountIt({ listKey: "length" }, logged(33)))).toHaveLength(10);
+    });
+
+    it("search still covers the ones past the cap", async () => {
+      tryLength("5");
+      const w = mountIt({}, logged(33));
+      await w.find("input").setValue("lift 032");
+      expect(rows(w).map((r) => r.text())).toEqual([expect.stringContaining("Lift 032")]);
+    });
   });
 
   it("in pick mode, rows are buttons and Enter picks the top match", async () => {

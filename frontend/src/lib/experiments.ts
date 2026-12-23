@@ -6,8 +6,9 @@
 //
 // The first three were decided 2026-12-15 (confirmation card after logging, quick-pick weights
 // scaled to the exercise, PR celebration clears itself). Running: how the plate calculator shows
-// and what warm-up suggestions do (Grant, 2026-12-15). With none, Settings hides Beta. To start
-// one, add it here and read it with `useExperiment("its-id")`.
+// and what warm-up suggestions do (Grant, 2026-12-15), and how long Your exercises is before "Show
+// all" (2026-12-22). With none, Settings hides Beta. To start one, add it here and read it with
+// `useExperiment("its-id")`.
 import { computed } from "vue";
 import { session } from "./session";
 
@@ -41,6 +42,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
       { id: "show", label: "Guide only" },
     ],
     default: "add",
+  },
+  {
+    id: "your-exercises-length",
+    label: "Your exercises",
+    description: "In the exercise list: how many of the exercises you've logged show, most used first, before a Show all button.",
+    variants: [
+      { id: "5", label: "5" },
+      { id: "10", label: "10" },
+      { id: "20", label: "20" },
+      { id: "all", label: "All" },
+    ],
+    default: "all",
   },
 ];
 

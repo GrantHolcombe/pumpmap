@@ -53,6 +53,33 @@ test("plate calculator behind a button, warm-ups as a guide only", async ({ page
   await expect(dialog.getByRole("button", { name: "Add warm-ups" })).toHaveCount(0);
 });
 
+test("Your exercises cut to 5: Show all reveals the rest in place", async ({ page, signIn }) => {
+  makeBeta(await signIn());
+  const names = ["Back Squat", "Barbell Curl", "Barbell Row", "Bench Press", "Hip Thrust", "Overhead Press", "Romanian Deadlift"];
+  await page.evaluate(async (names) => {
+    const { token } = JSON.parse(localStorage.getItem("pumpmap.session")!);
+    const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+    const exercises: { id: number; name: string }[] = await (await fetch("/api/exercises", { headers })).json();
+    for (const name of names) {
+      const { id } = exercises.find((e) => e.name === name)!;
+      const body = JSON.stringify({ weight: 50, reps: 8, sets: 3 });
+      const res = await fetch(`/api/exercises/${id}/logs`, { method: "POST", headers, body });
+      if (!res.ok) throw new Error(`Logging ${name}: ${res.status}`);
+    }
+  }, names);
+  await chooseVariant(page, "Your exercises", "5");
+
+  // The routine editor: Home leaves out the ones its Recent shows. Logged once each, so A–Z.
+  await page.goto("/routines/new");
+  const yours = page.getByRole("list", { name: "Your exercises" });
+  await expect(yours.getByRole("listitem")).toHaveCount(5);
+  await expect(yours.getByRole("button", { name: /^Romanian Deadlift/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Show all 7" }).click();
+  await expect(yours.getByRole("listitem")).toHaveCount(7);
+  await expect(yours.getByRole("button", { name: /^Romanian Deadlift/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Show all/ })).toHaveCount(0);
+});
+
 test("a slow page load shows the full-screen loader, then the page", async ({ page, signIn }) => {
   await signIn();
   // Hold the routines list for a second: longer than the loader's 300 ms threshold.

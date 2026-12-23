@@ -2,16 +2,28 @@
 // Which sections are open, per list, for the rest of the visit (survives going into an exercise
 // and Back, which remounts the screen; a reload starts closed).
 const openSections = new Map<string, Set<string>>();
+// Lists where "Show all" was tapped, kept the same way. The length is part of the key, so trying
+// another one in Settings > Beta starts short again.
+const shownAll = new Set<string>();
 </script>
 
 <script setup lang="ts">
 // The one exercise list (Home and the routine editor): search and equipment chips; while
 // searching, one flat ranked list of hits; otherwise Your exercises (logged before, most used
-// first) and every exercise in collapsed muscle-group sections. Rows are links to the exercise
+// first; how many before "Show all" is the your-exercises-length experiment) and every exercise in collapsed muscle-group sections. Rows are links to the exercise
 // (mode "link") or buttons that emit `pick` (mode "pick"). Logic lives in lib/exercise-list.ts.
-import { computed, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import type { Exercise } from "../lib/api";
-import { chipsFor, oursFirst, passesChip, rankSearch, sectionsOf, yourExercises } from "../lib/exercise-list";
+import {
+  chipsFor,
+  oursFirst,
+  passesChip,
+  rankSearch,
+  sectionsOf,
+  yourExercises,
+  yourExercisesCap,
+} from "../lib/exercise-list";
+import { useExperiment } from "../lib/experiments";
 
 const props = withDefaults(
   defineProps<{
@@ -40,6 +52,23 @@ const searching = computed(() => query.value.trim() !== "");
 const hits = computed(() => (searching.value ? rankSearch(query.value, filtered.value, [oursFirst]) : []));
 const mine = computed(() => yourExercises(filtered.value, new Set(props.except)));
 const sections = computed(() => sectionsOf(filtered.value));
+
+const length = useExperiment("your-exercises-length");
+const shownAllKey = computed(() => `${props.listKey}:${length.value}`);
+const expanded = ref(new Set(shownAll));
+const mineShown = computed(() =>
+  expanded.value.has(shownAllKey.value) ? mine.value : mine.value.slice(0, yourExercisesCap(length.value)),
+);
+const mineList = ref<HTMLUListElement>();
+
+async function showAll() {
+  const firstNew = mineShown.value.length;
+  shownAll.add(shownAllKey.value);
+  expanded.value = new Set(shownAll);
+  await nextTick();
+  // The button is gone: carry on from the first exercise it revealed, not the top of the page.
+  mineList.value?.children[firstNew]?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
+}
 
 if (!openSections.has(props.listKey)) openSections.set(props.listKey, new Set());
 const open = ref(new Set(openSections.get(props.listKey)));
@@ -117,8 +146,8 @@ function enter() {
   <template v-else>
     <template v-if="mine.length">
       <h2>Your exercises</h2>
-      <ul class="list" aria-label="Your exercises">
-        <li v-for="e in mine" :key="e.id">
+      <ul ref="mineList" class="list" aria-label="Your exercises">
+        <li v-for="e in mineShown" :key="e.id">
           <RouterLink v-if="mode === 'link'" :to="`/exercise/${e.id}`" class="list-row">
             <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }} · {{ e.muscle_group }}</small></span>
             <span aria-hidden="true" class="muted">›</span>
@@ -129,6 +158,14 @@ function enter() {
           </button>
         </li>
       </ul>
+      <button
+        v-if="mineShown.length < mine.length"
+        type="button"
+        class="btn btn-ghost btn-block"
+        @click="showAll"
+      >
+        Show all {{ mine.length }}
+      </button>
     </template>
 
     <h2>{{ mine.length ? "Browse all" : "All exercises" }}</h2>

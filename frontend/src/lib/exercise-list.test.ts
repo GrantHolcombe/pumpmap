@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { EXPERIMENTS } from "./experiments";
 import { ALIASES } from "./lifting";
 import {
   ABBREVIATIONS,
@@ -12,6 +13,7 @@ import {
   rankSearch,
   sectionsOf,
   yourExercises,
+  yourExercisesCap,
   type ListExercise,
 } from "./exercise-list";
 
@@ -158,6 +160,24 @@ describe("yourExercises", () => {
       "Curl",
       "Row",
     ]);
+  });
+});
+
+describe("yourExercisesCap", () => {
+  const list = Array.from({ length: 33 }, (_, i) => ex(`Lift ${i}`, { logged: 33 - i }));
+  it.each([
+    ["5", 5],
+    ["10", 10],
+    ["20", 20],
+    ["all", 33],
+  ])("%s shows %i of 33, most used first", (variant, count) => {
+    const shown = yourExercises(list).slice(0, yourExercisesCap(variant));
+    expect(shown).toHaveLength(count);
+    expect(shown[0]!.name).toBe("Lift 0");
+  });
+  it("has a length for every variant of the experiment", () => {
+    const { variants } = EXPERIMENTS.find((e) => e.id === "your-exercises-length")!;
+    for (const v of variants) expect(yourExercisesCap(v.id), v.id).toBeGreaterThan(0);
   });
 });
 
