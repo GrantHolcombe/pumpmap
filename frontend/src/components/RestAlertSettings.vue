@@ -4,7 +4,10 @@
 import { computed, ref } from "vue";
 import { currentSupport, restAlertOn, turnOffAlert, turnOnAlert } from "../lib/push";
 
-const support = ref(currentSupport());
+// Follows the account: its details can arrive after Settings opens (the first start after an
+// update). The browser's permission isn't reactive, so `asked` checks it again after a tap.
+const asked = ref(0);
+const support = computed(() => (asked.value, currentSupport()));
 const on = computed(() => support.value === "yes" && restAlertOn());
 const busy = ref(false);
 const error = ref("");
@@ -19,7 +22,7 @@ async function toggle() {
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
-    support.value = currentSupport(); // they may have just said no
+    asked.value++; // they may have just said no
     busy.value = false;
   }
 }
