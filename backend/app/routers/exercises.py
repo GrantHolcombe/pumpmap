@@ -503,6 +503,7 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
     )
     if body.duration_seconds is not None:
         entry.duration_seconds = body.duration_seconds
+        entry.cardio_distance = body.cardio_distance
     elif body.set_details is not None:
         _set_details(db, entry, body.set_details)
     else:
@@ -610,11 +611,11 @@ def update_log(log_id: int, body: LogUpdate, user: CurrentUser, db: DB) -> LogOu
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No such log entry")
     changes = body.model_dump(exclude_unset=True)
     for field, value in changes.items():
-        if value is None:
+        if value is None and field != "cardio_distance":  # the one optional field
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{field} can't be empty")
     amounts = set(AMOUNT_FIELD.values()) & changes.keys()
     quick_fields = {"weight", "sets", *amounts} & changes.keys()
-    if "duration_seconds" in changes:
+    if "duration_seconds" in changes or changes.get("cardio_distance") is not None:
         _check_kind(entry.exercise, "cardio")
     elif "set_details" in changes:
         _check_kind(entry.exercise, body.set_details[0].measure)
@@ -623,8 +624,9 @@ def update_log(log_id: int, body: LogUpdate, user: CurrentUser, db: DB) -> LogOu
         _check_kind(entry.exercise, sent)
     elif quick_fields and entry.duration_seconds is not None:
         _check_kind(entry.exercise, "reps")  # weight or sets on a cardio entry
-    if "duration_seconds" in changes:
-        entry.duration_seconds = changes["duration_seconds"]
+    for field in ("duration_seconds", "cardio_distance"):
+        if field in changes:
+            setattr(entry, field, changes[field])
     if "set_details" in changes:
         _set_details(db, entry, body.set_details)
     elif quick_fields:

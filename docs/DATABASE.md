@@ -137,6 +137,7 @@ erDiagram
         numeric distance "carries: per set, m (kg) or yd (lb)"
         int sets "1-100; NULL for cardio"
         int duration_seconds "cardio only, 1-86400"
+        numeric cardio_distance "cardio, optional: total km (kg) or mi (lb)"
         timestamptz performed_at
         uuid client_id "app-picked; unique per user when set"
         int workout_id FK "routine run; SET NULL"
@@ -288,12 +289,15 @@ erDiagram
   unique index on `(user_id, client_id)` means a retried request from the offline queue returns
   the entry already saved instead of logging it twice. Older entries have none.
   **Cardio** (migration `0011`): entries for an exercise in the `Cardio` muscle group log a time,
-  `duration_seconds`, with weight, reps and sets NULL. **Holds and carries** (migration `0020`)
+  `duration_seconds`, with weight, reps and sets NULL, and optionally how far in total,
+  `cardio_distance` (migration `0026`; up to 1000 km when the entry's unit is kg, miles when it's
+  lb). Pace is worked out from the two, never stored. **Holds and carries** (migration `0020`)
   have `seconds` or `distance` per set where a lift has `reps`; a distance is in meters when the
   entry's unit is kg and yards when it's lb, so it keeps its unit like the weight. The check
   `log_entry_kind` (which replaced `log_entry_lift_or_cardio`) makes every row exactly one kind:
   a lift has weight, sets and exactly one of reps / seconds / distance and no duration; cardio
-  has a duration of 1 s to 24 h and nothing else. The API checks the kind against the exercise's
+  has a duration of 1 s to 24 h and nothing else but its distance
+  (`log_entry_cardio_distance`). The API checks the kind against the exercise's
   measure, and a custom exercise with logs can't change what it logs.
 - **Roles** (migration `0004`, renamed from `overloader_app` in `0009`): the API connects as `pumpmap_app`, which can select, insert,
   update and delete rows in the app's tables and use their sequences, and nothing else (no schema

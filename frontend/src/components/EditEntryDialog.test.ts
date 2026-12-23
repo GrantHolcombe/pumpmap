@@ -20,19 +20,34 @@ const mountWith = (entry: LogEntry) =>
   mount(EditEntryDialog, { props: { entry }, attachTo: document.body, global: { stubs: { teleport: true } } });
 
 describe("EditEntryDialog with a cardio entry", () => {
-  it("edits minutes only, and keeps the exact seconds when they're untouched", async () => {
+  it("edits minutes and seconds", async () => {
     const w = mountWith(run);
     expect(w.text()).not.toContain("Per set");
     expect(w.find('[aria-label="How this entry was logged"]').exists()).toBe(false);
-    const minutes = w.get<HTMLInputElement>("input[type=number]");
-    expect(minutes.element.value).toBe("13");
+    const [minutes, seconds] = w.findAll<HTMLInputElement>("input[type=number]");
+    expect([minutes!.element.value, seconds!.element.value]).toEqual(["12", "30"]);
 
     await w.get("form").trigger("submit");
     expect(w.emitted("save")![0]![0]).toMatchObject({ duration_seconds: 750 });
 
-    await minutes.setValue("20");
+    await minutes!.setValue("20");
+    await seconds!.setValue(""); // empty is 0
     await w.get("form").trigger("submit");
     expect(w.emitted("save")![1]![0]).toMatchObject({ duration_seconds: 1200 });
+    w.unmount();
+  });
+
+  it("edits, adds and takes off the distance", async () => {
+    const w = mountWith({ ...run, cardio_distance: 1.5 });
+    expect(w.text()).toContain("Distance (mi)");
+    const distance = w.findAll<HTMLInputElement>("input[type=number]")[2]!; // minutes, seconds, distance
+    expect(distance.element.value).toBe("1.5");
+    await distance.setValue("1.75");
+    await w.get("form").trigger("submit");
+    expect(w.emitted("save")![0]![0]).toMatchObject({ duration_seconds: 750, cardio_distance: 1.75 });
+    await distance.setValue("");
+    await w.get("form").trigger("submit");
+    expect(w.emitted("save")![1]![0]).toMatchObject({ duration_seconds: 750, cardio_distance: null });
     w.unmount();
   });
 

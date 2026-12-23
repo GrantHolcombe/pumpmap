@@ -1,12 +1,52 @@
 import { expect, test } from "./fixtures";
 
+test("log a distance too: pace, records and charts", async ({ page, signIn }) => {
+  await signIn();
+  // Kilometers go with kg.
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Kilograms (kg)" }).click();
+  await page.goto("/");
+  await page.getByLabel("Find an exercise").fill("Treadmill");
+  await page.getByRole("link", { name: /^Treadmill/ }).first().click();
+
+  await page.getByLabel("Minutes", { exact: true }).fill("25");
+  await page.getByLabel("Distance (km)", { exact: true }).fill("5");
+  await expect(page.getByText("Pace 5:00 /km")).toBeVisible();
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByRole("button", { name: "Edit 5 km in 25 min · 5:00 /km" })).toBeVisible();
+
+  // The same distance in less time beats last time.
+  await page.getByRole("button", { name: "Log another" }).click();
+  await expect(page.getByLabel("Distance (km)", { exact: true })).toHaveValue("5");
+  await page.getByLabel("Minutes", { exact: true }).fill("24");
+  await page.getByLabel("Seconds", { exact: true }).fill("37");
+  await expect(page.getByText("same distance · 0:05 /km faster")).toBeVisible();
+  await page.getByRole("button", { name: "Log it" }).click();
+  await expect(page.getByRole("status")).toContainText("Fastest pace");
+  await page.getByText("New PR!").click();
+  await expect(page.getByText("New PR!")).toBeHidden();
+
+  // The edit dialog opens on the exact time.
+  await page.getByRole("button", { name: "Edit 5 km in 24 min 37 s · 4:55 /km" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByLabel("Seconds", { exact: true })).toHaveValue("37");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("link", { name: "View progress chart" }).click();
+  const metric = page.getByRole("group", { name: "Chart metric" });
+  await metric.getByRole("button", { name: "Distance" }).click();
+  await expect(page.locator(".stats")).toContainText("10 km");
+  await metric.getByRole("button", { name: "Pace" }).click();
+  await expect(page.locator(".stats")).toContainText("4:55 /km");
+});
+
 test("log time on a cardio machine, beat it, and see it in the week", async ({ page, signIn }) => {
   await signIn();
   await page.getByLabel("Find an exercise").fill("Treadmill");
   await page.getByRole("link", { name: /^Treadmill/ }).first().click();
   await expect(page.getByRole("heading", { name: "Treadmill" })).toBeVisible();
 
-  // Time only: no weight, reps, sets or Quick / Per set.
+  // Time, and a distance if you like: no weight, reps, sets or Quick / Per set.
   await expect(page.getByLabel("Weight (lb)", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "How to log" })).toHaveCount(0);
   await page.getByLabel("Minutes", { exact: true }).fill("20");

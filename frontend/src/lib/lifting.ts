@@ -95,6 +95,33 @@ export function formatDistance(distance: number, unit: Unit): string {
   return `${num(distance)} ${distanceUnit(unit)}`;
 }
 
+/** How far cardio went: kilometers alongside kg and miles alongside lb. */
+export type CardioDistanceUnit = "km" | "mi";
+export const cardioDistanceUnit = (unit: Unit): CardioDistanceUnit => (unit === "kg" ? "km" : "mi");
+const KM_PER_MI = 1.609344;
+export const MAX_CARDIO_DISTANCE = 1000;
+
+export function convertCardioDistance(distance: number, from: Unit, to: Unit): number {
+  if (from === to) return distance;
+  return from === "kg" ? distance / KM_PER_MI : distance * KM_PER_MI;
+}
+
+/** "5 km", "3.11 mi". */
+export function formatCardioDistance(distance: number, unit: Unit): string {
+  return `${num(distance)} ${cardioDistanceUnit(unit)}`;
+}
+
+/** Minutes and seconds the way paces are written: 300 is "5:00". */
+export function formatClock(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Seconds per km or mile as a pace: "5:00 /km". */
+export function formatPace(secondsPer: number, unit: Unit): string {
+  return `${formatClock(secondsPer)} /${cardioDistanceUnit(unit)}`;
+}
+
 /** A set's amount for display: "8" reps (bare), "45 s", "40 m". */
 export function formatAmount(s: SetValues, unit: Unit): string {
   if (s.seconds != null) return formatDuration(s.seconds);
@@ -132,6 +159,8 @@ export interface LogEntry {
   sets: number | null;
   /** Cardio only: how long, in seconds (1 s to 24 h). Weight, reps and sets are then null. */
   duration_seconds?: number | null;
+  /** Cardio only, optional: how far in total, in km (unit kg) or miles (unit lb). */
+  cardio_distance?: number | null;
   /** Empty for a quick entry (every set the same weight and reps). */
   set_details: SetValues[];
   performed_at: string;
@@ -143,7 +172,7 @@ export interface LogEntry {
   load?: BodyLoad | null;
 }
 
-export type Metric = "top" | "e1rm" | "volume" | "minutes" | "hold" | "distance";
+export type Metric = "top" | "e1rm" | "volume" | "minutes" | "hold" | "distance" | "cardioDistance" | "pace";
 
 export const METRICS: { value: Metric; label: string; hint: string }[] = [
   { value: "top", label: "Top weight", hint: "Heaviest weight logged that day" },
@@ -151,9 +180,11 @@ export const METRICS: { value: Metric; label: string; hint: string }[] = [
   { value: "volume", label: "Volume", hint: "Weight × reps of every set, summed for the day" },
 ];
 
-/** Cardio exercises chart time only. */
+/** Cardio exercises chart time; distance and pace too once an entry has a distance. */
 export const CARDIO_METRICS: { value: Metric; label: string; hint: string }[] = [
   { value: "minutes", label: "Time", hint: "Minutes logged that day" },
+  { value: "cardioDistance", label: "Distance", hint: "Distance covered that day" },
+  { value: "pace", label: "Pace", hint: "Fastest pace that day" },
 ];
 
 /** Holds chart their longest hold, then the weight; carries the weight, then the distance. */
@@ -174,15 +205,14 @@ export function isCardio(entry: { duration_seconds?: number | null }): boolean {
   return entry.duration_seconds != null;
 }
 
-/** "45 s", "30 min", "12 min 30 s", "1 h 5 min". */
+/** "45 s", "30 min", "12 min 30 s", "1 h 5 min", "1 h 5 min 30 s". */
 export function formatDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
   if (s < 60) return `${s} s`;
   const h = Math.floor(s / 3600);
   const m = Math.floor((s % 3600) / 60);
   const rest = s % 60;
-  if (h) return `${h} h${m ? ` ${m} min` : ""}`;
-  return rest ? `${m} min ${rest} s` : `${m} min`;
+  return [h && `${h} h`, m && `${m} min`, rest && `${rest} s`].filter(Boolean).join(" ");
 }
 
 const LB_PER_KG = 2.2046226218;
@@ -211,6 +241,7 @@ export interface LiftValues {
   distance?: number | null;
   set_details?: SetValues[];
   duration_seconds?: number | null;
+  cardio_distance?: number | null;
   /** A bodyweight or assisted exercise: how body weight adds to the load (see lib/body-weight.ts). */
   load?: BodyLoad | null;
 }
@@ -327,7 +358,8 @@ export function validSets(sets: SetValues[], measure: Measure = "reps"): boolean
  * converted to `unit`; and minutes, for a cardio entry (whose weight metrics are all 0). For a bodyweight or assisted exercise (`load`),
  * the weight is the load moved: body weight share plus added weight, or minus the assist.
  * Holds and carries have no reps, so no est. 1RM or volume: their longest set (hold, in seconds;
- * distance, in the distance unit that goes with `unit`) and top weight.
+ * distance, in the distance unit that goes with `unit`) and top weight. Cardio with a distance has
+ * that (in km or miles) and its pace, in seconds per km or mile; both are 0 without one.
  */
 export function liftMetrics(lift: LiftValues, unit: Unit): Record<Metric, number> {
   let top = 0;
@@ -348,7 +380,10 @@ export function liftMetrics(lift: LiftValues, unit: Unit): Record<Metric, number
     if (set.seconds != null) hold = Math.max(hold, set.seconds);
     if (set.distance != null) distance = Math.max(distance, convertDistance(set.distance, lift.unit, unit));
   }
-  return { top, e1rm, volume, minutes: (lift.duration_seconds ?? 0) / 60, hold, distance };
+  const seconds = lift.duration_seconds ?? 0;
+  const cardioDistance = lift.cardio_distance ? convertCardioDistance(lift.cardio_distance, lift.unit, unit) : 0;
+  const pace = cardioDistance ? seconds / cardioDistance : 0;
+  return { top, e1rm, volume, minutes: seconds / 60, hold, distance, cardioDistance, pace };
 }
 
 export function entryValue(entry: LogEntry, metric: Metric, unit: Unit): number {
@@ -403,20 +438,27 @@ export interface DayPoint {
   value: number;
 }
 
-/** One point per day, oldest first: the best entry (top, e1rm, hold, distance) or the total
- * (volume, minutes). */
+const DAY_TOTALS: Metric[] = ["volume", "minutes", "cardioDistance"];
+
+/** One point per day, oldest first: the best entry (top, e1rm, hold, distance; the lowest pace)
+ * or the total (volume, minutes, cardioDistance). Cardio entries without a distance have no
+ * point for distance or pace. */
 export function dailySeries(entries: LogEntry[], metric: Metric, unit: Unit): DayPoint[] {
   const byDay = new Map<string, number>();
   for (const e of entries) {
     const key = dayKey(e.performed_at);
     const v = entryValue(e, metric, unit);
+    if ((metric === "cardioDistance" || metric === "pace") && !v) continue;
     const prev = byDay.get(key);
     if (prev === undefined) byDay.set(key, v);
-    else byDay.set(key, metric === "volume" || metric === "minutes" ? prev + v : Math.max(prev, v));
+    else if (DAY_TOTALS.includes(metric)) byDay.set(key, prev + v);
+    else byDay.set(key, metric === "pace" ? Math.min(prev, v) : Math.max(prev, v));
   }
+  // 3.11 mi, not 3.1; and minutes fine enough to show their seconds.
+  const places = metric === "cardioDistance" ? 100 : metric === "minutes" ? 1000 : 10;
   return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, value]) => ({ day, value: Math.round(value * 10) / 10 }));
+    .map(([day, value]) => ({ day, value: Math.round(value * places) / places }));
 }
 
 /** Plate-friendly step for the weight stepper. */
@@ -435,9 +477,16 @@ function formatTimedSet(s: SetValues, unit: Unit): string {
   return s.weight ? `${formatWeight(s.weight, unit)} × ${amount}` : amount;
 }
 
-/** Compact form for lists that show several entries on one line: "105 lb × 8 × 3", "60 s × 3". */
+/** "30 min", or with a distance "5 km in 25 min". */
+function formatCardio(e: LiftValues): string {
+  const time = formatDuration(e.duration_seconds ?? 0);
+  return e.cardio_distance ? `${formatCardioDistance(e.cardio_distance, e.unit)} in ${time}` : time;
+}
+
+/** Compact form for lists that show several entries on one line: "105 lb × 8 × 3", "60 s × 3",
+ * "5 km in 25 min". */
 export function formatShort(e: LogEntry): string {
-  if (isCardio(e)) return formatDuration(e.duration_seconds!);
+  if (isCardio(e)) return formatCardio(e);
   if (e.set_details.length) return formatSets(e);
   if (setMeasure(e) !== "reps") return `${formatTimedSet(setsOf(e)[0]!, e.unit)} × ${e.sets}`;
   return `${formatWeight(e.weight ?? 0, e.unit)} × ${e.reps} × ${e.sets}`;
@@ -470,7 +519,10 @@ export function setExtras(e: LiftValues): string[] {
 }
 
 export function formatEntry(e: LogEntry): string {
-  if (isCardio(e)) return formatDuration(e.duration_seconds!);
+  if (isCardio(e)) {
+    const { pace } = liftMetrics(e, e.unit);
+    return pace ? `${formatCardio(e)} · ${formatPace(pace, e.unit)}` : formatCardio(e);
+  }
   const setWord = e.sets === 1 ? "set" : "sets";
   if (e.set_details.length) return `${e.sets} ${setWord}: ${formatSets(e)}`;
   if (setMeasure(e) !== "reps") return `${formatTimedSet(setsOf(e)[0]!, e.unit)} × ${e.sets} ${setWord}`;
@@ -588,7 +640,7 @@ export function matches(
 // Personal records and "beat last time"
 // ---------------------------------------------------------------------------------------------
 
-export type PRKind = "weight" | "e1rm" | "volume" | "time" | "hold" | "distance";
+export type PRKind = "weight" | "e1rm" | "volume" | "time" | "hold" | "distance" | "farthest" | "pace";
 
 export const PR_LABELS: Record<PRKind, string> = {
   weight: "Heaviest weight",
@@ -597,6 +649,8 @@ export const PR_LABELS: Record<PRKind, string> = {
   time: "Longest time",
   hold: "Longest hold",
   distance: "Longest carry",
+  farthest: "Longest distance",
+  pace: "Fastest pace",
 };
 
 /** A record's name; for bodyweight and assisted exercises "weight" is what's logged. */
@@ -610,6 +664,13 @@ export function prLabel(kind: PRKind, exercise?: LoadFields | null): string {
 // Entries can be in different units, so records are compared in kg. Anything closer than this
 // counts as a tie, and a tie isn't a new record.
 const EPSILON_KG = 0.01;
+// Cardio distances have two decimals, so 5 km copied into miles (3.11) comes back up to 8 m off.
+// Less than that is the same distance, and under half a second per km the same pace; the
+// smallest step that can be typed (0.01 km) still counts.
+const EPSILON_M = 9;
+const EPSILON_PACE = 0.5;
+const epsilon = (kind: PRKind) =>
+  kind === "farthest" ? EPSILON_M : kind === "pace" ? EPSILON_PACE : EPSILON_KG;
 
 /**
  * A lift's record values in kg. For bodyweight and assisted exercises, records compare what the
@@ -625,7 +686,8 @@ function inKg(lift: LiftValues, refKg: number | null): Record<PRKind, number> {
     const logged = workingSets(setsOf(lift)).map((s) => convert(s.weight, lift.unit, "kg"));
     if (logged.length) weight = load.assisted ? -Math.min(...logged) : Math.max(...logged);
   }
-  // Distances compare in meters (the kg unit's distance).
+  // Distances compare in meters (the kg unit's distance). Pace is negated seconds per km, so
+  // faster is more. No distance is -Infinity: nothing to beat, and never a record.
   return {
     weight,
     e1rm: m.e1rm,
@@ -633,6 +695,8 @@ function inKg(lift: LiftValues, refKg: number | null): Record<PRKind, number> {
     time: lift.duration_seconds ?? 0,
     hold: m.hold,
     distance: m.distance,
+    farthest: m.cardioDistance ? m.cardioDistance * 1000 : -Infinity,
+    pace: m.pace ? -m.pace : -Infinity,
   };
 }
 
@@ -643,16 +707,21 @@ function referenceKg(lifts: LiftValues[]): number | null {
 }
 
 const LIFT_KINDS: PRKind[] = ["weight", "e1rm", "volume"];
-const ALL_KINDS: PRKind[] = [...LIFT_KINDS, "time", "hold", "distance"];
-/** The records an entry can set: weights for a lift, a longer time (in seconds) for cardio, a
- * longer hold or a heavier one, and a heavier or longer carry. */
+const CARDIO_KINDS: PRKind[] = ["time", "farthest", "pace"];
+const ALL_KINDS: PRKind[] = [...LIFT_KINDS, ...CARDIO_KINDS, "hold", "distance"];
+/** The records an entry can set: weights for a lift, a longer time or distance or a faster pace
+ * for cardio, a longer hold or a heavier one, and a heavier or longer carry. */
 function kindsOf(lift: LiftValues): PRKind[] {
-  if (isCardio(lift)) return ["time"];
+  if (isCardio(lift)) return CARDIO_KINDS;
   const measure = setMeasure(setsOf(lift)[0] ?? lift);
   if (measure === "time") return ["hold", "weight"];
   if (measure === "distance") return ["weight", "distance"];
   return LIFT_KINDS;
 }
+
+/** Whether a value is a record over the best so far (-Infinity: there's been none to beat). */
+const beats = (kind: PRKind, value: number, best: number) =>
+  best !== -Infinity && value > best + epsilon(kind);
 
 function chronological(entries: LogEntry[]): LogEntry[] {
   return [...entries].sort((a, b) => a.performed_at.localeCompare(b.performed_at) || a.id - b.id);
@@ -660,7 +729,8 @@ function chronological(entries: LogEntry[]): LogEntry[] {
 
 /**
  * Which entries set a record when they were logged: each one is compared with every entry
- * before it in time. The very first entry is the baseline, not a record.
+ * before it in time. The very first entry is the baseline, not a record; so is the first cardio
+ * entry with a distance, for distance and pace.
  */
 export function personalRecords(entries: LogEntry[]): Map<number, PRKind[]> {
   const records = new Map<number, PRKind[]>();
@@ -674,7 +744,7 @@ export function personalRecords(entries: LogEntry[]): Map<number, PRKind[]> {
       continue;
     }
     const current = best;
-    const beaten = kindsOf(entry).filter((k) => m[k] > current[k] + EPSILON_KG);
+    const beaten = kindsOf(entry).filter((k) => beats(k, m[k], current[k]));
     if (beaten.length) records.set(entry.id, beaten);
     for (const k of ALL_KINDS) current[k] = Math.max(current[k], m[k]);
   }
@@ -687,7 +757,7 @@ export function wouldSetRecords(lift: LiftValues, entries: LogEntry[]): PRKind[]
   const ref = referenceKg([lift, ...chronological(entries).reverse()]);
   const m = inKg(lift, ref);
   const history = entries.map((e) => inKg(e, ref));
-  return kindsOf(lift).filter((k) => history.every((h) => m[k] > h[k] + EPSILON_KG));
+  return kindsOf(lift).filter((k) => beats(k, m[k], Math.max(...history.map((h) => h[k]))));
 }
 
 /** The latest entry before a moment ("last time" when backfilling a past day). */
@@ -828,20 +898,68 @@ export function describeDiff(c: Comparison, unit: Unit): string {
   return [weight, reps, count(c.setsDiff, "set", "sets")].join(" · ");
 }
 
-export interface TimeComparison {
+export interface CardioComparison {
   status: "beat" | "match" | "below";
-  /** "+5 min", "same time", "−2 min 30 s". */
+  /** "+5 min", "same time", "−2 min 30 s"; or "+0.5 km · 0:12 /km faster". */
   text: string;
 }
 
-/** A cardio time compared with last time's: longer is better. */
-export function compareTime(seconds: number, last: LogEntry): TimeComparison {
-  const diff = Math.round(seconds - (last.duration_seconds ?? 0));
+/**
+ * Cardio against last time. When both have a distance, farther is better, then a faster pace over
+ * the same distance (so 5 km in less time beats last time). Otherwise a longer time is better.
+ */
+export function compareCardio(lift: LiftValues, last: LogEntry): CardioComparison {
+  if (lift.cardio_distance && last.cardio_distance) return compareDistance(lift, last);
+  const diff = Math.round((lift.duration_seconds ?? 0) - (last.duration_seconds ?? 0));
   if (diff === 0) return { status: "match", text: "same time" };
   return {
     status: diff > 0 ? "beat" : "below",
     text: `${diff > 0 ? "+" : "−"}${formatDuration(Math.abs(diff))}`,
   };
+}
+
+function compareDistance(lift: LiftValues, last: LogEntry): CardioComparison {
+  const { unit } = lift;
+  const now = inKg(lift, null);
+  const then = inKg(last, null);
+  // 1 more (farther, or faster), -1 less, 0 the same.
+  const order = (["farthest", "pace"] as const).map((k) =>
+    Math.abs(now[k] - then[k]) <= epsilon(k) ? 0 : Math.sign(now[k] - then[k]),
+  );
+  const [farther, faster] = order as [number, number];
+  const [a, b] = [liftMetrics(lift, unit), liftMetrics(last, unit)];
+  const distance = farther
+    ? `${farther > 0 ? "+" : "−"}${formatCardioDistance(Math.abs(a.cardioDistance - b.cardioDistance), unit)}`
+    : "same distance";
+  const pace = faster
+    ? `${formatPace(Math.abs(a.pace - b.pace), unit)} ${faster > 0 ? "faster" : "slower"}`
+    : "same pace";
+  const decides = farther || faster;
+  return {
+    status: decides > 0 ? "beat" : decides < 0 ? "below" : "match",
+    text: `${distance} · ${pace}`,
+  };
+}
+
+/** The time on a cardio form in seconds; an empty seconds field is 0. */
+export const cardioSeconds = (minutes: number, seconds: number): number => minutes * 60 + (seconds || 0);
+
+/** True when the minutes and seconds fields are whole numbers that make a time the API accepts. */
+export function validCardioTime(minutes: number, seconds: number): boolean {
+  const s = seconds || 0;
+  const total = cardioSeconds(minutes, s);
+  return (
+    Number.isInteger(minutes) && Number.isInteger(s) && minutes >= 0 && s >= 0 && s <= 59 && total >= 1 && total <= 86_400
+  );
+}
+
+/** The distance field's value to save: null when it's empty or 0. */
+export const cardioDistanceOf = (field: number): number | null => field || null;
+
+/** True for an empty distance field, or a distance the API accepts (two decimals, up to 1000). */
+export function validCardioDistance(field: number): boolean {
+  const d = cardioDistanceOf(field);
+  return d === null || (d > 0 && d <= MAX_CARDIO_DISTANCE && Math.abs(d * 100 - Math.round(d * 100)) < 1e-6);
 }
 
 /**

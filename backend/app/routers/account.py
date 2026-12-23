@@ -188,8 +188,9 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "weight": _number(e.weight),
                 "reps": e.reps,
                 "seconds": e.seconds,
-                "distance": _number(e.distance),
-                "distance_unit": _distance_unit(e.unit) if e.distance is not None else None,
+                # A carry's per set (m or yd), or a cardio entry's total (km or mi).
+                "distance": _number(e.distance if e.distance is not None else e.cardio_distance),
+                "distance_unit": _distance_unit(e),
                 "sets": e.sets,
                 "duration_seconds": e.duration_seconds,
                 "set_details": [
@@ -210,9 +211,13 @@ def export(user: CurrentUser, db: DB) -> dict:
     }
 
 
-def _distance_unit(unit: str) -> str:
-    """Carries are logged in meters alongside kg and in yards alongside lb."""
-    return "m" if unit == "kg" else "yd"
+def _distance_unit(entry: LogEntry) -> str | None:
+    """Carries are logged in meters alongside kg and in yards alongside lb; cardio in km or mi."""
+    if entry.cardio_distance is not None:
+        return "km" if entry.unit == "kg" else "mi"
+    if entry.distance is not None:
+        return "m" if entry.unit == "kg" else "yd"
+    return None
 
 
 class DeleteAccount(BaseModel):

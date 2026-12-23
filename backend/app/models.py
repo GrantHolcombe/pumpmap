@@ -307,7 +307,8 @@ ENTRY_KIND = (
 class LogEntry(Base):
     """One logged exercise: a weight lifted for `reps` reps, `sets` times. A timed hold has
     `seconds` instead of reps and a carry has `distance` (meters for kg entries, yards for lb).
-    Or, for a cardio exercise (muscle group Cardio), a duration, with everything else empty."""
+    Or, for a cardio exercise (muscle group Cardio), a duration and maybe a cardio_distance, with
+    everything else empty."""
 
     __tablename__ = "log_entry"
 
@@ -324,6 +325,9 @@ class LogEntry(Base):
     seconds: Mapped[int | None] = mapped_column(Integer)
     distance: Mapped[Decimal | None] = mapped_column(Numeric(7, 2))
     duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    # Migration 0026: how far a cardio entry went in total, if given (km when unit is kg, miles
+    # when lb). Pace is worked out from it, never stored.
+    cardio_distance: Mapped[Decimal | None] = mapped_column(Numeric(6, 2))
     performed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -355,6 +359,11 @@ class LogEntry(Base):
         CheckConstraint("seconds BETWEEN 1 AND 86400", name="log_entry_seconds"),
         CheckConstraint("distance > 0 AND distance <= 10000", name="log_entry_distance"),
         CheckConstraint(ENTRY_KIND, name="log_entry_kind"),
+        CheckConstraint(
+            "cardio_distance IS NULL OR (cardio_distance > 0 AND cardio_distance <= 1000"
+            " AND duration_seconds IS NOT NULL)",
+            name="log_entry_cardio_distance",
+        ),
         Index("log_entry_user_exercise_time", "user_id", "exercise_id", "performed_at"),
         Index("log_entry_workout", "workout_id"),
         Index(
