@@ -38,7 +38,11 @@ def key(monkeypatch):
 def queue(monkeypatch):
     """What would wait on SQS: (rest id, seconds)."""
     sent: list[tuple[uuid.UUID, float]] = []
-    monkeypatch.setattr(push, "wait", lambda rest_id, seconds: sent.append((rest_id, seconds)))
+
+    def wait(rest_id, ends_at):
+        sent.append((rest_id, (ends_at - datetime.now(UTC)).total_seconds()))
+
+    monkeypatch.setattr(push, "wait", wait)
     return sent
 
 
@@ -102,7 +106,7 @@ def test_alert_goes_to_the_device_that_is_resting(client, signed_in, queue, push
     assert subscribe(client, me, LAPTOP).status_code == 204
     assert rest(client, me, 90).status_code == 204
     [(rest_id, seconds)] = queue
-    assert seconds == 90
+    assert 88 < seconds <= 90
 
     time_is_up()
     arrive(client, rest_id)
@@ -346,10 +350,29 @@ def test_sqs_message(monkeypatch):
     monkeypatch.setattr(push, "_sqs", Sqs)
     monkeypatch.setattr(get_settings(), "rest_queue_url", "https://sqs.example/q")
     rest_id = uuid.uuid4()
-    push.wait(rest_id, 89.2)
-    push.wait(rest_id, 930)  # SQS holds a message for 15 minutes at most
+    now = datetime.now(UTC)
+    push.wait(rest_id, now + timedelta(seconds=90.9))
+    push.wait(rest_id, now + timedelta(seconds=930))  # SQS holds a message for 15 minutes at most
     assert [m["DelaySeconds"] for m in sent] == [90, 900]
     assert push.read_token(sent[0]["MessageBody"]) == rest_id
+
+
+def test_a_slow_first_send_does_not_make_the_alert_late(monkeypatch):
+    # Seen in production on 2026-12-23: loading boto3 took about 3 s, all added to the wait.
+    sent = []
+
+    class Sqs:
+        def send_message(self, **kwargs):
+            sent.append(kwargs["DelaySeconds"])
+
+    def slow_to_load():
+        time.sleep(1.5)
+        return Sqs()
+
+    monkeypatch.setattr(push, "_sqs", slow_to_load)
+    monkeypatch.setattr(get_settings(), "rest_queue_url", "https://sqs.example/q")
+    push.wait(uuid.uuid4(), datetime.now(UTC) + timedelta(seconds=30))
+    assert sent == [28]
 
 
 def test_dev_waits_in_a_thread(client, signed_in, pushes):

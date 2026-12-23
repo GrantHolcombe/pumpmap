@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Settings > Rest between sets: the locked-phone alert, a switch for this device (lib/push.ts).
 // Where it can't work it says why instead: an iPhone needs PumpMap on the Home Screen first.
-import { computed, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { currentSupport, restAlertOn, turnOffAlert, turnOnAlert } from "../lib/push";
 
 // Follows the account: its details can arrive after Settings opens (the first start after an
@@ -11,6 +11,12 @@ const support = computed(() => (asked.value, currentSupport()));
 const on = computed(() => support.value === "yes" && restAlertOn());
 const busy = ref(false);
 const error = ref("");
+
+// From the hint under the rest timer (RestAlertHint.vue): Settings is long, so go to the switch.
+const box = ref<HTMLElement>();
+onMounted(() => {
+  if (location.hash === "#rest-alert") box.value?.scrollIntoView({ block: "center" });
+});
 
 async function toggle() {
   if (busy.value) return;
@@ -29,7 +35,7 @@ async function toggle() {
 </script>
 
 <template>
-  <div v-if="support" class="rest-alert">
+  <div v-if="support" id="rest-alert" ref="box" class="rest-alert">
     <button
       v-if="support === 'yes'"
       type="button"
