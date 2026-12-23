@@ -1,0 +1,79 @@
+// How the demos move, on the real 3D model through the whole rep (Grant, 2026-12-22, after
+// spotting wrists twisting, a hand sliding along the pull-up bar and legs apart while hanging).
+// demos.test.ts checks the poses against their cues on the skeleton; these catch what only shows
+// between poses or on the model itself, which the contact sheet's three moments can miss.
+import { readFileSync } from "node:fs";
+import type { Quaternion } from "three";
+import { beforeAll, describe, expect, it } from "vitest";
+import { DEMOS, type Demo } from "./demos";
+import { oneGrip, poser, type Moment } from "./mannequin";
+import { LOOP_MS, len, progress, sub } from "./pose3d";
+
+const FRAMES = 100;
+/** Faster than this and a joint looks like it snaps. An elbow or knee locking out, the quickest
+ * real movement in the demos, reaches about 310; the spins this was written for passed 1,000. */
+const MAX_SPEED = 340; // degrees a second
+/** How much further a joint may turn than its start and end are apart: more, and it twists one way
+ * and back for no reason. */
+const MAX_DETOUR = 35; // degrees
+const MAX_SLIDE = 0.5; // cm
+/** Ankle to ankle with the feet together. */
+const TOGETHER = 13; // cm
+
+let at: (demo: Demo, t: number) => Moment;
+beforeAll(async () => {
+  const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+  at = await poser(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer);
+});
+
+/** One way through the rep (all the way round for a cycle), evenly spaced in time as it plays. */
+function frames(demo: Demo): { moments: Moment[]; seconds: number } {
+  const share = demo.cycle ? 1 : 0.38; // the rest of the loop is holds and the way back
+  const from = demo.cycle ? 0 : 0.12;
+  return {
+    moments: Array.from({ length: FRAMES + 1 }, (_, i) => at(demo, progress(from + (share * i) / FRAMES, demo.cycle))),
+    seconds: (share * LOOP_MS) / 1000 / FRAMES,
+  };
+}
+const turned = (a: Quaternion, b: Quaternion) => (a.angleTo(b) * 180) / Math.PI;
+const entries = Object.entries(DEMOS);
+
+describe("demo motion", () => {
+  it.each(entries)("%s: no joint snaps, spins or twists there and back", (_, demo) => {
+    const { moments, seconds } = frames(demo);
+    const problems: string[] = [];
+    for (const joint of Object.keys(moments[0]!.joints)) {
+      const q = moments.map((m) => m.joints[joint]!);
+      const steps = q.slice(1).map((x, i) => turned(q[i]!, x));
+      const speed = Math.max(...steps) / seconds;
+      if (speed > MAX_SPEED) problems.push(`${joint} turns ${speed.toFixed(0)}°/s at ${steps.indexOf(Math.max(...steps))}% of the way`);
+      const detour = steps.reduce((a, b) => a + b, 0) - turned(q[0]!, q.at(-1)!);
+      if (!demo.cycle && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
+    }
+    expect(problems).toEqual([]);
+  });
+
+  it.each(entries.filter(([, d]) => d.hold))("%s: neither hand slides on what it holds", (_, demo) => {
+    const { moments } = frames(demo);
+    for (const hand of [0, 1] as const) {
+      const slide = Math.max(...moments.map((m) => len(sub(m.grips[hand], moments[0]!.grips[hand]))));
+      expect(slide, hand ? "right hand" : "left hand").toBeLessThan(MAX_SLIDE);
+    }
+  });
+
+  it.each(entries.filter(([, d]) => oneGrip(d)))("%s: the hands stay as far apart on the bar or handle", (_, demo) => {
+    const apart = frames(demo).moments.map((m) => len(sub(m.grips[0], m.grips[1])));
+    expect(Math.max(...apart) - Math.min(...apart)).toBeLessThan(MAX_SLIDE);
+  });
+
+  // Kneeling on a pad is the exception: the knees rest where the pad holds them.
+  const hanging = entries.filter(([, d]) => d.hold && !d.gear?.some((g) => g.kind === "pad"));
+  it("knows which demos hang clear of the floor", () => {
+    expect(offFloor().sort()).toEqual(["Chin-Up", "Dead Hang", "Dip", "Hanging Leg Raise", "Pull-Up"]);
+  });
+  const offFloor = () => hanging.filter(([, d]) => Math.min(...at(d, 0).ankles.map((a) => a[1])) > 20).map(([name]) => name);
+  it("keeps the feet together while hanging", () => {
+    for (const name of offFloor())
+      for (const m of frames(DEMOS[name]!).moments) expect(len(sub(m.ankles[0], m.ankles[1])), name).toBeLessThan(TOGETHER);
+  });
+});
