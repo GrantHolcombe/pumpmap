@@ -202,6 +202,9 @@ describe("the knowledge base as written", () => {
     expect(acute).toContain("Williams, West, Cross and Stokes (2017)");
     expect(acute).toContain("<td>between 0.85 and 1.15 times</td>"); // the trend's cutoffs
     expect(acute).toMatch(/over 28 days \(0\.07\)/);
+    // "Half a set" and the study cited for it are prose, so a new weight has to rewrite them.
+    expect(summary.SECONDARY_WEIGHT).toBe(0.5);
+    expect(acute).toContain("https://doi.org/10.1007/s40279-025-02344-w");
     const timer = built.find((p) => p.url === "/help/rest-timer/")!.html;
     expect(timer).toContain("It starts at 2:00");
     expect(timer).toContain("0:45 endurance, 1:30 muscle size, 2:00 default, 3:00 strength, 5:00 heavy strength");
