@@ -4,17 +4,22 @@
 // real renderer (lib/mannequin.ts) in headless Chromium. Look at every new or changed pose here
 // before it ships. `muscles` draws the muscle regions instead (lib/muscle-map.ts), one at a time.
 // `--hips` draws the wider-hipped build (lib/body-build.ts) into pose-sheet-<batch>-hips-*.png.
+// `--demo "Front Squat"` (again for more) draws a film strip of just that demo, seven moments of the
+// rep instead of three, into pose-sheet-strip-light.png: for a new, changed or flagged demo.
 // `--check` draws no sheets and only prints where equipment sinks into the body, which is quicker.
 import { chromium } from "@playwright/test";
 import { createServer } from "vite";
-import { DEMO_BATCHES } from "../src/lib/demos.ts";
+import { DEMO_BATCHES, DEMOS } from "../src/lib/demos.ts";
 
 const hips = process.argv.includes("--hips");
 const check = process.argv.includes("--check");
-const named = process.argv.slice(2).filter((a) => !a.startsWith("--"));
-const batches = named.length ? named : Object.keys(DEMO_BATCHES);
+const args = process.argv.slice(2);
+const strip = args.filter((_, i) => args[i - 1] === "--demo");
+for (const d of strip) if (!DEMOS[d]) throw new Error(`No demo "${d}"`);
+const named = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--demo");
+const batches = strip.length ? ["strip"] : named.length ? named : Object.keys(DEMO_BATCHES);
 for (const b of batches)
-  if (!DEMO_BATCHES[b] && b !== "muscles")
+  if (!DEMO_BATCHES[b] && b !== "muscles" && b !== "strip")
     throw new Error(`No demo batch "${b}" (there are: ${Object.keys(DEMO_BATCHES).join(", ")}, or muscles)`);
 
 const root = new URL("..", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
@@ -32,7 +37,7 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 try {
   const sheet = async (batch: string) => {
     const page = await browser.newPage({ viewport: { width: 2000, height: 900 } });
-    await page.goto(`http://localhost:5199/scripts/pose-sheet/index.html?batch=${batch}${hips ? "&shape=hips" : ""}${check ? "&check=1" : ""}`);
+    await page.goto(`http://localhost:5199/scripts/pose-sheet/index.html?batch=${batch}${hips ? "&shape=hips" : ""}${check ? "&check=1" : ""}${strip.map((d) => `&demo=${encodeURIComponent(d)}`).join("")}`);
     await page.waitForSelector("body[data-ready]", { timeout: 180_000 });
     const error = await page.locator("pre").textContent({ timeout: 1000 }).catch(() => null);
     if (error) {

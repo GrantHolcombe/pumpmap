@@ -17,6 +17,10 @@ const MAX_SPEED = 340; // degrees a second
  * and back for no reason. */
 const MAX_DETOUR = 35; // degrees
 const MAX_SLIDE = 0.5; // cm
+const MAX_ANKLE = 45; // degrees
+const MAX_WRIST = 45; // degrees
+const MAX_CROSSING = 1; // cm
+const MIN_PALM = 15; // degrees from the forearm's line
 /** Ankle to ankle with the feet together. */
 const TOGETHER = 13; // cm
 
@@ -64,6 +68,34 @@ describe("demo motion", () => {
   it.each(entries.filter(([, d]) => oneGrip(d)))("%s: the hands stay as far apart on the bar or handle", (_, demo) => {
     const apart = frames(demo).moments.map((m) => len(sub(m.grips[0], m.grips[1])));
     expect(Math.max(...apart) - Math.min(...apart)).toBeLessThan(MAX_SLIDE);
+  });
+
+  it.each(entries.filter(([, d]) => !d.ground && !d.frame && !d.cycle && (!d.hold || d.toes)))("%s: the feet stay where they stand", (_, demo) => {
+    const { moments } = frames(demo);
+    const planted = (m: Moment) => (demo.toes ? m.toes : m.ankles);
+    for (const foot of [0, 1] as const) {
+      // Hooked over a round pad, a foot turns about it: demos.test.ts checks that one.
+      if (foot && demo.start.legsR && "over" in demo.start.legsR) continue;
+      const slide = Math.max(...moments.map((m) => len(sub(planted(m)[foot], planted(moments[0]!)[foot]))));
+      expect(slide, foot ? "right foot" : "left foot").toBeLessThan(MAX_SLIDE);
+    }
+  });
+
+  // A palm can't face along its own forearm: asked to, the hand turns any which way.
+  it.each(entries.filter(([, d]) => d.hands !== "flat"))("%s: the palms face across the forearms", (_, demo) => {
+    for (const m of frames(demo).moments) expect(Math.min(...m.palms)).toBeGreaterThan(MIN_PALM);
+  });
+
+  it.each(entries)("%s: no foot turns round on its shin", (_, demo) => {
+    for (const m of frames(demo).moments) expect(Math.max(...m.ankleTwists)).toBeLessThan(MAX_ANKLE);
+  });
+
+  it.each(entries)("%s: no hand turns round on its forearm", (_, demo) => {
+    for (const m of frames(demo).moments) expect(Math.max(...m.wristTwists)).toBeLessThan(MAX_WRIST);
+  });
+
+  it.each(entries.filter(([, d]) => d.gear?.some((g) => g.kind === "lever" && !g.bare)))("%s: the machine's arms stay on one side of the fists", (_, demo) => {
+    for (const m of frames(demo).moments) expect(Math.max(...m.leverCrossings)).toBeLessThan(MAX_CROSSING);
   });
 
   // Kneeling on a pad is the exception: the knees rest where the pad holds them.

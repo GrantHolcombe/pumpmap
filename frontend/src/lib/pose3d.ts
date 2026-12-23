@@ -66,6 +66,10 @@ export interface LegPlant {
    * 90, toes pointing back past it (180 is a foot lying laces-down, pointing back). Negative
    * tips the toes up about the ankle (heels below a step, a foot on a leg press's platform). */
   pitch?: number;
+  /** The foot hooks over a round pad this many cm in radius: `ankle` is the pad's middle, held in
+   * the crook between the front of the shin and the top of the foot. The toes are pulled up
+   * (BODY.hooked) so those two make a right angle, which turns about the pad. */
+  over?: number;
 }
 export interface Pose {
   torso: number;
@@ -112,6 +116,11 @@ export const BODY = {
   ball: 13,
   /** The ankle's height above the floor with the foot flat. */
   ankle: 7,
+  /** From the ankle's middle to the skin on the front of the shin, and (hooked) on top of the foot. */
+  shinFront: 5,
+  footTop: 0,
+  /** How far a hooked foot's sole tips up from square to the shin, in degrees: its top slopes. */
+  hooked: 15,
 };
 
 export interface Limb {
@@ -126,6 +135,8 @@ export interface Limb {
   pitch?: number;
   /** Placed on the floor (LegPlant), rather than set by angles. */
   planted?: boolean;
+  /** Which way a planted foot faces over the floor, before any tilt. */
+  ahead?: V;
 }
 export interface Skeleton {
   hip: V;
@@ -216,12 +227,24 @@ export function skeleton(p: Pose): Skeleton {
     let flatFoot: V | undefined;
     if ("ankle" in spec && Array.isArray(spec.ankle)) {
       const l = spec as LegPlant;
-      const r = reach(root, [s * l.ankle[0], l.ankle[1], l.ankle[2]], [s * l.pole[0], l.pole[1], l.pole[2]], B.thigh, B.shin);
+      const at: V = [s * l.ankle[0], l.ankle[1], l.ankle[2]];
+      const bend = (to: V) => reach(root, to, [s * l.pole[0], l.pole[1], l.pole[2]], B.thigh, B.shin);
+      let r = bend(at);
+      // The front of a shin, seen from the side: the way its foot points when square to it.
+      const front = (of: { mid: V; end: V }) => norm(cross(sub(of.end, of.mid), X));
+      if (l.over) {
+        // The shin's angle depends on where the ankle is, and the ankle on the shin's angle.
+        for (let i = 0; i < 30; i++) {
+          const down = norm(sub(r.end, r.mid));
+          r = bend(add(sub(at, mul(front(r), l.over + B.shinFront)), mul(down, l.over + B.footTop)));
+        }
+      }
       T = norm(sub(r.mid, root));
       S = norm(sub(r.end, r.mid));
       Fo = rot([0, 0, 1], [0, 1, 0], s * (l.toeOut ?? TOE_OUT)); // flat on the floor
       flatFoot = Fo;
       if (l.pitch) Fo = rot(Fo, norm(cross([0, 1, 0], Fo)), l.pitch); // tipped toes-down
+      if (l.over) Fo = rot(front(r), X, -B.hooked);
       pitch = l.pitch;
     } else {
       const l = spec as LegAngles;
@@ -250,7 +273,7 @@ export function skeleton(p: Pose): Skeleton {
       flatFoot && pitch && pitch > 0 && pitch < 90
         ? add(add(end, mul(Fo, B.ball)), mul(flatFoot, B.toe - B.ball))
         : add(end, mul(Fo, B.toe));
-    return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch, planted: flatFoot !== undefined };
+    return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch, planted: flatFoot !== undefined, ahead: flatFoot };
   });
 
   return { hip, chest, neck, head, axes, arms, legs, dirs, shrug: p.shrug ?? 0 };

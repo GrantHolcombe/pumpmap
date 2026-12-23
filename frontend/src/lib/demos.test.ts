@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEMOS, DEMO_BATCHES, STEPS_ONLY, keyframes, poseAt } from "./demos";
-import { BODY, len, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
+import { BODY, cross, dot, len, norm, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
 
 // Catalog names, first column of exercises.csv (quoted when it has a comma).
 const csv = readFileSync(new URL("../../../backend/catalog/exercises.csv", import.meta.url), "utf8");
@@ -90,6 +90,18 @@ describe("exercise demos", () => {
       const s = standing(skeleton(poseAt(demo, t)));
       for (const [i, leg] of s.legs.entries()) {
         const at = `foot ${i} at ${t}`;
+        const spec = i === 1 ? demo.start.legsR : undefined;
+        if (spec && "over" in spec) {
+          // Hooked over a round pad, it turns about that: the pad stays in the crook of the ankle,
+          // touching the shin and the top of the foot.
+          const pad = demo.gear?.find((g) => g.kind === "roller");
+          if (pad?.kind !== "roller") throw new Error(`${at}: nothing to hook over`);
+          const [shin, to] = [norm(sub(leg.end, leg.mid)), sub(pad.at, leg.end)];
+          const front = norm(cross(shin, [1, 0, 0]));
+          expect(dot(to, front) - pad.radius, `${at}: pad off the shin`).toBeCloseTo(BODY.shinFront, 0);
+          expect(-dot(to, shin) - pad.radius, `${at}: pad off the foot`).toBeCloseTo(BODY.footTop, 0);
+          continue;
+        }
         expect(len(sub(leg.end, first.legs[i]!.end)), `${at} moved`).toBeLessThan(1);
         const pitch = leg.pitch ?? 0;
         // The renderer stands the figure on its left foot, so that one stays flat.
