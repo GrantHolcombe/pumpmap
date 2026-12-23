@@ -87,7 +87,7 @@ def test_flags_are_each_persons_own(client, tester):
     assert read(client, alice)["flagged"] is True
 
 
-@pytest.mark.parametrize("bad", [{"note": "x" * 201}, {"view": "back"}, {"build": "v1; drop"}])
+@pytest.mark.parametrize("bad", [{"note": "x" * 201}, {"view": "behind"}, {"build": "v1; drop"}])
 def test_bad_values_are_refused(client, tester, bad):
     assert client.put(url(), json={**BODY, **bad}, headers=tester()).status_code == 422
 
@@ -109,11 +109,13 @@ def test_the_list_is_most_flagged_first_without_names(client, tester, capsys):
     flag(client, alice, "Bench Press")
     flag(client, alice, view="side", note="left wrist twists at the top")
     flag(client, bob)
+    flag(client, bob, "Deadlift", view="back")
     assert flags_cli([]) == 0
     out = capsys.readouterr().out
     assert out.index("Back Squat: 2 people") < out.index("Bench Press: 1 person")
     assert "build 49b52b6, side view: left wrist twists at the top" in out
     assert "build 49b52b6, three-quarter view\n" in out
+    assert "build 49b52b6, back view\n" in out
     assert "alice" not in out and "@" not in out
 
 

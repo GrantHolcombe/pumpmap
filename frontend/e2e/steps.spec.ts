@@ -138,7 +138,7 @@ test("a beta tester flags a demo with a note, it's still there later, and resolv
 
   command("app.beta", "add", email);
   await openDemo();
-  await page.getByRole("button", { name: "Side view" }).click();
+  await page.getByRole("button", { name: "Back view" }).click();
   await box.check();
   await expect(page.getByText("Flagged. Thanks!")).toBeVisible();
   await page.getByLabel(/What looks wrong/).fill("back bends at the top");
@@ -149,7 +149,7 @@ test("a beta tester flags a demo with a note, it's still there later, and resolv
   await expect(box).toBeChecked();
   await expect(page.getByLabel(/What looks wrong/)).toHaveValue("back bends at the top");
   const report = command("app.demo_flags");
-  expect(report).toContain("side view: back bends at the top");
+  expect(report).toContain("back view: back bends at the top");
   expect(report).not.toContain(email);
 
   command("app.demo_flags", "resolve", "Good Morning");

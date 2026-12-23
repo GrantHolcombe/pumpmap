@@ -1,5 +1,5 @@
 // The contact sheet's page (scripts/pose-sheet.ts serves it): every demo at the start, middle
-// and end of its rep, from each view and behind, in the app's light and dark colours, with its cues and its
+// and end of its rep, from each view, in the app's light and dark colours, with its cues and its
 // muscles showing as they do in the app (held at the ends, at full strength mid-movement).
 // ?shape=hips draws the wider-hipped build (lib/body-build.ts).
 // ?check=1 draws nothing and only looks for equipment sinking into the body.
@@ -29,8 +29,6 @@ function catalogMuscles(): Record<string, Muscles> {
 }
 
 const shape: BodyShape = new URLSearchParams(location.search).get("shape") === "hips" ? "hips" : "shoulders";
-
-const labelOf = (v: View | "behind") => (v === "behind" ? "Behind" : VIEWS[v].label);
 
 const THEMES = {
   light: { bg: "#f5f6f8", surface: "#ffffff", border: "#d9dde3", text: "#15171b", muted: "#5d6573", body: "#e3e6eb", accent: "#e85f00" },
@@ -64,25 +62,25 @@ async function main() {
       const card = document.createElement("div");
       card.className = strip ? "demo strip" : "demo";
       card.innerHTML = `<h3>${exercise}</h3>`;
-      for (const v of check ? [] : ([...(Object.keys(VIEWS) as View[]), "behind"] as const)) {
+      for (const v of check ? [] : (Object.keys(VIEWS) as View[])) {
         stage.setView(v);
         const row = document.createElement("div");
-        row.innerHTML = `<small>${labelOf(v)}</small><br />`;
+        row.innerHTML = `<small>${VIEWS[v].label}</small><br />`;
         // A cycle's end is its start: show it a quarter and a half of the way round instead.
         const moments = strip ? [0, 1, 2, 3, 4, 5, 6].map((i) => i / (demo.cycle ? 7 : 6)) : demo.cycle ? [0, 0.25, 0.5] : [0, 0.5, 1];
         for (const t of moments) {
           const img = document.createElement("img");
           img.src = stage.snapshot(t, demo.cycle || (t > 0 && t < 1) ? 1 : HELD);
-          img.alt = `${exercise}, ${labelOf(v)}, at ${t}`;
+          img.alt = `${exercise}, ${VIEWS[v].label}, at ${t}`;
           row.append(img);
         }
         card.append(row);
         // The faults beta testers spotted first were at the wrists and ankles, too small to see above.
-        if (strip && v !== "behind")
+        if (strip && v !== "back")
           for (const on of ["hand", "foot"] as const) {
             const close = document.createElement("div");
             close.className = "close";
-            close.innerHTML = `<small>${labelOf(v)}, ${on === "hand" ? "hands" : "feet"}</small><br />`;
+            close.innerHTML = `<small>${VIEWS[v].label}, ${on === "hand" ? "hands" : "feet"}</small><br />`;
             for (const t of [0, 0.5, 1]) close.append(Object.assign(document.createElement("img"), { src: stage.closeUp(t, on) }));
             card.append(close);
           }
@@ -127,7 +125,7 @@ async function regions() {
     card.className = "demo region";
     card.innerHTML = `<h3>${region}</h3>`;
     const row = document.createElement("div");
-    for (const v of ["front", "side", "behind"] as const) {
+    for (const v of ["front", "side", "back"] as const) {
       stage.setView(v);
       const img = document.createElement("img");
       img.src = stage.snapshot(0);

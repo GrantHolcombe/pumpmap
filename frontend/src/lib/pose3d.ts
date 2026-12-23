@@ -382,10 +382,12 @@ export function effort(phase: number, cycle = false): number {
 }
 
 /** The demo's views (Grant, 2026-12-17), in the order its buttons show them. Side and the
- * three-quarter view look from the figure's right, so it faces screen right. */
+ * three-quarter view look from the figure's right, so it faces screen right. Back is Front from the
+ * other side (Grant, 2026-12-23), for muscles that face away in the rest. */
 export const VIEWS = {
   front: { label: "Front", yaw: 0, elev: 8 },
   side: { label: "Side", yaw: -90, elev: 8 },
+  back: { label: "Back", yaw: 180, elev: 8 },
   threeQuarter: { label: "¾", yaw: -50, elev: 12 },
 } as const;
 export type View = keyof typeof VIEWS;

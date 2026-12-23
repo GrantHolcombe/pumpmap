@@ -67,7 +67,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   to do it", behind a "Show the demo" button (secondary `.btn`: "Log it" stays the screen's one
   primary), so the steps are read first and nothing loads until asked; "Hide the demo" (also a secondary `.btn`) under it closes it and frees the GPU. While it loads, a skeleton frame holds its exact space with the animated logo
   (`LoaderMark.vue`, the same one as the full-screen loader) inside; never the full-screen
-  loader, which would cover the steps. Under it, a segmented Front / Side / ¾ (¾ first). Tap
+  loader, which would cover the steps. Under it, a segmented Front / Side / Back / ¾ (¾ first). From
+  behind, equipment that would hide the body (backrests, walls, weight stacks) turns see-through; weights and bars stay solid. Tap
   the figure to pause. The figure's build follows Settings > Body map figure. If it can't show, a muted line says why (`lib/demo-support.ts`): a failed
   download gets a "Try again" button; without 3D, or on a browser that's too old, the flat body map
   takes its place with the exercise's muscles shaded and named. Keep the line short: "Your device or its

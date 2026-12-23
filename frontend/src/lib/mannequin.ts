@@ -87,8 +87,8 @@ export interface Stage {
   /** Where equipment cuts deepest into the body at t (for the contact sheet), or nothing when it
    * clears it. The hands are left out: they close around what they hold. */
   overlap(t: number): Overlap | undefined;
-  /** Look from another side (the next render shows it); "behind" is for the regions sheet. */
-  setView(v: View | "behind"): void;
+  /** Look from another side (the next render shows it). */
+  setView(v: View): void;
   /** Close in on the hands or feet at t (for the film strip), from the side setView picked. */
   closeUp(t: number, on: "hand" | "foot"): string;
   setColors(c: Colors): void;
@@ -943,6 +943,22 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
   };
 }
 
+/** Whether some of the demo's equipment is broad enough to hide the body from behind: a backrest, a
+ * bench, a wall, a weight stack. Bars, rails, posts and rollers alone aren't, so a pull-up bar
+ * stays solid. */
+export function hidesFromBehind(demo: Pick<Demo, "gear">): boolean {
+  return (demo.gear ?? []).some((g) => {
+    if (g.kind === "block") {
+      // How tall it stands once tipped: a backrest's size is given lying flat.
+      const tilt = ((g.tilt ?? 0) * Math.PI) / 180;
+      const tall = Math.abs(g.size[1] * Math.cos(tilt)) + Math.abs(g.size[2] * Math.sin(tilt));
+      return g.size[0] > 8 && tall > 8;
+    }
+    if (g.kind === "pad") return g.on === "back";
+    return g.kind === "bench" || g.kind === "wall" || g.kind === "cable";
+  });
+}
+
 /** The demo's fixed equipment. Bench and wall are placed once; a Smith machine's rails follow
  * the bar across, staying upright. */
 function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMat: Material): { group: Group; fixed: Mesh[]; place(rig: Rig): void } {
@@ -1558,7 +1574,9 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const barMat = new MeshStandardMaterial({ color: colors.bar, roughness: 0.6 });
     const props = makeProps(rig, demo, plateMat, barMat);
     const cableMat = new MeshStandardMaterial({ color: colors.cable, roughness: 0.7 });
-    const gear = makeGear(rig, demo, plateMat, cableMat, barMat);
+    // Its own material, so it can fade while the weights stay solid (setView).
+    const gearMat = plateMat.clone();
+    const gear = makeGear(rig, demo, gearMat, cableMat, barMat);
     scene.add(props.group, gear.group);
     // A soft spot of floor under the feet.
     const floorMat = new MeshBasicMaterial({ color: colors.prop, transparent: true, opacity: 0.6 });
@@ -1609,13 +1627,13 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     ) as Record<View, { centre: Vector3; toward: Vector3; size: number }>;
     const size = Math.max(...Object.values(fits).map((f) => f.size)) + 2 * 14 * (rig.height / HEIGHT_CM);
     const view = new OrthographicCamera(-size / 2, size / 2, size / 2, -size / 2, 0.01, rig.height * 20);
-    const look = (v: View | "behind") => {
-      const f = v === "behind" ? { ...fits.threeQuarter, toward: toModel(rig, camera(130, 12).c) } : fits[v];
+    const look = (v: View) => {
+      const f = fits[v];
       view.position.copy(f.centre).addScaledVector(f.toward, rig.height * 5);
       view.lookAt(f.centre);
     };
     look(DEFAULT_VIEW);
-    let from: View | "behind" = DEFAULT_VIEW;
+    let from: View = DEFAULT_VIEW;
 
     const solids = solidsOf(props.group, gear.group, demo);
     const stage: Stage = {
@@ -1661,19 +1679,23 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
       setView(v) {
         look((from = v));
         // From the side, the near plates sit between the camera and the body, hiding the bar,
-        // hands and head: show them see-through there.
-        const through = v === "side";
-        if (plateMat.transparent !== through) {
-          plateMat.transparent = through;
-          plateMat.opacity = through ? 0.3 : 1;
-          plateMat.depthWrite = !through;
-          plateMat.needsUpdate = true;
-        }
+        // hands and head: show them see-through there. From behind it's the backrests, walls and
+        // weight stacks, which would hide the whole back; the weights are out to the sides.
+        const fade = (m: Material, through: boolean) => {
+          if (m.transparent === through) return;
+          m.transparent = through;
+          m.opacity = through ? 0.3 : 1;
+          m.depthWrite = !through;
+          m.needsUpdate = true;
+        };
+        fade(plateMat, v === "side");
+        fade(gearMat, v === "side" || (v === "back" && hidesFromBehind(demo)));
       },
       setColors(c) {
         rig.bodyMat.color = new Color(c.body);
         rig.hullMat.color = new Color(c.outline);
         plateMat.color = new Color(c.prop);
+        gearMat.color = new Color(c.prop);
         floorMat.color = new Color(c.prop);
         barMat.color = new Color(c.bar);
         cableMat.color = new Color(c.cable);
@@ -1689,7 +1711,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
           if (o instanceof Mesh) o.geometry.dispose();
         });
         for (const t of shade.textures) t.dispose();
-        for (const m of [rig.bodyMat, rig.hullMat, plateMat, barMat, floorMat]) m.dispose();
+        for (const m of [rig.bodyMat, rig.hullMat, plateMat, gearMat, barMat, cableMat, floorMat]) m.dispose();
         renderer.dispose();
       },
     };

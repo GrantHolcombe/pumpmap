@@ -89,22 +89,25 @@ describe("ExerciseDemo", () => {
     expect((await show(true)).flag.exists()).toBe(false);
   });
 
-  it("switches between front, side and three-quarter views, three-quarter first", async () => {
+  it("switches between front, side, back and three-quarter views, three-quarter first", async () => {
     motion(false);
     const w = mount(ExerciseDemo, { props: { demo, exerciseId: 1 } });
     await flushPromises();
     const group = w.get("[role=group][aria-label='Demo view']");
     const buttons = group.findAll("button");
-    expect(buttons.map((b) => b.text())).toEqual(["Front", "Side", "¾"]);
-    expect(buttons[2]!.attributes("aria-label")).toBe("Three-quarter view");
-    expect(buttons[2]!.attributes("aria-pressed")).toBe("true");
+    expect(buttons.map((b) => b.text())).toEqual(["Front", "Side", "Back", "¾"]);
+    expect(buttons[2]!.attributes("aria-label")).toBe("Back view");
+    expect(buttons[3]!.attributes("aria-label")).toBe("Three-quarter view");
+    expect(buttons[3]!.attributes("aria-pressed")).toBe("true");
     expect(stage.setView).toHaveBeenLastCalledWith("threeQuarter");
 
     await buttons[1]!.trigger("click");
     expect(stage.setView).toHaveBeenLastCalledWith("side");
     expect(buttons[1]!.attributes("aria-pressed")).toBe("true");
-    expect(buttons[2]!.attributes("aria-pressed")).toBe("false");
+    expect(buttons[3]!.attributes("aria-pressed")).toBe("false");
     expect(stage.render).toHaveBeenCalled(); // redrawn, even while paused
+    await buttons[2]!.trigger("click");
+    expect(stage.setView).toHaveBeenLastCalledWith("back");
   });
 
   it("loops the rep, and a tap pauses and plays it", async () => {
