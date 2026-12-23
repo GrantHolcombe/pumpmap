@@ -383,3 +383,25 @@ the link itself has to stay the same while the routine behind it changes. That l
 
 Adding the routine is a POST and never cached, so a turned-off link can't be added from the moment
 it's off. 404s are kept too (an inactive link never becomes active); a 429 or a 5xx never is.
+
+### Capacity, 2026-12-23
+
+`bench/k6/capacity.js` with the Lambda raised from 5 copies to 25
+(`bench/results/capacity-2026-12-23.json`; copies and cold starts from CloudWatch). Times in ms.
+
+| Asked for | Answered | k6 p50 / p95 | server p50 / p95 | db p95 | refused |
+| --- | --- | --- | --- | --- | --- |
+| 25/s | 25/s | 86 / 109 | 19 / 38 | 17 | 0 |
+| 50/s | 50/s | 88 / 106 | 21 / 34 | 17 | 0 |
+| 100/s | 100/s | 90 / 110 | 22 / 35 | 17 | 0 |
+| 150/s | 150/s | 91 / 109 | 22 / 35 | 18 | 0 |
+| 200/s | stopped after a few seconds | 93 / 169 | 22 / 80 | 24 | 130 |
+
+- **150 requests a second held with no slowdown**, on at most 9 copies in any minute before the last step.
+- **Lambda gave way first, not Neon.** At 200 a second it started 10 more copies, which take about 6
+  seconds each. All 25 were then taken, and Lambda refused 130 requests (429). No 5xx, and the
+  database stayed fast.
+- **So 200 a second isn't a proven ceiling:** the test's 10% rule stopped it during those cold
+  starts. Whether it would have settled is unknown.
+- **Production's real ceiling is 50 a second**, AWS's limit for a Function URL with 5 copies. The API
+  handled three times that, so raising `ReservedConcurrency` is the first step if traffic grows.
