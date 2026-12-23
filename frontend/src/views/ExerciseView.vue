@@ -7,6 +7,7 @@ import ExerciseSteps from "../components/ExerciseSteps.vue";
 import EditEntryDialog, { type EntryPatch } from "../components/EditEntryDialog.vue";
 import ExerciseFormDialog from "../components/ExerciseFormDialog.vue";
 import PrCelebration from "../components/PrCelebration.vue";
+import RestAlertHint from "../components/RestAlertHint.vue";
 import RestTimer from "../components/RestTimer.vue";
 import SetsEditor from "../components/SetsEditor.vue";
 import Stepper from "../components/Stepper.vue";
@@ -720,7 +721,10 @@ const time = (iso: string) =>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
     </form>
     <!-- Outside the form, so it stays under the confirmation card: logging a set is when rest starts. -->
-    <div v-if="!cardio" class="rest-slot"><RestTimer /></div>
+    <div v-if="!cardio" class="rest-slot">
+      <RestTimer />
+      <RestAlertHint />
+    </div>
 
     <RouterLink
       v-if="logs.length"

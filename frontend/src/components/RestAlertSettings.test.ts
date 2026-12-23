@@ -4,12 +4,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AlertSupport } from "../lib/push";
 import RestAlertSettings from "./RestAlertSettings.vue";
 
-const push = vi.hoisted(() => ({ support: "yes" as string | null, on: null as unknown as { value: boolean }, turnOn: vi.fn(), turnOff: vi.fn() }));
+const push = vi.hoisted(() => ({ key: null as unknown as { value: string | null }, support: "yes" as string | null, on: null as unknown as { value: boolean }, turnOn: vi.fn(), turnOff: vi.fn() }));
 vi.mock("../lib/push", async () => {
   const { ref } = await import("vue");
   push.on = ref(false);
+  push.key = ref("key");
   return {
-    currentSupport: () => push.support as AlertSupport,
+    currentSupport: () => (push.key.value ? push.support : null) as AlertSupport,
     restAlertOn: () => push.on.value,
     turnOnAlert: push.turnOn,
     turnOffAlert: push.turnOff,
@@ -19,6 +20,7 @@ vi.mock("../lib/push", async () => {
 beforeEach(() => {
   push.support = "yes";
   push.on.value = false;
+  push.key.value = "key";
   push.turnOn.mockReset().mockImplementation(async () => (push.on.value = true));
   push.turnOff.mockReset().mockImplementation(async () => (push.on.value = false));
 });
@@ -64,6 +66,15 @@ describe("the locked-phone alert in Settings", () => {
     expect(w.find('[role="switch"]').exists()).toBe(false);
     expect(w.text()).toContain("Home Screen");
     expect(w.get("a").attributes("href")).toBe("/help/install/#iphone");
+  });
+
+  it("appears when the account's details arrive after Settings opened", async () => {
+    push.key.value = null; // a session saved before the update has no push_key
+    const w = mount(RestAlertSettings);
+    expect(w.find('[role="switch"]').exists()).toBe(false);
+    push.key.value = "key";
+    await w.vm.$nextTick();
+    expect(w.find('[role="switch"]').exists()).toBe(true);
   });
 
   it("isn't there until the API is set up", () => {

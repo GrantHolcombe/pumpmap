@@ -74,8 +74,13 @@ test("locked-phone alert: on in Settings, then the API follows each rest", async
   const toRest = () =>
     page.waitForResponse((r) => r.url().endsWith("/api/push/rest") && r.request().method() === "POST");
 
-  await page.goto("/settings");
+  // Off: a running rest says the alert exists, and its link lands on the switch.
+  await openExercise(page, "Bench Press");
+  await page.getByRole("button", { name: "Rest 2:00" }).click();
+  await page.getByRole("link", { name: "Turn on rest alerts in Settings" }).click();
   const toggle = page.getByRole("switch", { name: /Alert when your phone is locked/ });
+  await expect(toggle).toBeInViewport();
+  await page.getByRole("button", { name: "Clear the rest timer" }).click();
   await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-checked", "true");
@@ -85,6 +90,7 @@ test("locked-phone alert: on in Settings, then the API follows each rest", async
   let told = toRest();
   await timer.getByRole("button", { name: "Rest 2:00" }).click();
   let response = await told;
+  await expect(page.getByRole("link", { name: "Turn on rest alerts in Settings" })).toHaveCount(0);
   expect(response.status()).toBe(204);
   expect(response.request().postDataJSON().seconds).toBeGreaterThan(115);
 

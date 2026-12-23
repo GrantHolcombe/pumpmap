@@ -156,7 +156,7 @@ def set_rest(db: Session, user_id: int, endpoint: str, seconds: float | None) ->
     if found is None:
         return False
     if rest_id is not None:
-        wait(rest_id, seconds)
+        wait(rest_id, ends_at)
     return True
 
 
@@ -190,14 +190,21 @@ def _sqs():
     return boto3.client("sqs", config=limits)
 
 
-def wait(rest_id: uuid.UUID, seconds: float) -> None:
-    """Calls `deliver(rest_id)` about `seconds` from now, through the queue."""
+def _left(ends_at: datetime) -> float:
+    return max(0.0, (ends_at - datetime.now(UTC)).total_seconds())
+
+
+def wait(rest_id: uuid.UUID, ends_at: datetime) -> None:
+    """Calls `deliver(rest_id)` at about `ends_at`, through the queue."""
     queue = get_settings().rest_queue_url
     if queue:
-        delay = min(SQS_MAX_DELAY, max(0, math.ceil(seconds)))
-        _sqs().send_message(QueueUrl=queue, MessageBody=token_for(rest_id), DelaySeconds=int(delay))
+        # The first call on a new copy takes seconds to load, so work out the delay after it, or
+        # the alert is late by that much. Whole seconds, rounded down: delivery adds some.
+        sqs = _sqs()
+        delay = min(SQS_MAX_DELAY, math.floor(_left(ends_at)))
+        sqs.send_message(QueueUrl=queue, MessageBody=token_for(rest_id), DelaySeconds=delay)
         return
-    timer = threading.Timer(seconds, _deliver_locally, [rest_id])
+    timer = threading.Timer(_left(ends_at), _deliver_locally, [rest_id])
     timer.daemon = True
     timer.start()
 
@@ -220,7 +227,7 @@ def deliver(db: Session, rest_id: uuid.UUID) -> None:
     if left > 1:
         # Longer than the queue can hold a message (15:00 plus 30 s): wait for the rest of it.
         db.rollback()
-        wait(rest_id, left)
+        wait(rest_id, ends_at)
         return
     claimed = db.execute(
         update(s)
