@@ -130,7 +130,9 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   button names a non-today date ("Log for Fri, Nov 20"), and a ghost "Today" button resets it.
 - **Exercise list** (`components/ExerciseBrowser.vue`, logic in `lib/exercise-list.ts`; Home and
   the routine editor): search and equipment chips on top; Home's Recent; then **Your exercises**
-  (everything you've logged, most used first, minus what Recent shows) and every exercise in
+  (everything you've logged, most used first, minus what Recent shows; a beta trial since
+  2026-12-22 cuts it to 5, 10 or 20 with a ghost "Show all 33" under it that opens the rest in
+  place) and every exercise in
   collapsed muscle-group sections, native `<details>`/`<summary>` rows reading "Legs (26)" with a
   › that turns down when open. Chips narrow the sections and their counts. Open sections are
   remembered per list until a reload, and a closed section renders no rows. Typing switches to one

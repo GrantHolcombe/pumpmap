@@ -140,6 +140,11 @@ export function yourExercises<T extends ListExercise>(
     .sort((a, b) => (b.logged ?? 0) - (a.logged ?? 0) || a.name.localeCompare(b.name));
 }
 
+/** How many of Your exercises show before "Show all": a your-exercises-length variant as a number. */
+export function yourExercisesCap(variant: string): number {
+  return variant === "all" ? Infinity : Number(variant);
+}
+
 export interface Section<T> {
   group: string;
   exercises: T[];
