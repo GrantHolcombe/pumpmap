@@ -180,7 +180,7 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   demos (2026-12-23), a standing foot that slides, an ankle turned round on its shin, a palm pointing
   along its own forearm, a hand rolled on its forearm, or a machine's arm crossing to the other side of the fist. A twist is usually
   the `palm`: one that turns right round needs a middle direction. `demo-clash.test.ts` fails on any part
-  of the body going over 2 cm into another or under the floor, or equipment over 1 cm into the body, on both builds; fix the
+  of the body going over 2 cm into another or under the floor, or equipment (thin bars checked along their length, round or square) over 1 cm into the body, or a broad pad's edge over 2, on both builds; fix the
   pose, or give the reason in its `RESTS`. Passing isn't looking right: read a film strip of every new
   or changed demo too (`npm run poses:sheet -- --demo "Front Squat"`, and `--hips`; seven moments, then
   close-ups of the hands and feet: check those joint by joint, since Grant found a rolled wrist and a wrong ankle

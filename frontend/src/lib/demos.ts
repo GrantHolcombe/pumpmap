@@ -77,7 +77,8 @@ export interface Demo {
   /** A loop that runs start to end and round again (a walk in place), not out and back; the end
    * repeats the start. With `ground`, the hips keep their place and the feet move under them. */
   cycle?: boolean;
-  /** How far above the floor the figure is, on a machine (its feet on a footplate). */
+  /** How far above the floor the figure is, on a machine (its feet on a footplate), or its toes
+   * on a box (a push-up with the feet up). */
   raise?: number;
   /** Where the left hand's grip stays, in the floor frame, when the figure holds itself up by
    * its hands (parallel bars, the floor in a push-up) instead of standing on its left foot. The
@@ -91,8 +92,11 @@ export interface Demo {
   /** See the side and ¾ views from the figure's left rather than its right (a left-arm exercise
    * whose working arm would be behind the body). */
   viewFrom?: "left";
-  /** Open hands lying flat (a push-up), rather than fists around a bar or handle. */
-  hands?: "flat";
+  /** With `hold`: only the left hand holds; the right goes where the pose puts it. */
+  oneHand?: true;
+  /** Open hands, rather than fists around a bar or handle: lying flat (a push-up), or "open", the
+   * palms facing where `palm` says (pressed together). */
+  hands?: "flat" | "open";
   /** The right palm, when it doesn't mirror the left's: one direction when it stays put while the
    * left works (a one-arm exercise), or a path like `palm`. Given like `palm`, x out to its own side. */
   palmR?: V | Demo["palm"];
@@ -4008,16 +4012,18 @@ const preacherCurlMachine: Demo = (() => {
   const out = norm(sub(arm!.mid, arm!.root));
   const under: V = norm([0, -out[2], out[1]]);
   const x = s.hip[0];
-  const a = add([x, arm!.root[1], arm!.root[2]], add(mul(out, 18), mul(under, 7)));
-  const b = add([x, arm!.mid[1], arm!.mid[2]], add(mul(out, -6), mul(under, 7)));
+  // Its top meets the chest and its slope the upper arms to just past the elbows, touching both
+  // without sinking in (Grant, 2026-12-23), measured on the drawn arms, which sit above the pose's.
+  const onPad = (along: number) => add([x, arm!.root[1], arm!.root[2]], add(mul(out, along), mul(under, -7.1)));
+  const [a, b] = [onPad(17), onPad(34)];
   return {
     ...fromKeys(keys),
     prop: "none",
     gear: [
       // The seat a little lower than usual: leaning onto the pad tips the pelvis down onto it.
       { kind: "bench", top: [x, s.hip[1] - BACK - 1.6, s.hip[2] - 6], size: [28, 34] },
-      beam(add(a, [0, 0, 2]), add(b, [0, 0, 2]), 50, 6), // a little forward: the belly sits between the arms
-      { kind: "block", at: [x, (b[1] - 3) / 2, b[2] + 5], size: [6, b[1] - 3, 6] },
+      beam(a, b, 50, 5),
+      { kind: "block", at: [x, (b[1] - 1) / 2, b[2] - 2], size: [6, b[1] - 1, 6] },
       // The handles' arms turn about pivots beside the elbows; drawn, they'd cut through the
       // shoulders at the top of the curl, so only the handles show.
       { kind: "lever", pivots: [add(arm!.mid, [12, 0, 0]), add(armR!.mid, [-12, 0, 0])], bare: true },
@@ -4821,6 +4827,306 @@ const leverageDecline: Demo = {
   ],
 };
 
+// --- Chest: imported push-ups (and a palm press) --------------------------------------------------
+const NASM_DECLINE_PUSH_UP = "NASM, Decline Push-Up: https://www.nasm.org/resource-center/exercise-library/decline-push-up";
+const SL_DECLINE_PUSH_UP = "StrengthLog, How to Do Decline Push-Up: https://www.strengthlog.com/decline-push-up/";
+const NASM_INCLINE_PUSH_UP = "NASM, Incline Push-Up: https://www.nasm.org/resource-center/exercise-library/incline-push-up";
+const SHRED_INCLINE_PUSH_UP = "University of Calgary (SHRED injuries), Incline push-ups: https://ucalgary.ca/shred-injuries/all-sports/ice-hockey/scap-push-ups";
+const PUREGYM_WIDE_PUSH_UP = "PureGym, How To Do Wide Grip Push Ups: https://puregym.com/exercises/chest/press-up/wide-grip-push-ups";
+const HEALTHLINE_WIDE_PUSH_UP = "Healthline, Wide Pushups: https://www.healthline.com/health/exercise-fitness/wide-pushups";
+const WORKOUTLABS_REVERSE_PUSH_UP = "WorkoutLabs, Reverse Grip Barbell Push Ups: https://workoutlabs.com/exercise-guide/reverse-grip-barbell-push-ups-press-ups/";
+const SUSSEX_BAR_PUSH_UP = "University of Sussex Sport, Olympic or Smith Machine Push Up: https://www.sussex.ac.uk/sport/documents/olympic-smith-machine-push-up.pdf";
+const FV_ONE_ARM_PUSH_UP = "Fitness Volt, Single Arm Push Up: https://fitnessvolt.com/one-arm-push-up/";
+const NASM_ARCHER = "NASM, Archer Push-Up: https://www.nasm.org/resource-center/exercise-library/archer-push-up";
+const PUREGYM_ARCHER = "PureGym, How To Do Archer Push Ups: https://www.puregym.com/exercises/chest/press-up/archer-push-ups/";
+const TRX_PUSH_UP = "TRX, How to Do a TRX Pushup: https://www.trxtraining.com/blogs/news/trx-push-up";
+const JEFIT_SQUEEZE = "JEFIT, Isometric Chest Press: https://www.jefit.com/exercises/849/Isometric-Chest-Squeeze";
+const GREATIST_ISOMETRIC = "Greatist, Isometric Exercises (prayer pose): https://greatist.com/move/isometric-exercises";
+
+interface PushUpSetup {
+  /** Each hand's distance from the middle. */
+  grip: number;
+  /** How high the hands are: the surface they lie on, or the middle of the bar or handles. */
+  hands?: number;
+  /** How high the box under the toes is. */
+  feet?: number;
+  /** Fists around a bar or handles, not hands lying flat. */
+  bar?: true;
+  /** The gap left between the chest and the hands' height at the bottom. */
+  gap: number;
+  /** Which part of the torso comes down between the hands (0 hips, 1 the top). */
+  touch?: number;
+  /** Each leg's angle out to its side. */
+  abd?: number;
+  /** How much nearer the shoulders the model's hands are held than the skeleton's: a closed fist
+   * reaches less far than the skeleton's, and a steep body stands further back on its toes. */
+  near?: number;
+  /** How far short of straight the arms stop at the top. */
+  slack?: number;
+  pole: V;
+}
+/** A push-up with the hands and feet anywhere: the bottom puts the chest at the hands, the top
+ * straightens the arms, and the body turns about the balls of the feet between them. */
+function pushUpFrom(o: PushUpSetup) {
+  const { grip, hands = 0, feet = 0, touch = 0.68, abd = 3 } = o;
+  const body = (lean: number, shift = 0): Pose => {
+    const legs = { ...PUSH_UP_LEGS, abd: abd + shift };
+    return { torso: lean, head: 0, arms: HANG_AT_SIDES, legs, legsR: { ...legs, abd: abd - shift } };
+  };
+  /** A point from the ball of the left foot, y from the floor. */
+  const fromBall = (s: Skeleton, v: V): V => add(sub(v, ballOf(s)), [0, BALL_UP + feet, 0]);
+  const solve = (tooHigh: (s: Skeleton) => boolean): number => {
+    let [lo, hi] = [25, 115];
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (tooHigh(bodyOf(body(mid)))) lo = mid;
+      else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  const chest = (s: Skeleton) => fromBall(s, onTorso(s, touch, CHEST + o.gap));
+  const bottom = solve((s) => chest(s)[1] > hands);
+  const low = bodyOf(body(bottom));
+  const middle = low.hip[0] - ballOf(low)[0];
+  const holdAt = (side: 1 | -1): V => [middle + side * grip, hands - (o.bar ? 0 : FLAT_HAND), chest(low)[2]];
+  const reach = (s: Skeleton) => len(sub(fromBall(s, s.arms[0]!.root), holdAt(1)));
+  const top = solve((s) => reach(s) > HANG - 0.14 - (o.slack ?? 0));
+  /** The pose at a lean, the body moved `shift` degrees of leg angle to its left. */
+  const at = (lean: number, shift = 0): Pose => {
+    const p = body(lean, shift);
+    const s = bodyOf(p);
+    const hand = (side: 1 | -1): ArmPlace => {
+      const v = inTorso(sub(add(holdAt(side), sub(ballOf(s), [0, BALL_UP + feet, 0])), s.hip), lean);
+      return { hand: side === 1 ? v : mirrorX(v), pole: o.pole };
+    };
+    return { ...p, arms: hand(1), armsR: hand(-1) };
+  };
+  const high = bodyOf(body(top));
+  const up = sub(fromBall(high, high.arms[0]!.root), holdAt(1));
+  const near = mul(norm([0, up[1], up[2]]), o.near ?? 0);
+  const z = holdAt(1)[2] + TOE_Z + near[2];
+  const y = hands + near[1];
+  return {
+    at,
+    top,
+    bottom,
+    /** Where the model's hands are (floor frame): the wrists of flat hands on `y`, or the bar. */
+    z,
+    y,
+    rep: {
+      ...fromKeys([at(top), at((top + bottom) / 2), at(bottom)]),
+      prop: "none" as const,
+      hold: [grip, y + (o.bar ? 0 : 5), z + (o.bar ? 0 : PALM_AHEAD)] as V,
+      toes: true as const,
+      ...(o.bar ? {} : { hands: "flat" as const }),
+      ...(feet ? { raise: feet } : {}),
+      palm: [
+        [0, -1, 0],
+        [0, -1, 0],
+      ] as [V, V],
+    },
+  };
+}
+const bodyLine = (s: Skeleton) => (hipBendOff(s) > 6 ? `hips ${f1(hipBendOff(s))}° out of line` : undefined);
+/** At the bottom: the chest within `gap` of the hands' height (their wrists, for flat hands). */
+const chestDown = (gap: number, flatHands = true) => (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const off = chestOf(s)[1] - s.arms[0]!.tip[1] - (flatHands ? FLAT_HAND : 0);
+  return off > gap ? `chest ${f1(off)} above the hands` : undefined;
+};
+const handsBetween = (lo: number, hi: number) => (s: Skeleton) => {
+  const w = gripHalf(s);
+  return w < lo || w > hi ? `hands ${f1(w)} from the middle` : undefined;
+};
+/** At the bottom, how far the upper arm points out from the body's sides. */
+const elbowsOut = (lo: number, hi: number) => (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const a = s.arms[0]!;
+  const d = sub(a.mid, a.root);
+  const out = (Math.atan2(Math.abs(dot(d, s.axes.x)), -dot(d, s.axes.y)) * 180) / Math.PI;
+  return out < lo || out > hi ? `elbows ${f1(out)}° out from the body` : undefined;
+};
+const straightAtTop = (s: Skeleton, t: number) => (t === 0 ? straightArms(s) : undefined);
+
+const BOX = 30; // 12 inches
+const declinePushUpAt = pushUpFrom({ grip: 26, feet: BOX, gap: 7, pole: [0.8, -0.7, -1] });
+const declinePushUp: Demo = {
+  ...declinePushUpAt.rep,
+  gear: [{ kind: "bench", top: [0, BOX, 1], size: [60, 42] }],
+  cues: [
+    { says: "Hands on the floor a little wider than your shoulders, feet up on a low box or bench.", source: NASM_DECLINE_PUSH_UP, check: handsBetween(22, 30) },
+    { says: "Make a straight line from head to feet, stomach braced.", source: SL_DECLINE_PUSH_UP, check: bodyLine },
+    { says: "Lower until your chest nearly touches the floor, elbows about 45° from your body.", source: NASM_DECLINE_PUSH_UP, check: (s, t) => chestDown(10)(s, t) ?? elbowsOut(35, 65)(s, t) },
+    { says: "Push back up until your arms are straight.", source: SL_DECLINE_PUSH_UP, check: straightAtTop },
+    { says: "Don't let your hips sag.", source: NASM_DECLINE_PUSH_UP },
+  ],
+};
+
+const PUSH_UP_BENCH = 45;
+const inclinePushUpAt = pushUpFrom({ grip: 25, hands: PUSH_UP_BENCH, gap: 2, near: 2.5, abd: 0, pole: [0.8, -0.7, -1] });
+const inclinePushUp: Demo = {
+  ...inclinePushUpAt.rep,
+  gear: [{ kind: "bench", top: [0, inclinePushUpAt.y, inclinePushUpAt.z + 14], size: [110, 32] }],
+  cues: [
+    { says: "Hands on the edge of a bench, a little wider than your shoulders, toes on the floor.", source: NASM_INCLINE_PUSH_UP, check: handsBetween(22, 30) },
+    { says: "Make a straight line from head to ankles.", source: SHRED_INCLINE_PUSH_UP, check: bodyLine },
+    { says: "Lower your chest to the edge of the bench, elbows about 45° from your body.", source: SHRED_INCLINE_PUSH_UP, check: (s, t) => chestDown(6)(s, t) ?? elbowsOut(35, 65)(s, t) },
+    { says: "Tuck your chin and keep your neck long, in line with your back.", source: SHRED_INCLINE_PUSH_UP },
+  ],
+};
+
+/** A fixed bar at waist height across two posts, to push up from. */
+const PUSH_UP_BAR = 75;
+const pushUpBar = ({ y, z }: { y: number; z: number }): Gear[] => [
+  { kind: "block", at: [0, y, z], size: [130, 3, 3] },
+  ...[63, -63].map((x): Gear => ({ kind: "block", at: [x, 60, z], size: [5, 120, 5] })),
+];
+const wideInclineAt = pushUpFrom({ grip: 38, hands: PUSH_UP_BAR, bar: true, gap: 6.5, near: 6, abd: 0, pole: [1, -0.25, -0.8] });
+const wideInclinePushUp: Demo = {
+  ...wideInclineAt.rep,
+  gear: pushUpBar(wideInclineAt),
+  palm: [
+    [0, -0.8, -0.6],
+    [0, -0.8, -0.6],
+  ],
+  cues: [
+    { says: "Hold a fixed bar well wider than your shoulders, feet back so your body leans.", source: PUREGYM_WIDE_PUSH_UP, check: handsBetween(32, 46) },
+    { says: "Keep your back straight and your head still, in one line with your legs.", source: SUSSEX_BAR_PUSH_UP, check: bodyLine },
+    { says: "Bend your elbows out to the sides and lower your chest to the bar.", source: PUREGYM_WIDE_PUSH_UP, check: (s, t) => chestDown(6, false)(s, t) ?? elbowsOut(55, 90)(s, t) },
+    { says: "Control the way down, then push until your arms are straight.", source: PUREGYM_WIDE_PUSH_UP, check: straightAtTop },
+  ],
+};
+const reverseInclineAt = pushUpFrom({ grip: 20, hands: PUSH_UP_BAR, bar: true, gap: 5, near: 4.5, slack: 1, abd: 0, touch: 0.55, pole: [0.25, -1, -0.8] });
+const reverseInclinePushUp: Demo = {
+  ...reverseInclineAt.rep,
+  gear: pushUpBar(reverseInclineAt),
+  palm: [
+    [0, 0.8, 0.6],
+    [0, 0.8, 0.6],
+  ],
+  cues: [
+    { says: "Hold a fixed bar underhand, and check it can't roll or slide.", source: WORKOUTLABS_REVERSE_PUSH_UP },
+    { says: "Keep your back straight and your head still, in one line with your legs.", source: SUSSEX_BAR_PUSH_UP, check: bodyLine },
+    { says: "Lower slowly until your chest barely touches the bar, elbows passing close to your ribs.", source: WORKOUTLABS_REVERSE_PUSH_UP, check: (s, t) => chestDown(9, false)(s, t) ?? elbowsOut(0, 35)(s, t) },
+    { says: "Push back up by squeezing your chest.", source: WORKOUTLABS_REVERSE_PUSH_UP },
+  ],
+};
+
+const widePushUpAt = pushUpFrom({ grip: 40, gap: 6, touch: 0.74, pole: [1, -0.25, -1] });
+const widePushUp: Demo = {
+  ...widePushUpAt.rep,
+  cues: [
+    { says: "Hands wider than your shoulders, fingers forward or turned out a little.", source: HEALTHLINE_WIDE_PUSH_UP, check: handsBetween(32, 46) },
+    { says: "Keep a straight line from head to heels: hips neither sagging nor pointing up.", source: HEALTHLINE_WIDE_PUSH_UP, check: bodyLine },
+    { says: "Bend your elbows out to the sides and lower your chest close to the floor.", source: PUREGYM_WIDE_PUSH_UP, check: (s, t) => chestDown(9)(s, t) ?? elbowsOut(55, 90)(s, t) },
+    { says: "Control the way down, then push until your arms are straight.", source: PUREGYM_WIDE_PUSH_UP, check: straightAtTop },
+  ],
+};
+
+const singlePushUpAt = pushUpFrom({ grip: 20, gap: 9, abd: 17, pole: [0.8, -0.7, -1] });
+/** The free hand rests in the small of the back. */
+const behindBack = (p: Pose): Pose => ({ ...p, armsR: { hand: [1, 5, -12.5], pole: [1, -0.4, 0.1] } });
+const singleArmPushUp: Demo = {
+  ...singlePushUpAt.rep,
+  ...fromKeys([singlePushUpAt.top, (singlePushUpAt.top + singlePushUpAt.bottom) / 2, singlePushUpAt.bottom].map((l) => behindBack(singlePushUpAt.at(l)))),
+  oneHand: true,
+  oneSide: true,
+  viewFrom: "left",
+  palmR: [0, 1, 0],
+  cues: [
+    {
+      says: "Set your feet wide apart, for a steadier base.",
+      source: FV_ONE_ARM_PUSH_UP,
+      check: (s) => (len(sub(s.legs[0]!.end, s.legs[1]!.end)) < 50 ? "feet close together" : undefined),
+    },
+    { says: "Put your free arm behind your back.", source: FV_ONE_ARM_PUSH_UP },
+    { says: "Keep your body straight, without letting your hips sink.", source: FV_ONE_ARM_PUSH_UP },
+    {
+      says: "Lower until your upper arm is about level with the floor, elbow about 45° from your body.",
+      source: FV_ONE_ARM_PUSH_UP,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        const up = (Math.asin((a.mid[1] - a.root[1]) / BODY.upperArm) * 180) / Math.PI;
+        return up < -20 ? `upper arm still ${f1(-up)}° below level` : elbowsOut(30, 65)(s, t);
+      },
+    },
+    { says: "Build up to about 20 good two-arm push-ups first.", source: FV_ONE_ARM_PUSH_UP },
+  ],
+};
+
+// Side to side: low over one hand, up through the middle, low over the other.
+const wiperAt = pushUpFrom({ grip: 52, gap: 8, touch: 0.74, abd: 0, slack: 5, pole: [1, -0.4, -1] });
+const WIPER_SHIFT = 9;
+const isometricWipers: Demo = {
+  ...wiperAt.rep,
+  ...fromKeys([wiperAt.at(wiperAt.bottom, WIPER_SHIFT), wiperAt.at(wiperAt.top), wiperAt.at(wiperAt.bottom, -WIPER_SHIFT)]),
+  cues: [
+    { says: "Start in a push-up with your hands wider than your shoulders, and leave them there.", source: PUREGYM_ARCHER, check: handsBetween(40, 56) },
+    {
+      says: "Shift your weight to one side and lower over that hand: that elbow bends, the other arm stays nearly straight.",
+      source: NASM_ARCHER,
+      check: (s, t) => {
+        if (t !== 0 && t !== 1) return undefined;
+        const bend = (i: number) => deg(sub(s.arms[i]!.mid, s.arms[i]!.root), sub(s.arms[i]!.tip, s.arms[i]!.mid));
+        const [low, far] = t === 0 ? [bend(1), bend(0)] : [bend(0), bend(1)];
+        return low < 80 || far > 50 ? `elbows bent ${f1(low)}° and ${f1(far)}°` : undefined;
+      },
+    },
+    { says: "Push up through the bent arm, then go down to the other side.", source: PUREGYM_ARCHER },
+    { says: "Keep a straight line from head to heels, without twisting.", source: NASM_ARCHER, check: (s) => (hipBendOff(s) > 13 ? `hips ${f1(hipBendOff(s))}° out of line` : undefined) },
+  ],
+};
+
+const STRAP_HANDLES = 15;
+const suspendedAt = pushUpFrom({ grip: 30, hands: STRAP_HANDLES, bar: true, gap: 0, near: 6, abd: 0, touch: 0.74, pole: [0.8, -0.7, -1] });
+const suspendedPushUp: Demo = {
+  ...suspendedAt.rep,
+  // Two straps from the top of a rack, clear of the arms, its posts ahead of the head.
+  gear: ([1, -1] as const).map((side): Gear => ({ kind: "cable", pulley: [side * 64, 195, suspendedAt.z + 45], grip: side === 1 ? "left" : "right", stack: [0, 0, 1], post: 100 })),
+  palm: [
+    [0, -0.3, -1],
+    [0, -0.3, -1],
+  ],
+  cues: [
+    { says: "Hold the handles about shoulder width apart, wrists straight, straps fully let out from a sturdy anchor.", source: TRX_PUSH_UP, check: handsBetween(16, 32) },
+    { says: "Keep your head, neck and back in one line, on the balls of your feet.", source: TRX_PUSH_UP, check: bodyLine },
+    { says: "Lower until your chest is between your hands, elbows about 45° from your body.", source: TRX_PUSH_UP, check: (s, t) => chestDown(4, false)(s, t) ?? elbowsOut(35, 65)(s, t) },
+    { says: "Press back up without swinging or letting your hips sag.", source: TRX_PUSH_UP },
+  ],
+};
+
+const squeezePose: Pose = {
+  torso: 0,
+  head: 0,
+  legs: { flex: 0, abd: 4, knee: 0, ankle: 0 },
+  arms: { hand: [-1.8, BODY.torso * 0.58, 36], pole: [1, -0.5, -0.3] },
+};
+const isometricSqueeze: Demo = {
+  start: squeezePose,
+  end: squeezePose,
+  prop: "none",
+  hands: "open",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Bend your arms to about 90° in front of your chest, palms together.",
+      source: JEFIT_SQUEEZE,
+      check: (s) => {
+        const a = s.arms[0]!;
+        const bend = deg(sub(a.mid, a.root), sub(a.tip, a.mid));
+        return bend < 75 || bend > 105 ? `elbows bent ${f1(bend)}°` : undefined;
+      },
+    },
+    { says: "Press your hands into each other until your chest tightens, and hold 15 to 30 seconds.", source: JEFIT_SQUEEZE },
+    { says: "Keep your shoulders down and level.", source: GREATIST_ISOMETRIC },
+    { says: "Keep breathing: don't hold your breath.", source: GREATIST_ISOMETRIC },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -4975,6 +5281,17 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Decline Smith Press": smithDeclinePress,
     "Leverage Incline Chest Press": leverageIncline,
     "Leverage Decline Chest Press": leverageDecline,
+  },
+  "chest-push-ups": {
+    "Decline Push-Up": declinePushUp,
+    "Incline Push-Up": inclinePushUp,
+    "Wide Incline Push-Up": wideInclinePushUp,
+    "Reverse-Grip Incline Push-Up": reverseInclinePushUp,
+    "Wide Push-Up": widePushUp,
+    "Single-Arm Push-Up": singleArmPushUp,
+    "Isometric Wipers": isometricWipers,
+    "Suspended Push-Up": suspendedPushUp,
+    "Isometric Chest Squeeze": isometricSqueeze,
   },
 };
 

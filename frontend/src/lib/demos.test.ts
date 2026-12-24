@@ -26,7 +26,7 @@ function outOfLimits(p: Pose): string[] {
   const within = (what: string, v: number, lo: number, hi: number) => {
     if (!(v >= lo && v <= hi)) bad.push(`${what} ${v}`);
   };
-  within("torso", p.torso, -110, 95); // past -90: head down on a decline bench
+  within("torso", p.torso, -110, 105); // past 90 either way: head down, on a decline bench or with the feet up
   within("head", p.head, -50, 45);
   if (!Array.isArray(p.legs.ankle)) {
     const l = p.legs as LegAngles;

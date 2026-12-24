@@ -4,7 +4,7 @@
 // and a tester found the push-up's feet under the floor).
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { DEMOS, type Demo } from "./demos";
+import { DEMOS, type Demo, type Gear } from "./demos";
 import { clashes, type Clashes, type Overlap } from "./mannequin";
 
 const MOMENTS = Array.from({ length: 11 }, (_, i) => i / 10);
@@ -53,6 +53,31 @@ describe("the clash checks", () => {
     expect(worst(check(through).body, MAX_BODY)).toMatch(/(hand|forearm)[LR] .* into torso/);
     const back: Demo = { ...demo, gear: [{ kind: "block", at: [-17, 110, 0], size: [20, 20, 20] }] };
     expect(worst(check(back).gear, MAX_GEAR)).toMatch(/^gear/);
+  });
+  it.each(["shoulders", "hips"] as const)("rest the upper arms and chest on the preacher machine's pad (%s)", async (shape) => {
+    // Grant, 2026-12-23: they should touch it, not go through it. Moved 1.5 cm nearer, it
+    // reaches both.
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
+    const demo = DEMOS["Preacher Curl Machine"]!;
+    const pad = demo.gear!.find((g) => g.kind === "block")!;
+    if (pad.kind !== "block") throw new Error("no pad");
+    const slope = (pad.tilt! * Math.PI) / 180;
+    const [up, back] = [[Math.cos(slope), Math.sin(slope)], [Math.sin(slope), -Math.cos(slope)]];
+    const into = (dx: number, w: number, [y, z]: number[]) =>
+      check({ ...demo, gear: [{ ...pad, at: [pad.at[0] + dx, pad.at[1] + 1.5 * y!, pad.at[2] + 1.5 * z!], size: [w, pad.size[1], pad.size[2]] }] }).gear(0, 0)?.into;
+    expect(check(demo).gear(0, 0)?.depth ?? 0).toBeLessThan(1);
+    expect(into(18, 14, up!)).toMatch(/^upper_arm/);
+    expect(into(0, 22, back!)).toMatch(/^spine/);
+  });
+  it("catch a thin square bar through the chest, between the skin's points", async () => {
+    // Grant, 2026-12-23: the wide incline push-up's bar ran 4.6 cm into the chest and passed, since
+    // only round bars were checked along their length.
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, "shoulders");
+    const demo = DEMOS["Wide Incline Push-Up"]!;
+    const nearer = (g: Gear): Gear => (g.kind === "block" ? { ...g, at: [g.at[0], g.at[1] + 4, g.at[2] - 3] } : g);
+    expect(worst(check({ ...demo, gear: demo.gear!.map(nearer) }).gear, MAX_GEAR)).toMatch(/^gear .* into spine/);
   });
   it("only excuse demos that exist", () => {
     expect(Object.keys(RESTS).filter((n) => !DEMOS[n])).toEqual([]);
