@@ -77,6 +77,13 @@ describe("exercise demos", () => {
     const wrong = oneArm.filter(([, d]) => both.has(d.prop) || (d.gear ?? []).some((g) => g.kind === "cable" && g.grip !== "left"));
     expect(wrong.map(([name]) => name)).toEqual([]);
   });
+  it("never put a straight cable bar through hands whose palms face each other", () => {
+    // It would run through the fists crossways: that grip needs the V-handle.
+    const wrong = Object.entries(DEMOS).filter(
+      ([, d]) => (d.gear ?? []).some((g) => g.kind === "cable" && g.grip === "bar") && d.palm?.some((p) => Math.abs(p[0]) > 0.7 * Math.hypot(...p)),
+    );
+    expect(wrong.map(([name]) => name)).toEqual([]);
+  });
   it("list as steps only only catalog exercises without a demo", () => {
     for (const name of Object.keys(STEPS_ONLY)) {
       expect(names.has(name), name).toBe(true);

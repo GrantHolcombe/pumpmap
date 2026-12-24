@@ -36,9 +36,10 @@ export type Gear =
    * the cable running to what the hands hold: a rope (default), a bar between the hands, or one
    * handle in the left or right hand. `post`: a slim upright instead of the weight stack, for a
    * pulley in front of the figure, so the front view still shows the body; a number stands it that
-   * far from the pulley, a boom joining them (a lat pulldown's). `rope`: how long the
+   * far from the pulley, a boom joining them (a lat pulldown's). `grip: "v"`: two handles held palms
+   * facing, joined where the cable clips on. `rope`: how long the
    * rope's two tails are (default 14), so they part around the head when held beside it. */
-  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "left" | "right"; stack?: V; post?: boolean | number; rope?: number }
+  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "v" | "left" | "right"; stack?: V; post?: boolean | number; rope?: number }
   /** A wall, its face at z, `height` tall (default 190). `from`: drawn only above that height
    * (a target high on a wall in front, so the front view still sees the body). */
   | { kind: "wall"; z: number; height?: number; from?: number }
@@ -2747,7 +2748,7 @@ const seatedCableRow: Demo = {
   end: seatedRowEnd,
   prop: "none",
   gear: [
-    { kind: "cable", pulley: nearHips(seatedRowStart, 22, 110), grip: "bar", stack: [0, 0, 1], post: true },
+    { kind: "cable", pulley: nearHips(seatedRowStart, 22, 110), grip: "v", stack: [0, 0, 1], post: true },
     seat(seatedRowStart),
     { kind: "block", at: [nearHips(seatedRowStart, 0, 0)[0], 12, 11], size: [44, 24, 4] },
   ],
@@ -5441,6 +5442,248 @@ const chestPass: Demo = {
   ],
 };
 
+// --- Back: imported pulldowns and cable work ---------------------------------------------------
+
+const SL_CLOSE_PULLDOWN = "StrengthLog, Close-Grip Lat Pulldown: https://www.strengthlog.com/close-grip-lat-pulldown/";
+const SL_NEUTRAL_PULLDOWN = "StrengthLog, Neutral Close-Grip Lat Pulldown: https://www.strengthlog.com/neutral-close-grip-lat-pulldown/";
+const BARBEND_REVERSE_PULLDOWN = "BarBend, Reverse-Grip Lat Pulldown: https://barbend.com/reverse-grip-lat-pulldown/";
+const PUREGYM_ONE_ARM_PULLDOWN = "PureGym, Single Arm Lat Pulldown: https://www.puregym.com/exercises/back/lat-exercises/single-arm-lat-pulldown/";
+const LEGION_ONE_ARM_PULLDOWN = "Legion, Single-Arm Lat Pulldown: https://legionathletics.com/single-arm-lat-pulldown/";
+const AX_STRAIGHT_ARM = "ATHLEAN-X, Straight Arm Pulldown: https://learn.athleanx.com/articles/back-for-men/how-to-do-a-straight-arm-pulldown";
+const SWEAT_ONE_ARM_ROW = "Sweat, Single-Arm Seated Cable Row: https://sweat.com/exercises/single-arm-seated-cable-row";
+const FV_KNEELING_ROW = "Fitness Volt, Kneeling High Pulley Row: https://fitnessvolt.com/substitute-exercises/kneeling-high-pulley-row-alternatives";
+const ACE_HIGH_ROW = "ACE, High Row: https://www.acefitness.org/resources/everyone/exercise-library/336/high-row";
+const FV_CABLE_SHRUG = "Fitness Volt, Cable Shrug: https://fitnessvolt.com/how-to-do-the-cable-shrug/";
+const PUREGYM_CABLE_UPRIGHT_ROW = "PureGym, Cable Upright Row: https://www.puregym.com/exercises/arms-and-shoulders/upright-rows/cable-upright-row/";
+
+/** Keyframes of the hands moving in a straight line, spaced so the arm turns evenly: `lowerBar` spaces them
+ * by the elbow's bend, which swings the upper arms down in a rush at the end of a narrow pull. */
+function evenArms(base: Pose, from: ArmPlace, to: ArmPlace, steps = 8): Pose[] {
+  const at = (k: number): Pose => ({ ...base, arms: { hand: lerpV(from.hand, to.hand, k), pole: lerpV(from.pole, to.pole, k) } });
+  const n = 200;
+  const turned = [0];
+  let last = skeleton(at(0)).dirs;
+  for (let i = 1; i <= n; i++) {
+    const next = skeleton(at(i / n)).dirs;
+    turned.push(turned[i - 1]! + Math.max(deg(last["upper_arm.L"]!, next["upper_arm.L"]!), deg(last["forearm.L"]!, next["forearm.L"]!)));
+    last = next;
+  }
+  return Array.from({ length: steps + 1 }, (_, i) => at(turned.findIndex((a) => a >= (turned[n]! * i) / steps - 1e-9) / n));
+}
+/** A pulldown to the upper chest with the hands `half` from the middle, `palm` the way they face. */
+function pulldownWith(half: number, palm: V, bottom: V, pole: V, grip: "bar" | "v" = "bar"): Omit<Demo, "cues"> {
+  const top: Pose = { ...PULLDOWN, arms: overShoulder(-12, half, [0.6, -0.3, 1]) };
+  return {
+    ...fromKeys(evenArms(top, top.arms as ArmPlace, { hand: bottom, pole })),
+    prop: "none",
+    gear: [seat(top), { kind: "pad", on: "thighs" }, { kind: "cable", pulley: nearHips(top, 222, 4), grip, stack: [1, 0, 0], post: 75 }],
+    palm: [palm, palm],
+  };
+}
+/** The bar below the chin at the bottom, close in front of the chest. */
+const barAtChest = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  if (barAt(s)[1] > chinOf(s)[1]) return `bar ${f1(barAt(s)[1] - chinOf(s)[1])} above the chin`;
+  const out = handAlong(s).out;
+  return out > CHEST + 9 ? `bar ${f1(out - CHEST)} in front of the chest` : undefined;
+};
+const straightAtStart = (s: Skeleton, t: number) => (t === 0 ? straightArms(s) : undefined);
+
+const closeGripPulldown: Demo = {
+  ...pulldownWith(13, [0, 0, 1], [13, 43, 20], [0.8, -1, -0.2]),
+  cues: [
+    { says: "Sit with your thighs under the pad and grip the bar overhand, hands closer than your shoulders.", source: SL_CLOSE_PULLDOWN, check: handsBetween(8, 17) },
+    { says: "Keep your chest up and look at the bar.", source: SL_CLOSE_PULLDOWN },
+    { says: "Pull the bar down until it's below your chin or touches your upper chest.", source: SL_CLOSE_PULLDOWN, check: barAtChest },
+    { says: "Let it back up slowly until your arms are straight.", source: SL_CLOSE_PULLDOWN, check: straightAtStart },
+  ],
+};
+const underhandPulldown: Demo = {
+  ...pulldownWith(15, [0, 0, -1], [15, 42, 20], [0.35, -1, -0.5]),
+  cues: [
+    { says: "Grip the bar with your palms facing you, hands a little closer than your shoulders.", source: BARBEND_REVERSE_PULLDOWN, check: handsBetween(10, 18) },
+    { says: "Sit tall, leaning back only slightly to clear your chin.", source: BARBEND_REVERSE_PULLDOWN, check: (s) => leanAt(0, -20, 0, "at the top")(s, 0) },
+    { says: "Drive your elbows down and slightly back to bring the bar to your chest.", source: BARBEND_REVERSE_PULLDOWN, check: barAtChest },
+    { says: "Pull with your back, not your forearms, and don't swing backward.", source: BARBEND_REVERSE_PULLDOWN },
+    { says: "Control the bar on the way up and let your lats stretch at the top.", source: BARBEND_REVERSE_PULLDOWN, check: straightAtStart },
+  ],
+};
+const vBarPulldown: Demo = {
+  ...pulldownWith(7, [-1, 0, 0], [7, 41, 21], [0.7, -1, -0.3], "v"),
+  cues: [
+    { says: "Attach a V-bar and hold it with your palms facing each other, thighs under the pad.", source: SL_NEUTRAL_PULLDOWN, check: handsBetween(4, 10) },
+    { says: "Keep your chest up and look at the handle.", source: SL_NEUTRAL_PULLDOWN },
+    { says: "Pull it down until it's below your chin or touches your upper chest.", source: SL_NEUTRAL_PULLDOWN, check: barAtChest },
+    { says: "Let it back up slowly until your arms are straight.", source: SL_NEUTRAL_PULLDOWN, check: straightAtStart },
+  ],
+};
+
+// One arm: a single handle over the working (left) shoulder; the other hand rests on the thigh.
+const oneArmPulldownTop: Pose = { ...PULLDOWN, torso: -8, head: -8, arms: overShoulder(-8, 20, [0.6, -0.3, 1]), armsR: { hand: [12, -6, 26], pole: [0.5, -0.3, -1] } };
+const oneArmPulldown: Demo = {
+  ...fromKeys(evenArms(oneArmPulldownTop, oneArmPulldownTop.arms as ArmPlace, { hand: [21, 42, 14], pole: [0.5, -1, -0.4] })),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  gear: [seat(oneArmPulldownTop), { kind: "pad", on: "thighs" }, { kind: "cable", pulley: nearHips(oneArmPulldownTop, 222, 4, 20), grip: "left", stack: [1, 0, 0], post: 60 }],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  palmR: [0, -1, 0],
+  cues: [
+    { says: "Hold a single handle in one hand and sit with your thighs snug under the pad.", source: PUREGYM_ONE_ARM_PULLDOWN },
+    { says: "Start with your arm straight overhead, chest up, so your lat gets a full stretch.", source: LEGION_ONE_ARM_PULLDOWN, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    {
+      says: "Drive your elbow back and down toward your back pocket until the handle passes your chin.",
+      source: PUREGYM_ONE_ARM_PULLDOWN,
+      check: (s, t) => (t === 1 && s.arms[0]!.tip[1] > chinOf(s)[1] ? "handle above the chin" : undefined),
+    },
+    {
+      says: "Keep the handle in line with your shoulder, not swinging out wide.",
+      source: LEGION_ONE_ARM_PULLDOWN,
+      check: (s) => (Math.abs(s.arms[0]!.tip[0] - s.arms[0]!.root[0]) > 8 ? "handle out of line with the shoulder" : undefined),
+    },
+    { says: "Don't let the weight twist or swing your body: go lighter if it does.", source: PUREGYM_ONE_ARM_PULLDOWN },
+    { says: "Finish one side, then switch.", source: LEGION_ONE_ARM_PULLDOWN },
+  ],
+};
+
+const ropeSapKeys = sweep(sapPose(118), [-0.14, 0.5, 0.86], [0.08, -1, 0.22], 61, [1, -0.3, -0.5]);
+const ropeStraightArmPulldown: Demo = {
+  ...fromKeys(ropeSapKeys),
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(ropeSapKeys[0]!, 205, 100), stack: [0, 0, 1], post: true }],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Set a rope on the highest pulley and hold it with your palms facing each other.", source: AX_STRAIGHT_ARM },
+    {
+      says: "Step back until the cable is tight, knees soft, and hinge slightly forward at your hips.",
+      source: AX_STRAIGHT_ARM,
+      check: (s) => (leanOf(s) < 10 || leanOf(s) > 35 ? `torso ${f1(leanOf(s))}° forward` : kneeBend(s) < 5 ? "knees straight" : undefined),
+    },
+    {
+      says: "With your arms nearly straight, sweep the rope down to the front of your thighs.",
+      source: AX_STRAIGHT_ARM,
+      check: (s, t) => straightArms(s) ?? (t === 1 && barToLeg(s) > 18 ? `hands ${f1(barToLeg(s))} in front of the thighs` : undefined),
+    },
+    { says: "Part the ends of the rope at the bottom.", source: AX_STRAIGHT_ARM, check: (s, t) => (t === 1 && gripHalf(s) < 16 ? "hands together at the bottom" : undefined) },
+    { says: "Guide the weight back up slowly and feel your lats stretch.", source: AX_STRAIGHT_ARM },
+  ],
+};
+
+// One-arm seated row: the seated row's seat and footplate, one handle in the left hand.
+const REST_ON_THIGH: ArmPlace = { hand: [12, 1, 32], pole: [0.5, -0.4, -1] };
+const oneArmRowPose = (torso: number, arms: ArmPlace): Pose => ({ ...seatedRowPose(torso, arms), armsR: REST_ON_THIGH });
+const oneArmRowStart = oneArmRowPose(3, reachAlong([-0.1, -0.34, 1], [0.4, -0.5, -1]));
+const oneArmCableRow: Demo = {
+  ...fromKeys(lowerBar(oneArmRowStart, oneArmRowStart.arms as ArmPlace, { hand: [18.5, 17, 12], pole: [0.1, -0.3, -1] })),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  gear: [
+    { kind: "cable", pulley: nearHips(oneArmRowStart, 32, 110, 8), grip: "left", stack: [0, 0, 1], post: true },
+    seat(oneArmRowStart),
+    { kind: "block", at: [nearHips(oneArmRowStart, 0, 0)[0], 12, 11], size: [44, 24, 4] },
+  ],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  palmR: [0, -1, 0],
+  cues: [
+    { says: "Sit with both feet on the footplates and hold a single handle, palm facing in, arm straight.", source: SWEAT_ONE_ARM_ROW, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    { says: "Keep your chest up and don't let your body turn: if it twists, the weight's too heavy.", source: SWEAT_ONE_ARM_ROW, check: (s) => (leanOf(s) > 10 ? `torso ${f1(leanOf(s))}° off upright` : undefined) },
+    {
+      says: "Pull the handle toward your hip on the same side, elbow close to your body.",
+      source: SWEAT_ONE_ARM_ROW,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        return a.mid[2] > a.root[2] ? "elbow not behind the shoulder" : a.mid[0] - a.root[0] > 14 ? "elbow out from the body" : undefined;
+      },
+    },
+    { says: "Return with control, without letting the cable pull your arm forward.", source: SWEAT_ONE_ARM_ROW },
+  ],
+};
+
+const kneelRowPose = (arms: ArmPlace): Pose => ({ torso: -4, head: -4, hip: KNEEL_HIP, legs: KNEEL_LEGS, arms });
+const kneelRowStart = kneelRowPose(reachAlong([-0.2, 0.62, 1], [1, -0.4, -0.2]));
+const kneelingHighRow: Demo = {
+  ...fromKeys(lowerBar(kneelRowStart, kneelRowStart.arms as ArmPlace, { hand: [15, 45, 21], pole: [1, -0.35, -0.5] })),
+  prop: "none",
+  ground: true,
+  gear: [{ kind: "cable", pulley: nearHips(kneelRowStart, 185, 125), stack: [0, 0, 1], post: true }],
+  palm: [
+    [0, -1, 0.5],
+    [0, -1, 0.5],
+  ],
+  cues: [
+    {
+      says: "Fix a rope to a pulley above head height and kneel a couple of feet away, arms straight out in front.",
+      source: FV_KNEELING_ROW,
+      check: (s, t) => (kneeBend(s) < 70 ? "not kneeling" : straightAtStart(s, t)),
+    },
+    { says: "Lift your chest before you pull.", source: ACE_HIGH_ROW },
+    {
+      says: "Pull the rope to your upper chest, elbows out.",
+      source: FV_KNEELING_ROW,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const { up, out } = handAlong(s);
+        if (up < 36 || up > 52 || out > CHEST + 12) return `hands ${f1(up)} up the torso, ${f1(out)} out`;
+        return elbowsBetween(1, 40, 95)(s, t);
+      },
+    },
+    { says: "Pause briefly, then straighten your arms slowly.", source: FV_KNEELING_ROW },
+  ],
+};
+
+const cableShrug: Demo = {
+  start: barbellShrug.start,
+  end: barbellShrug.end,
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(barbellShrug.start, 12, 45), grip: "bar", stack: [0, 0, 1], post: true }],
+  palm: barbellShrug.palm,
+  cues: [
+    { says: "Fix a bar to the low pulley and hold it at about shoulder width, standing upright.", source: FV_CABLE_SHRUG, check: (s) => handsBetween(16, 30)(s) ?? (leanOf(s) > 5 ? "leaning" : undefined) },
+    {
+      says: "Shrug your shoulders up and squeeze for a second at the top.",
+      source: FV_CABLE_SHRUG,
+      check: (s, t) => (t === 1 && shrugOf(s) < SHRUG - 0.5 ? `shoulders up only ${f1(shrugOf(s))}` : straightArms(s)),
+    },
+    { says: "Don't push with your legs.", source: FV_CABLE_SHRUG, check: (s) => (kneeBend(s) > 12 ? "knees bent" : undefined) },
+    { says: "Lower until you feel a slight stretch in your traps.", source: FV_CABLE_SHRUG },
+  ],
+};
+
+const uprightRowBase: Pose = { torso: 0, head: 0, legs: CURL_LEGS, arms: ARMS_LATER };
+/** Hands just inside the shoulders, up the front of the body, the elbows leading out to the sides. */
+const uprightRowKeys = lowerBar(uprightRowBase, { hand: [16, -14, 15], pole: [1, 0.2, -0.3] }, { hand: [16, 31, 17], pole: [1, 0.35, 0.1] });
+const elbowsUpToShoulders = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const e = s.arms[0]!.mid[1] - s.arms[0]!.root[1];
+  return Math.abs(e) > 7 ? `elbows ${f1(e)} from shoulder height` : undefined;
+};
+const cableUprightRow: Demo = {
+  ...fromKeys(uprightRowKeys),
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(uprightRowKeys[0]!, 12, 38), grip: "bar", stack: [0, 0, 1], post: true }],
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Fix a straight bar to the lowest pulley, stand close and hold it palms down.", source: PUREGYM_CABLE_UPRIGHT_ROW },
+    { says: "Lift the bar close to your body, your elbows going out to the sides.", source: PUREGYM_CABLE_UPRIGHT_ROW, check: (s) => (handAlong(s).out > CHEST + 8 ? `bar ${f1(handAlong(s).out)} in front of the body` : undefined) },
+    { says: "Stop at mid-chest or shoulder height, whichever your shoulders are happy with.", source: PUREGYM_CABLE_UPRIGHT_ROW, check: elbowsUpToShoulders },
+    { says: "Stay upright and lower it slowly.", source: PUREGYM_CABLE_UPRIGHT_ROW, check: (s) => (leanOf(s) > 5 ? "leaning" : undefined) },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -5620,6 +5863,17 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Plyo Push-Up": plyoPushUp,
     "Medicine Ball Chest Pass": chestPass,
   },
+  "back-pulldowns-cables": {
+    "Close-Grip Lat Pulldown": closeGripPulldown,
+    "Underhand Cable Pulldown": underhandPulldown,
+    "V-Bar Pulldown": vBarPulldown,
+    "One-Arm Lat Pulldown": oneArmPulldown,
+    "Rope Straight-Arm Pulldown": ropeStraightArmPulldown,
+    "Seated One-Arm Cable Row": oneArmCableRow,
+    "Kneeling High Pulley Row": kneelingHighRow,
+    "Cable Shrug": cableShrug,
+    "Cable Upright Row": cableUprightRow,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -5685,4 +5939,36 @@ export const STEPS_ONLY: Record<string, string> = {
   "Rowing Machine": "cardio",
   "Stair Climber": "cardio",
   "Ski Erg": "cardio",
+  "Alternating Kettlebell Row": "obscure, or close to one with a demo",
+  "Bent-Arm Barbell Pullover": "obscure, or close to one with a demo",
+  "Bent-Over One-Arm Long Bar Row": "obscure, or close to one with a demo",
+  "Bodyweight Mid Row": "obscure, or close to one with a demo",
+  "Cable Incline Pushdown": "obscure, or close to one with a demo",
+  "Calf-Machine Shoulder Shrug": "obscure, or close to one with a demo",
+  "Deadlift with Bands": "obscure, or close to one with a demo",
+  "Elevated Cable Row": "obscure, or close to one with a demo",
+  "Full-Range Lat Pulldown": "obscure, or close to one with a demo",
+  "Gironda Sternum Chin-Up": "obscure, or close to one with a demo",
+  "Incline Bench Pull": "obscure, or close to one with a demo",
+  "London Bridges": "obscure, or close to one with a demo",
+  "Lying Cambered Barbell Row": "obscure, or close to one with a demo",
+  "Middle Back Shrug": "obscure, or close to one with a demo",
+  "Mixed-Grip Chin-Up": "obscure, or close to one with a demo",
+  "One-Arm Chin-Up": "obscure, or close to one with a demo",
+  "Rack Pull with Bands": "obscure, or close to one with a demo",
+  "Reverse Band Deadlift": "obscure, or close to one with a demo",
+  "Rocky Pull-Up/Pulldown": "obscure, or close to one with a demo",
+  "Seated Good Morning": "obscure, or close to one with a demo",
+  "Shotgun Row": "obscure, or close to one with a demo",
+  "Side-to-Side Chin-Up": "obscure, or close to one with a demo",
+  "Smith Machine Behind-the-Back Shrug": "obscure, or close to one with a demo",
+  "Straight-Bar Bench Mid Row": "obscure, or close to one with a demo",
+  "Alternating Renegade Row": "compound, explosive or travelling",
+  "Medicine Ball Catch and Overhead Throw": "compound, explosive or travelling",
+  "Kettlebell Sumo High Pull": "compound, explosive or travelling",
+  "Kipping Muscle-Up": "compound, explosive or travelling",
+  "Kneeling Single-Arm High Pulley Row": "compound, explosive or travelling",
+  "Rope Climb": "compound, explosive or travelling",
+  "Behind-the-Neck Lat Pulldown": "often advised against, for the shoulders",
+  "Behind-the-Neck Pull-Up": "often advised against, for the shoulders",
 };
