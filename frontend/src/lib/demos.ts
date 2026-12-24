@@ -18,8 +18,10 @@ export type Prop =
   | "kettlebell-rack" // one kettlebell in the left hand, the bell resting on the back of the forearm
   | "kettlebell-racks" // one like that in each hand
   | "plates" // two small plates squeezed together between open palms
+  | "plate" // one big plate, upright, held by its rim at both sides
   | "goblet-dumbbell" // one dumbbell held upright at the chest, both hands under its top plate
   | "kettlebell" // one kettlebell held by its horns at the chest
+  | "kettlebell-up" // the same upside down, the bell above the hands
   | "kettlebell-carry" // one kettlebell carried at the side in the left hand
   | "kettlebells" // one like that in each hand
   | "medicine-ball" // a medicine ball between the palms
@@ -48,6 +50,8 @@ export type Gear =
   /** A stretch band from `at` to a handle in one hand. `around`: it's fixed behind the figure, so it
    * bends round the outside of the arm as that comes forward, instead of passing through the body. */
   | { kind: "band"; at: V; hand: "left" | "right"; around?: true }
+  /** A band stretched between the two fists. */
+  | { kind: "handBand" }
   /** A looped band hanging from `at`, passing under both bent knees. */
   | { kind: "kneeBand"; at: V }
   /** A barbell with one end on the floor at `at` and a small plate on the other, held just behind the
@@ -7250,6 +7254,391 @@ const smithShoulderPress: Demo = {
   ],
 };
 
+// --- Shoulders: imported raises, rear delts and rotations --------------------------------------------
+
+const SL_LATERAL_RAISE = "StrengthLog, Dumbbell Lateral Raise: https://www.strengthlog.com/dumbbell-lateral-raise/";
+const LIFE_ONE_ARM_RAISE = "Experience Life, Break It Down: The Lateral Raise: https://experiencelife.lifetime.life/article/break-it-down-the-lateral-raise/";
+const PREHAB_SCAPTION = "The Prehab Guys, Scaption Raise: https://theprehabguys.com/vimeo-video/scaption-raise-dumbbell/";
+const PHYSITRACK_SCAPTION = "Physitrack, Scaption with Dumbbell: https://us.physitrack.com/home-exercise-video/scaption-with-dumbbell";
+const SL_PLATE_RAISE = "StrengthLog, Plate Front Raise: https://www.strengthlog.com/plate-front-raise/";
+const SL_CABLE_FRONT_RAISE = "StrengthLog, Cable Front Raise: https://www.strengthlog.com/cable-front-raise/";
+const SL_BAND_LATERAL = "StrengthLog, Resistance Band Lateral Raise: https://www.strengthlog.com/resistance-band-lateral-raise/";
+const DMOOSE_REAR_CABLE = "DMoose, Single Arm Reverse Cable Fly: https://www.dmoose.com/blogs/shoulders/single-arm-reverse-cable-fly";
+const SWEAT_SEATED_REAR = "Sweat, Seated Bent-Over Rear Delt Raise: https://sweat.com/exercises/seated-bent-over-rear-delt-raise";
+const FV_LYING_REAR = "Fitness Volt, Dumbbell Lying Rear Lateral Raise: https://fitnessvolt.com/dumbbell-lying-rear-lateral-raise/";
+const SL_REVERSE_CABLE = "StrengthLog, Reverse Cable Fly: https://www.strengthlog.com/reverse-cable-fly/";
+const SL_REAR_ROW = "StrengthLog, Barbell Rear Delt Row: https://www.strengthlog.com/barbell-rear-delt-row/";
+const SL_PULL_APART = "StrengthLog, Band Pull-Apart: https://www.strengthlog.com/band-pull-apart/";
+const UMASS_SIDE_ROTATION = "UMass Memorial Health, External Rotation, Side-Lying: https://www.ummhealth.org/health-library/external-rotation-shoulder-side-lying-strength";
+const SL_CABLE_EXTERNAL = "StrengthLog, Cable External Shoulder Rotation: https://www.strengthlog.com/cable-external-shoulder-rotation/";
+const SL_INTERNAL = "StrengthLog, Internal Shoulder Rotation: https://www.strengthlog.com/internal-shoulder-rotations/";
+const SL_BAND_EXTERNAL = "StrengthLog, Band External Shoulder Rotation: https://www.strengthlog.com/band-external-shoulder-rotation/";
+const SL_HALO = "StrengthLog, Kettlebell Halo: https://www.strengthlog.com/kettlebell-halo/";
+
+const shoulderHeight = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const a = s.arms[0]!;
+  const w = a.end[1] - a.root[1];
+  return Math.abs(w) > 9 ? `wrist ${f1(w)} from shoulder height at the top` : undefined;
+};
+const RAISE_LOW: ArmAngles = { abd: 14, flex: 4, turn: 0, elbow: 12 };
+const RAISE_HIGH: ArmAngles = { abd: 80, flex: 14, turn: -70, elbow: 16 };
+const RAISE_PALM: Demo["palm"] = [
+  [-1, 0, 0],
+  [0, -1, 0],
+];
+
+const seatedRaise: Pose = { ...SEATED, torso: 3, arms: RAISE_LOW };
+const seatedLateralRaise: Demo = {
+  start: seatedRaise,
+  end: { ...seatedRaise, arms: RAISE_HIGH },
+  prop: "dumbbells",
+  gear: [seat(seatedRaise)],
+  palm: RAISE_PALM,
+  cues: [
+    { says: "Sit on the end of a bench, a dumbbell hanging at each side.", source: SL_LATERAL_RAISE },
+    { says: "Keep your elbows slightly bent.", source: SL_LATERAL_RAISE, check: softElbows(5, 30) },
+    { says: "Raise your arms out to the sides until your upper arms are horizontal.", source: SL_LATERAL_RAISE, check: shoulderHeight },
+    { says: "Lower them with control, without swinging.", source: SL_LATERAL_RAISE },
+  ],
+};
+
+const oneArmLateralRaise: Demo = {
+  start: { torso: 4, head: -4, arms: RAISE_LOW, armsR: HANG_AT_SIDES, legs: STAND },
+  end: { torso: 4, head: -4, arms: RAISE_HIGH, armsR: HANG_AT_SIDES, legs: STAND },
+  prop: "dumbbell",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: [-1, 0, 0],
+  palm: RAISE_PALM,
+  cues: [
+    { says: "Stand with your feet about hip width apart, a light dumbbell at your side, palm facing in.", source: LIFE_ONE_ARM_RAISE },
+    { says: "Keep a slight bend in your elbow.", source: LIFE_ONE_ARM_RAISE, check: softElbows(5, 30) },
+    { says: "Raise it out to the side until your arm is level, no higher.", source: LIFE_ONE_ARM_RAISE, check: shoulderHeight },
+    { says: "Lower it slowly, then switch arms after your reps.", source: LIFE_ONE_ARM_RAISE },
+  ],
+};
+
+const SCAPTION = 40; // degrees forward of straight out to the side
+const scaptionOut = Math.sin((SCAPTION * Math.PI) / 180);
+const scaptionBase: Pose = { torso: 0, head: 0, arms: ARMS_LATER, legs: { flex: 0, abd: 6, knee: 3, ankle: 0 } };
+const dumbbellScaption: Demo = {
+  ...fromKeys(sweep(scaptionBase, [0.16, -1, 0.1], [Math.cos((SCAPTION * Math.PI) / 180), 0, scaptionOut], 60.9, [-0.3, -1, -0.6])),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0.1],
+    [-scaptionOut, 0, Math.cos((SCAPTION * Math.PI) / 180)],
+  ],
+  cues: [
+    { says: "Stand with your feet shoulder width apart and your shoulder blades back and down.", source: PHYSITRACK_SCAPTION },
+    { says: "Hold a light dumbbell in each hand, thumbs forward.", source: PREHAB_SCAPTION },
+    {
+      says: "Raise your arms to shoulder height, on a line between straight out to the side and straight ahead.",
+      source: PREHAB_SCAPTION,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const d = sub(s.arms[0]!.tip, s.arms[0]!.root);
+        const ahead = (Math.atan2(d[2], d[0]) * 180) / Math.PI;
+        return ahead < 25 || ahead > 50 ? `arms ${f1(ahead)}° forward of the side` : shoulderHeight(s, t);
+      },
+    },
+    { says: "Don't shrug. Lower slowly.", source: PREHAB_SCAPTION },
+  ],
+};
+
+const plateBase: Pose = { torso: 0, head: 0, arms: ARMS_LATER, legs: CURL_LEGS };
+const plateFrontRaise: Demo = {
+  ...fromKeys(sweep(plateBase, [0, -1, 0.36], [0, 0.06, 1], 60, [1, -0.4, -0.6])),
+  prop: "plate",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand holding a plate in front of your thighs with both hands.", source: SL_PLATE_RAISE },
+    { says: "Keep your arms nearly straight.", source: SL_PLATE_RAISE, check: softElbows(0, 30) },
+    { says: "Lift the plate in front of you to shoulder height, without swinging.", source: SL_PLATE_RAISE, check: shoulderHeight },
+    { says: "Lower it with control.", source: SL_PLATE_RAISE },
+  ],
+};
+
+const cableFrontBase: Pose = { torso: 0, head: 0, arms: ARMS_LATER, armsR: HANG_AT_SIDES, legs: CURL_LEGS };
+const cableFrontRaise: Demo = {
+  ...fromKeys(sweep(cableFrontBase, [0.12, -1, 0.2], [0.05, 0.04, 1], 60.2, [1, 0, -0.5])),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: [-1, 0, 0],
+  gear: [{ kind: "cable", pulley: nearHips(cableFrontBase, 14, -62, 30), grip: "left" }],
+  palm: [
+    [-0.3, 0, -1],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Hold a handle from a low pulley and stand with your back to the machine.", source: SL_CABLE_FRONT_RAISE },
+    { says: "Keep your palm down and a slight bend in your elbow.", source: SL_CABLE_FRONT_RAISE, check: softElbows(3, 30) },
+    { says: "Lift your arm forward to shoulder height.", source: SL_CABLE_FRONT_RAISE, check: shoulderHeight },
+    { says: "Lower it with control, then switch arms after your reps.", source: SL_CABLE_FRONT_RAISE },
+  ],
+};
+
+const bandPost = (p: Pose, ahead: number, x: number, height: number): Gear => ({ kind: "block", at: nearHips(p, height / 2, ahead, x), size: [5, height, 5] });
+const bandLateralRaise: Demo = {
+  ...fromKeys(sweep(CABLE_LATERAL_BASE, [-0.2, -1, 0.85], [1, 0.02, 0.15], 59.5, [0, 0.4, -1])),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: [-1, 0, 0],
+  gear: [{ kind: "band", at: nearHips(CABLE_LATERAL_BASE, 12, 16, -62), hand: "left" }, bandPost(CABLE_LATERAL_BASE, 16, -65, 60)],
+  palm: [
+    [-0.6, 0, 0.6],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Fix the band low down and stand side-on to it, holding it in the hand further away.", source: SL_BAND_LATERAL },
+    {
+      says: "Lift your arm out to the side until your upper arm is horizontal.",
+      source: SL_BAND_LATERAL,
+      check: shoulderHeight,
+    },
+    { says: "Lower it with control, then switch arms after your reps.", source: SL_BAND_LATERAL },
+  ],
+};
+
+// Bent over, side-on to a low pulley: the cable runs under the chest to the far hand.
+const CABLE_REAR_LEAN = 52;
+const cableRearDown = inTorso([0, -1, 0], CABLE_REAR_LEAN);
+const cableRearBase: Pose = { torso: CABLE_REAR_LEAN, head: -30, hip: [0, 88, -12], legs: ROW_LEGS, arms: ARMS_LATER };
+const bentCableRaise: Demo = (() => {
+  const s = skeleton({ ...cableRearBase, arms: NO_ARMS });
+  const thigh = s.legs[1]!;
+  const on = toTorso(cableRearBase, add(lerpV(thigh.root, thigh.mid, 0.82), [0, 5, 1]));
+  const base: Pose = { ...cableRearBase, armsR: { hand: [-on[0], on[1] - 1.5, on[2] - 0.5], pole: [0.8, 0, -0.6] } };
+  return {
+    ...fromKeys(sweep(base, add(cableRearDown, [-0.45, 0, 0]), add([1, 0, 0], mul(cableRearDown, 0.05)), FLY_REACH, add(mul(cableRearDown, -0.7), [0.4, 0, 0]))),
+    prop: "none",
+    oneSide: true,
+    viewFrom: "left",
+    gear: [{ kind: "cable", pulley: nearHips(base, 14, 36, -85), grip: "left", stack: [-1, 0, 0] }],
+    palm: [
+      [-0.8, 0, -0.6],
+      [0, -1, 0],
+    ],
+    palmR: [0, -0.6, -1],
+    cues: [
+      { says: "Lean your torso forward about 45°, holding the handle from a low pulley across your body.", source: DMOOSE_REAR_CABLE, check: leaning(40, 60) },
+      { says: "Raise your arm out until it's level with the floor.", source: DMOOSE_REAR_CABLE, check: shoulderHeight },
+      { says: "Keep your body still, so only your shoulder moves, and use a light weight.", source: DMOOSE_REAR_CABLE },
+      { says: "Lower it with control, then do the other arm.", source: DMOOSE_REAR_CABLE },
+    ],
+  } satisfies Demo;
+})();
+
+const SEATED_LEAN = 62;
+const seatedDown = inTorso([0, -1, 0], SEATED_LEAN);
+const seatedRearBase: Pose = { torso: SEATED_LEAN, head: -20, hip: SEATED.hip, legs: { ankle: [9, BODY.ankle, 0], pole: [0.05, 0, 1] }, arms: ARMS_LATER };
+const seatedRearRaise: Demo = {
+  ...fromKeys(sweep(seatedRearBase, add(seatedDown, [0.28, 0, 0]), add([1, 0, 0], mul(seatedDown, 0.1)), 52, add(mul(seatedDown, -0.7), [0.6, 0, 0]))),
+  prop: "dumbbells",
+  gear: [seat(seatedRearBase)],
+  palm: [
+    [-1, 0, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Sit on the end of a bench with your feet together and lean forward from your hips, chest toward your thighs.", source: SWEAT_SEATED_REAR, check: leaning(50, 85) },
+    { says: "Let the dumbbells hang by your legs, palms facing in.", source: SWEAT_SEATED_REAR },
+    { says: "Raise them out to the sides to shoulder height, elbows slightly bent.", source: SWEAT_SEATED_REAR, check: shoulderHeight },
+    { says: "Squeeze your shoulder blades together, then lower slowly.", source: SWEAT_SEATED_REAR },
+  ],
+};
+
+const lyingRearRaise: Demo = (() => {
+  const base = { ...inclineDumbbellRow.start, arms: ARMS_LATER } as Pose;
+  const down = inTorso([0, -1, 0], base.torso);
+  return {
+    ...inclineDumbbellRow,
+    ...fromKeys(sweep(base, add(down, [0.02, 0, 0]), add([1, 0, 0], mul(down, 0.08)), FLY_REACH, add(mul(down, -0.7), [0.4, 0, 0]))),
+    palm: [
+      [-1, 0, 0],
+      [0, -1, 0],
+    ],
+    cues: [
+      { says: "Set a bench to a low incline and lie face down with your chest on it, arms hanging.", source: FV_LYING_REAR },
+      { says: "Keep your elbows slightly bent and your chest on the bench.", source: FV_LYING_REAR, check: softElbows(8, 40) },
+      { says: "Raise your arms out to the sides and squeeze your shoulder blades at the top.", source: FV_LYING_REAR, check: shoulderHeight },
+      { says: "Lower them with control. Use light weights and no momentum.", source: FV_LYING_REAR },
+    ],
+  };
+})();
+
+const cableRearBaseUp: Pose = { torso: 0, head: 0, legs: CURL_LEGS, arms: ARMS_LATER };
+const cableRearFly: Demo = {
+  ...fromKeys(sweep(cableRearBaseUp, [-0.12, 0.06, 1], [1, 0, 0.08], FLY_REACH, [0.3, -0.5, -0.8])),
+  prop: "none",
+  gear: ([1, -1] as const).map((side): Gear => ({ kind: "cable", pulley: nearHips(cableRearBaseUp, 172, 62, side * -70), grip: side === 1 ? "left" : "right", stack: [0, 0, 1], post: true })),
+  palm: [
+    [-1, 0, 0],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Take the left upper handle in your right hand and the right one in your left, and step back so they cross in front of you.", source: SL_REVERSE_CABLE },
+    { says: "Keep a slight bend in your elbows.", source: SL_REVERSE_CABLE, check: softElbows(8, 40) },
+    {
+      says: "Pull your arms out and back until they're level at your sides.",
+      source: SL_REVERSE_CABLE,
+      check: (s, t) => (t === 1 && s.arms[0]!.tip[2] - s.arms[0]!.root[2] > 14 ? "arms still in front" : shoulderHeight(s, t)),
+    },
+    { says: "Return with control.", source: SL_REVERSE_CABLE },
+  ],
+};
+
+const barbellRearRow: Demo = {
+  ...bentRow(68, 38, [40, 40, 21], [1, 0.1, -0.5]),
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, -0.3, -1],
+  ],
+  cues: [
+    { says: "Lean forward and hold the bar with a wide overhand grip.", source: SL_REAR_ROW, check: (s, t) => (gripHalf(s) < 30 ? "grip not wide" : (leaning(55, 80)(s) ?? armsHang(s, t))) },
+    { says: "Pull the bar high on your chest, your upper arms straight out to the sides.", source: SL_REAR_ROW, check: (s, t) => elbowsOut(65, 105)(s, t) ?? rowedTo(33, 50)(s, t) },
+    { says: "Lower it with control.", source: SL_REAR_ROW },
+  ],
+};
+
+const bandPullApart: Demo = {
+  ...fromKeys(sweep(cableRearBaseUp, [0, -0.06, 1], [1, -0.14, 0.27], 61.1, [0.2, -1, -0.4])),
+  prop: "none",
+  gear: [{ kind: "handBand" }],
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Hold the band in front of you on straight arms.", source: SL_PULL_APART, check: straightArms },
+    {
+      says: "Pull it apart by moving your straight arms out to the sides, until the band meets your chest.",
+      source: SL_PULL_APART,
+      check: (s, t) => (t === 1 && gripHalf(s) < 60 ? "arms not out to the sides" : undefined),
+    },
+    { says: "Return slowly, keeping tension on the band.", source: SL_PULL_APART },
+  ],
+};
+
+// Rotations: the elbow bent 90° at the side, only the forearm swinging. `turn` in is positive.
+const ELBOW_AT_SIDE = (turn: number): ArmAngles => ({ abd: 9, flex: 2, turn, elbow: 90 });
+const turnedPalm = (a: number, b: number) => facingTurned(-a, -b).palm;
+const elbowStaysIn = (s: Skeleton) => {
+  const a = s.arms[0]!;
+  const off = deg(sub(a.mid, a.root), mul(s.axes.y, -1));
+  if (off > 15) return `upper arm ${f1(off)}° from the side`;
+  return Math.abs(elbowBend(s) - 90) > 12 ? `elbow bent ${f1(elbowBend(s))}°` : undefined;
+};
+const rotationBase = (turn: number): Pose => ({ torso: 0, head: 0, legs: CURL_LEGS, arms: ELBOW_AT_SIDE(turn), armsR: HANG_AT_SIDES });
+const [ROTATED_IN, ROTATED_OUT] = [52, -48];
+const externalRotation = (from: Gear[], source: string, thing: string): Demo => ({
+  start: rotationBase(ROTATED_IN),
+  end: rotationBase(ROTATED_OUT),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: [-1, 0, 0],
+  gear: from,
+  palm: turnedPalm(ROTATED_IN, ROTATED_OUT),
+  cues: [
+    { says: `Fix the ${thing} at elbow height and stand side-on to it, holding it in the hand further away.`, source },
+    { says: "Keep your elbow bent to 90° and close to your side.", source, check: elbowStaysIn },
+    {
+      says: "Rotate your forearm outward, away from your body.",
+      source,
+      check: (s, t) => (t === 1 && s.arms[0]!.tip[0] < s.arms[0]!.mid[0] + 12 ? "forearm not turned out" : undefined),
+    },
+    { says: "Return with control, then switch arms after your reps.", source },
+  ],
+});
+const ELBOW_HEIGHT = 108;
+const cableExternal = externalRotation([{ kind: "cable", pulley: nearHips(rotationBase(0), ELBOW_HEIGHT, 26, -75), grip: "left", stack: [-1, 0, 0] }], SL_CABLE_EXTERNAL, "handle");
+const bandExternal = externalRotation(
+  [{ kind: "band", at: nearHips(rotationBase(0), ELBOW_HEIGHT, 26, -70), hand: "left" }, bandPost(rotationBase(0), 26, -73, 135)],
+  SL_BAND_EXTERNAL,
+  "band",
+);
+const cableInternal: Demo = {
+  start: rotationBase(ROTATED_OUT),
+  end: rotationBase(ROTATED_IN),
+  prop: "none",
+  oneSide: true,
+  palmR: [-1, 0, 0],
+  gear: [{ kind: "cable", pulley: nearHips(rotationBase(0), ELBOW_HEIGHT, 30, 90), grip: "left", stack: [1, 0, 0] }],
+  palm: turnedPalm(ROTATED_OUT, ROTATED_IN),
+  cues: [
+    { says: "Set the handle at elbow height and stand side-on, holding it in the hand nearest the machine.", source: SL_INTERNAL },
+    { says: "Keep your upper arm against your side and your elbow bent to 90°.", source: SL_INTERNAL, check: elbowStaysIn },
+    {
+      says: "Rotate your forearm inward across your body as far as you can.",
+      source: SL_INTERNAL,
+      check: (s, t) => (t === 1 && s.arms[0]!.tip[0] > s.arms[0]!.mid[0] - 12 ? "forearm not turned in" : undefined),
+    },
+    { says: "Return with control, then switch arms after your reps.", source: SL_INTERNAL },
+  ],
+};
+
+// On the right side, the left elbow on the ribs: the forearm swings up from the belly.
+const sideRotationAt = (turn: number): Pose => {
+  const p: Pose = { torso: 0, roll: -90, head: 0, hip: [0, 16, 0], legs: { flex: 35, abd: -2, knee: 60, ankle: 15 }, arms: { ...ELBOW_AT_SIDE(turn), abd: 5 } };
+  return { ...p, armsR: { hand: mirrorX(intoTorso(p, [-44, 5, 52])), pole: [0, -1, 0] } };
+};
+const sideLyingRotation: Demo = {
+  start: sideRotationAt(38),
+  end: sideRotationAt(-18),
+  prop: "dumbbell",
+  oneSide: true,
+  ground: "hips",
+  palm: [
+    [0, -Math.cos((38 * Math.PI) / 180), -Math.sin((38 * Math.PI) / 180)],
+    [0, -Math.cos((18 * Math.PI) / 180), Math.sin((18 * Math.PI) / 180)],
+  ],
+  palmR: [0, -1, 0],
+  cues: [
+    { says: "Lie on your side, the dumbbell in your top hand and a small rolled towel under that elbow.", source: UMASS_SIDE_ROTATION },
+    { says: "Bend your elbow to 90° and let your forearm rest on your stomach.", source: UMASS_SIDE_ROTATION, check: elbowStaysIn },
+    {
+      says: "Lift the weight in front of you until it's slightly higher than your elbow.",
+      source: UMASS_SIDE_ROTATION,
+      check: (s, t) => (t === 1 && s.arms[0]!.tip[1] < s.arms[0]!.mid[1] ? "weight below the elbow" : undefined),
+    },
+    { says: "Don't let your body roll back. Lower it slowly.", source: UMASS_SIDE_ROTATION },
+  ],
+};
+
+// Halo: from the chest, the hands go up past one ear, round behind the head and down past the
+// other. They pass the ears high enough for the far forearm to clear the top of the head.
+const haloAt = (a: number): Pose => {
+  const [x, z] = [-Math.sin(a), Math.cos(a)];
+  const [front, back, side] = [Math.max(0, z) ** 2, Math.max(0, -z) ** 2, x * x];
+  const p = bothHands({ torso: 0, head: 0, hip: [0, 90, 0], legs: { ankle: [14, BODY.ankle, 0], pole: [0.1, 0, 1] }, arms: NO_ARMS }, [19 * x, 51 * front + 78 * back + 90 * side, 4 + 19 * z]);
+  // Each elbow points down in front, out and forward as the hands cross to the other side, out behind.
+  const pole = (own: number): V =>
+    add(add(mul([0.6, -0.8, 0.2], front), mul([1, 0.5, 0], back)), mul(own > 0 ? [1, 0, -0.1] : [1, 0.3, 0.6], side));
+  return { ...p, arms: { ...(p.arms as ArmPlace), pole: pole(x) }, armsR: { ...(p.armsR as ArmPlace), pole: pole(-x) } };
+};
+const kettlebellHalo: Demo = {
+  ...fromKeys(Array.from({ length: 17 }, (_, i) => haloAt((i * Math.PI) / 8))),
+  cycle: true,
+  prop: "kettlebell-up",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Hold a kettlebell upside down by the horns in front of your chest, elbows close to your body.", source: SL_HALO },
+    { says: "Circle it slowly around your head, close to it.", source: SL_HALO, check: (s, t) => (t === 0.5 && barAt(s)[2] > s.head[2] ? "not behind the head" : undefined) },
+    { says: "Keep your head still and don't let your ribs flare.", source: SL_HALO },
+    { says: "Do the same number of circles the other way.", source: SL_HALO },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -7505,6 +7894,25 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Cable Shoulder Press": cableShoulderPress,
     "Band Shoulder Press": bandShoulderPress,
     "Smith Machine Overhead Shoulder Press": smithShoulderPress,
+  },
+  "shoulders-raises": {
+    "Seated Side Lateral Raise": seatedLateralRaise,
+    "One-Arm Lateral Raise": oneArmLateralRaise,
+    "Dumbbell Scaption": dumbbellScaption,
+    "Plate Front Raise": plateFrontRaise,
+    "Cable Front Raise": cableFrontRaise,
+    "Band Lateral Raise": bandLateralRaise,
+    "Bent-Over Cable Lateral Raise": bentCableRaise,
+    "Seated Bent-Over Rear Delt Raise": seatedRearRaise,
+    "Lying Rear Delt Raise": lyingRearRaise,
+    "Cable Rear Delt Fly": cableRearFly,
+    "Barbell Rear Delt Row": barbellRearRow,
+    "Band Pull Apart": bandPullApart,
+    "Dumbbell External Rotation": sideLyingRotation,
+    "Cable External Rotation": cableExternal,
+    "Cable Internal Rotation": cableInternal,
+    "Band External Rotation": bandExternal,
+    "Kettlebell Halo": kettlebellHalo,
   },
 };
 
