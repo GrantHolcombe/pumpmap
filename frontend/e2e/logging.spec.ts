@@ -31,6 +31,7 @@ test("log a lift, see it in history, the heat map and the week", async ({ page, 
   const celebration = page.getByRole("status").filter({ hasText: "New PR!" });
   await expect(celebration).toContainText("Heaviest weight");
   await expect(celebration).toContainText("145 lb × 8 reps × 3 sets");
+  await expect(page.locator(".celebration .move")).toBeVisible(); // the mannequin, fetched at the nudge
   await expect(celebration).toBeHidden({ timeout: 5000 });
 
   // The week summary: Acute load and the muscle-group rows count this week's sets.

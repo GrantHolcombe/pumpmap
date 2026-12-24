@@ -174,7 +174,11 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   a huge orange "New PR!" in the middle with the records and the lift under it, and confetti
   bursting from behind the text to fill the screen. It clears itself after about 3 s; a tap
   anywhere or Escape clears it sooner (won a beta trial against waiting for a "Nice!" tap).
-  Reduced motion: no confetti, the text fades in.
+  Above the text the mannequin jumps with a fist up, pumps it and throws both arms up (2.1 s, then
+  holds; `lib/pr-move.ts`), in the build picked in Settings. It's one picture of 36 frames per build, drawn
+  ahead of time (`npm run celebration`), fetched when the form says "New PR if you log this"; if it
+  isn't there in time, the text stands alone. Reduced motion: no confetti, the mannequin holds its
+  last pose, the text fades in.
 - **Day view:** "View a day" next to the Recent heading switches it to one day (heading shows
   the day; date field plus ‹ › arrows, › disabled on today; "Back to recent" returns). The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so

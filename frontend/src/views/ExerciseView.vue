@@ -26,6 +26,7 @@ import {
   pendingForRun,
   remove,
 } from "../lib/outbox";
+import { loadMove } from "../lib/pr-move";
 import { rest } from "../lib/rest";
 import {
   compareForm,
@@ -351,6 +352,14 @@ const prior = computed(() => priorEntries(loaded.value, growing.value, pastMomen
 const previous = computed(() => previousEntry(prior.value, lift.value, superset.value, pastMoment()));
 const comparison = computed(() => compareForm(lift.value, previous.value, cardio.value));
 const upcomingRecords = computed(() => wouldSetRecords(lift.value, prior.value));
+// A record on the form: fetch the celebration's picture before it's needed (lib/pr-move.ts).
+watch(
+  () => upcomingRecords.value.length > 0,
+  (coming) => {
+    if (coming) void loadMove(session.user?.body_shape ?? "shoulders");
+  },
+  { immediate: true },
+);
 const NUDGE = { beat: "Beats last time", match: "Matches last time", below: "Below last time" };
 
 function fillForm() {
