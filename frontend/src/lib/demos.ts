@@ -117,6 +117,9 @@ export interface Demo {
   /** Up on the toes with the body out level (a push-up, a plank): the toes bend to lie flat on the
    * floor. With `hold`, they stay put and the body pivots on them. */
   toes?: true;
+  /** Moments the picture must also fit, besides every quarter of the way: the top of a jump that falls
+   * between them. */
+  alsoFit?: number[];
   /** A one-arm exercise worked by the left arm: only the left side's muscles glow. */
   oneSide?: true;
   /** See the side and ¾ views from the figure's left rather than its right (a left-arm exercise

@@ -6,12 +6,24 @@ import { mount } from "@vue/test-utils";
 import { transform } from "lightningcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CELEBRATION_MS } from "../lib/confetti";
+import { MOVE_MS, loadMove, readyMove } from "../lib/pr-move";
+import { session } from "../lib/session";
 import PrCelebration from "./PrCelebration.vue";
 
 const pr = { records: "Heaviest weight, Best est. 1RM", lift: "145 lb × 8 reps × 3 sets" };
 
+vi.mock("../lib/pr-move", async (original) => ({
+  ...(await original<typeof import("../lib/pr-move")>()),
+  loadMove: vi.fn(async () => {}),
+  readyMove: vi.fn(),
+}));
+
 beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.mocked(readyMove).mockReset();
+  session.user = null;
+});
 
 function show(celebration: typeof pr | null = pr) {
   return mount(PrCelebration, { props: { celebration }, attachTo: document.body });
@@ -64,6 +76,25 @@ describe("PrCelebration", () => {
     window.matchMedia = original;
   });
 
+  it("shows the mannequin's move above the text, in the person's build, hidden from screen readers", () => {
+    session.user = { id: 1, email: "a@example.com", unit: "lb", body_shape: "hips" };
+    vi.mocked(readyMove).mockImplementation((shape) => `/move-${shape}.webp`);
+    const w = show();
+    const move = w.get(".move");
+    expect(move.attributes("aria-hidden")).toBe("true");
+    expect(move.attributes("style")).toContain("/move-hips.webp");
+    expect(MOVE_MS).toBeLessThan(CELEBRATION_MS); // it finishes, and holds, before the screen clears
+    w.unmount();
+  });
+
+  it("goes without the mannequin when it hasn't downloaded, and fetches it for next time", () => {
+    const w = show();
+    expect(w.find(".move").exists()).toBe(false);
+    expect(w.text()).toContain("New PR!");
+    expect(loadMove).toHaveBeenCalledWith("shoulders");
+    w.unmount();
+  });
+
   it("starts fresh confetti for the next PR", async () => {
     const w = show();
     const first = w.get(".confetti span").attributes("style");
@@ -81,6 +112,14 @@ describe("PrCelebration after minifying", () => {
   const { descriptor } = parse(fs.readFileSync(file, "utf8"), { filename: file });
   const scoped = compileStyle({ source: descriptor.styles[0]!.content, filename: file, id: "data-v-test", scoped: true });
   const css = transform({ filename: "c.css", code: Buffer.from(scoped.code), minify: true }).code.toString();
+
+  it("keeps both halves of the mannequin's animation, and none of it with reduced motion", () => {
+    const rules = [...css.matchAll(/\.move\[data-v-test\]\{([^}]*)\}/g)].map((m) => m[1]!);
+    const main = rules.find((r) => r.includes("move-across"))!;
+    expect(main).toContain("move-down-test");
+    expect(main.match(/jump-none/g)).toHaveLength(2);
+    expect(rules.some((r) => /^animation:(none|auto)/.test(r))).toBe(true);
+  });
 
   it("keeps each piece's burst animation with its own timing", () => {
     const decls = /\.confetti span\[data-v-test\]\{([^}]*)\}/.exec(css)?.[1] ?? "";

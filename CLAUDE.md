@@ -212,6 +212,11 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   "demo" rule in `vite.config.ts`); `src/lib/demo-warmup.ts` fetches them when the phone is idle
   (signed in, a service worker in control, no data saver or 2G). Rendering stays on the phone
   for switchable views and bodies; prerendering to video is an optional Backlog card.
+- **New-PR mannequin** (2026-12-24): a victory move of our own (never a game's or anyone's named dance)
+  above "New PR!", drawn ahead of time, so no three.js there. The move is
+  `frontend/scripts/celebration/move.ts`; `npm run celebration` in `frontend/` draws both builds
+  (`pose-sheet-celebration.png`; look at it), and `-- --write` puts them in `src/assets/celebration/`.
+  Run it after changing the move, the model or a build. The frame layout is `SHEET` in `src/lib/pr-move.ts`.
 - **Body map art** (Grant, 2026-12-17; swapped in 2026-12-23): the flat body map is traced from the
   mannequin, one source for both. `npm run body:art` in `frontend/` draws the new art beside the
   current one (`pose-sheet-body-map.png`; look at it), and `-- --write` puts it in

@@ -3,9 +3,14 @@
 // the middle, and confetti bursting from behind it to fill the screen. It clears itself once the
 // confetti is done (3 s); a tap anywhere or Escape clears it sooner. (The beta trial of a "Nice!"
 // button it waited for lost to this, Grant 2026-12-15.)
-// With reduced motion there's no confetti and the text fades in instead of popping.
+// Above the text the mannequin jumps with a fist up, pumps it and throws both arms up (lib/pr-move.ts),
+// in the build picked in Settings. It's decoration: when it isn't downloaded yet, the text stands alone.
+// With reduced motion there's no confetti, the mannequin holds its last pose, and the text fades in
+// instead of popping.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { CELEBRATION_MS, confettiPieces } from "../lib/confetti";
+import { MOVE_MS, SHEET, loadMove, readyMove } from "../lib/pr-move";
+import { session } from "../lib/session";
 
 const props = defineProps<{
   /** Shown while set; null hides it. `records` names them ("Heaviest weight, Best est. 1RM"). */
@@ -16,6 +21,7 @@ const emit = defineEmits<{ close: [] }>();
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 // New pieces for every PR, so two in a row don't look identical.
 const pieces = ref(confettiPieces(0));
+const move = ref<string>();
 let timer: number | undefined;
 
 watch(
@@ -23,6 +29,9 @@ watch(
   (now) => {
     clearTimeout(timer);
     if (!now) return;
+    const shape = session.user?.body_shape ?? "shoulders";
+    move.value = readyMove(shape);
+    void loadMove(shape); // for the next one, if it wasn't there
     pieces.value = reducedMotion() ? [] : confettiPieces();
     timer = window.setTimeout(() => emit("close"), CELEBRATION_MS);
   },
@@ -37,6 +46,15 @@ onBeforeUnmount(() => {
   clearTimeout(timer);
   window.removeEventListener("keydown", onKey);
 });
+
+const moveStyle = computed(() => ({
+  backgroundImage: `url("${move.value}")`,
+  backgroundSize: `${SHEET.columns * 100}% ${SHEET.rows * 100}%`,
+  aspectRatio: `${SHEET.width} / ${SHEET.height}`,
+  "--columns": SHEET.columns,
+  "--rows": SHEET.rows,
+  "--move": `${MOVE_MS}ms`,
+}));
 
 const style = computed(() =>
   pieces.value.map((p) => ({
@@ -65,6 +83,7 @@ const style = computed(() =>
       <div class="confetti" aria-hidden="true">
         <span v-for="(s, i) in style" :key="i" :style="s" />
       </div>
+      <div v-if="move" class="move" :style="moveStyle" aria-hidden="true" />
       <div class="message" role="status">
         <p class="title">New PR!</p>
         <p class="records">{{ celebration.records }}</p>
@@ -83,7 +102,7 @@ const style = computed(() =>
   display: grid;
   place-content: center;
   justify-items: center;
-  gap: 32px;
+  gap: 20px;
   padding: var(--edge-top) 24px var(--edge-bottom);
   background: rgb(10 11 14 / 0.78);
   backdrop-filter: blur(2px);
@@ -123,6 +142,39 @@ const style = computed(() =>
     opacity: 0;
     transform: translate(calc(-50% + var(--dx) * 1.1), calc(-50% + var(--dy) + var(--fall))) rotate(var(--end-spin))
       scale(1);
+  }
+}
+/* The sheet of frames, one showing at a time: across the columns once per row, down a row at a time.
+   The defaults are the last frame, where it stays. */
+.move {
+  position: relative;
+  height: min(240px, 34vh);
+  background-repeat: no-repeat;
+  background-position: 100% 100%;
+  animation:
+    move-across calc(var(--move) / var(--rows)) steps(var(--columns), jump-none) var(--rows) both,
+    move-down var(--move) steps(var(--rows), jump-none) both;
+}
+@keyframes move-across {
+  from {
+    background-position-x: 0%;
+  }
+  to {
+    background-position-x: 100%;
+  }
+}
+@keyframes move-down {
+  from {
+    background-position-y: 0%;
+  }
+  to {
+    background-position-y: 100%;
+  }
+}
+/* A phone on its side has room for the words only. */
+@media (max-height: 480px) {
+  .move {
+    display: none;
   }
 }
 .message {
@@ -166,6 +218,9 @@ const style = computed(() =>
   color: rgb(255 255 255 / 0.7);
 }
 @media (prefers-reduced-motion: reduce) {
+  .move {
+    animation: none;
+  }
   .message {
     animation: fade-in 0.3s ease-out both;
   }

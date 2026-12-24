@@ -17,6 +17,7 @@
     "nav:diagram": "node scripts/nav-diagram.ts",
     "poses:sheet": "node scripts/pose-sheet.ts",
     "body:art": "node scripts/body-art.ts",
+    "celebration": "node scripts/celebration.ts",
     "landing:shots": "playwright test -c playwright.shots.config.ts"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "happy-dom": "^21.0.4",
+    "sharp": "^0.35.6",
     "typescript": "~6.0.3",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0",

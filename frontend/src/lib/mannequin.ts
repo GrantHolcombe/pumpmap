@@ -1961,7 +1961,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     // once. Every view shares one scale, so switching views doesn't zoom.
     const points: Vector3[] = [];
     const count = rig.mesh.geometry.attributes.position!.count;
-    for (const t of [0, 0.25, 0.5, 0.75, 1]) {
+    for (const t of [0, 0.25, 0.5, 0.75, 1, ...(demo.alsoFit ?? [])]) {
       const f = at(demo, t);
       poseRig(rig, f, demo);
       props.place(rig, f.s, f.palm, t);
