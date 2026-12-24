@@ -126,8 +126,8 @@ test("a beta tester flags a demo with a note, it's still there later, and resolv
   // An exercise no other test flags, since resolving closes everyone's.
   const openDemo = async () => {
     await page.goto("/");
-    await page.getByLabel("Find an exercise").fill("Good Morning");
-    await page.getByRole("link", { name: /^Good Morning/ }).first().click();
+    await page.getByLabel("Find an exercise").fill("Trap Bar Deadlift");
+    await page.getByRole("link", { name: /^Trap Bar Deadlift/ }).first().click();
     await page.getByText("How to do it").click();
     await page.getByRole("button", { name: "Show the demo" }).click();
     await expect(page.getByRole("button", { name: "Pause the demo" })).toBeEnabled({ timeout: 20_000 });
@@ -152,7 +152,7 @@ test("a beta tester flags a demo with a note, it's still there later, and resolv
   expect(report).toContain("back view: back bends at the top");
   expect(report).not.toContain(email);
 
-  command("app.demo_flags", "resolve", "Good Morning");
+  command("app.demo_flags", "resolve", "Trap Bar Deadlift");
   await openDemo();
   await expect(box).not.toBeChecked();
   await box.check();

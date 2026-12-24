@@ -230,7 +230,6 @@ const ACE_RDL =
   "ACE, Technique Series: Romanian Deadlift: https://www.acefitness.org/continuing-education/prosource/january-2016/5767/ace-technique-series-romanian-deadlift/";
 const ACE_RDL_LIBRARY = "ACE Exercise Library, Romanian Deadlift: https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/";
 const NASM_DB_RDL = "NASM, Dumbbell Romanian Deadlift: https://www.nasm.org/resource-center/exercise-library/dumbbell-romanian-deadlift";
-const NASM_GOOD_MORNING = "NASM, Good Mornings: https://www.nasm.org/resource-center/exercise-library/good-mornings";
 const CROSSFIT_FRONT_SQUAT = "CrossFit, The Front Squat: https://www.crossfit.com/essentials/the-front-squat";
 const ACE_GOBLET = "ACE Exercise Library, Goblet Squat: https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/";
 const NASM_GOBLET = "NASM, Goblet Squat: https://www.nasm.org/resource-center/exercise-library/goblet-squat";
@@ -247,8 +246,6 @@ const STRENGTHLOG_PULL_THROUGH = "StrengthLog, Cable Pull-Through: https://www.s
 const UNMC_BACK_EXTENSION = "UNMC Center for Healthy Living, Back Extensions: https://www.unmc.edu/cfhl/_documents/back_extensions_transcript.txt";
 const FITNESSVOLT_BACK_EXTENSION = "FitnessVolt, 45-Degree Hyperextension: https://fitnessvolt.com/45-degree-hyperextension/";
 const NASM_WALL_SIT = "NASM, Wall Sits: https://www.nasm.org/resource-center/blog/training/wall-sits";
-const LIFE_GOOD_MORNING =
-  "Experience Life, Break It Down: The Barbell Good Morning: https://experiencelife.lifetime.life/article/break-it-down-the-barbell-good-morning/";
 
 // --- Back squat -------------------------------------------------------------------------------
 
@@ -651,50 +648,6 @@ const dumbbellRomanianDeadlift: Demo = {
         return lean < 2 || lean > 12 ? `torso ${f1(lean)}° from upright at the top` : undefined;
       },
     },
-  ],
-};
-
-// --- Good morning -----------------------------------------------------------------------------
-
-const GOOD_MORNING_LEGS: LegPlant = { ankle: [12, BODY.ankle, 0], pole: [0.15, 0, 1] };
-// Hands on the bar a little wider than the shoulders.
-const GOOD_MORNING_GRIP = { hand: [40, 47, -9] as V, pole: [0.3, -1, -0.7] as V };
-
-const goodMorning: Demo = {
-  start: { torso: 4, head: -4, hip: [0, 90.5, 1], arms: GOOD_MORNING_GRIP, legs: GOOD_MORNING_LEGS },
-  end: { torso: 80, head: -30, hip: [0, 87, -22], arms: GOOD_MORNING_GRIP, legs: GOOD_MORNING_LEGS },
-  prop: "barbell-back",
-  palm: [
-    [0, 0.3, 1],
-    [0, -0.9, 0.5], // turning with the torso
-  ],
-  cues: [
-    {
-      says: "Rest the bar on your upper traps, just below the back of your neck.",
-      source: LIFE_GOOD_MORNING,
-      check: (s) => {
-        const d = len(sub(barAt(s), upperBack(s)));
-        return d > 4 ? `bar ${f1(d)} from the upper back` : undefined;
-      },
-    },
-    {
-      says: "Stand with your feet hip-width apart, knees only slightly bent.",
-      source: NASM_GOOD_MORNING,
-      check: (s) => {
-        const knee = kneeBend(s);
-        return knee > 30 ? `knee bent ${f1(knee)}°` : undefined;
-      },
-    },
-    {
-      says: "Without rounding your back, hinge your hips back until your torso is nearly parallel to the floor.",
-      source: LIFE_GOOD_MORNING,
-      check: (s, t) => {
-        if (t !== 1) return undefined;
-        const lean = leanOf(s);
-        return lean < 70 ? `torso only ${f1(lean)}° from upright at the bottom` : undefined;
-      },
-    },
-    { says: "Keep your neck neutral and your gaze forward.", source: LIFE_GOOD_MORNING },
   ],
 };
 
@@ -6004,6 +5957,153 @@ const suspendedRow: Demo = {
   ],
 };
 
+// --- Back: imported deadlifts, shrug and slam ----------------------------------------------------
+
+const SL_RACK_PULL = "StrengthLog, Rack Pull: https://www.strengthlog.com/rack-pull/";
+const SL_DEFICIT = "StrengthLog, Deficit Deadlift: https://www.strengthlog.com/deficit-deadlift/";
+const BARBEND_DEFICIT = "BarBend, Deficit Deadlift: https://barbend.com/deficit-deadlift/";
+const ORIGYM_SHRUG = "OriGym, Barbell Shrug: https://www.origym.co.uk/blog/barbell-shrug/";
+const SWEAT_SLAM = "Sweat, Medicine Ball Slams: https://www.sweat.com/blogs/exercises/medicine-ball-slams";
+const TRX_SLAM = "TRX, Medicine Ball Slams: https://trxtraining.com/blogs/news/medicine-ball-slams";
+
+const overMidFoot = (s: Skeleton) => {
+  const off = barAt(s)[2] - midFoot(s)[2];
+  return Math.abs(off) > 6 ? `bar ${f1(off)} in front of mid-foot` : undefined;
+};
+const standsTall = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  if (s.axes.y[2] < 0) return "leaning back at the top";
+  return kneeBend(s) > 10 ? `knee bent ${f1(kneeBend(s))}° at the top` : undefined;
+};
+
+// Rack pull: the top of a deadlift, off supports that hold the bar just below the knees.
+const RACK_PULL_BAR = 41;
+const rackPull: Demo = {
+  start: hang({ lean: 52, head: -10, grip: deadliftGrip(RACK_PULL_BAR), ahead: 3, legs: DEADLIFT_LEGS }),
+  via: [hang({ lean: 32, head: -6, grip: deadliftGrip(0), ahead: 0, hipY: 89, legs: DEADLIFT_LEGS }), hang({ lean: 16, head: -4, grip: deadliftGrip(0), ahead: -5, hipY: 90.3, legs: DEADLIFT_LEGS })],
+  end: hang({ lean: 2, head: 0, grip: deadliftGrip(0), ahead: -13, hipY: 91.3, legs: DEADLIFT_LEGS }),
+  prop: "barbell",
+  gear: ([1, -1] as const).map((k): Gear => ({ kind: "block", at: [-12 + k * 48, (RACK_PULL_BAR - 1.5) / 2, DEADLIFT_BAR], size: [7, RACK_PULL_BAR - 1.5, 16] })),
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Set the bar on supports, anywhere up to about knee height.",
+      source: SL_RACK_PULL,
+      check: (s, t) => (t === 0 && barAt(s)[1] > s.legs[0]!.mid[1] ? `bar ${f1(barAt(s)[1] - s.legs[0]!.mid[1])} above the knees` : undefined),
+    },
+    { says: "Step up so the bar is over the middle of your feet.", source: SL_RACK_PULL, check: overMidFoot },
+    { says: "Lean forward with your knees slightly bent, grip the bar and brace.", source: SL_RACK_PULL, check: straightArms },
+    { says: "Pull the bar close to your body, back straight, until you're standing tall.", source: SL_RACK_PULL, check: standsTall },
+    { says: "Lower it back to the supports with control.", source: SL_RACK_PULL },
+  ],
+};
+
+// Deficit deadlift: a deadlift standing on a low platform, so the bar starts lower on the shins.
+const DEFICIT = 5; // two inches
+const deficitDeadlift: Demo = {
+  start: hang({ lean: 63, head: -10, grip: deadliftGrip(22 - DEFICIT), ahead: 3, legs: DEADLIFT_LEGS }),
+  via: [
+    hang({ lean: 59, head: -10, grip: deadliftGrip(43), ahead: 3, legs: DEADLIFT_LEGS }),
+    hang({ lean: 36, head: -6, grip: deadliftGrip(0), ahead: 0, hipY: 89, legs: DEADLIFT_LEGS }),
+    hang({ lean: 18, head: -4, grip: deadliftGrip(0), ahead: -5, hipY: 90.3, legs: DEADLIFT_LEGS }),
+  ],
+  end: hang({ lean: 2, head: 0, grip: deadliftGrip(0), ahead: -13, hipY: 91.3, legs: DEADLIFT_LEGS }),
+  prop: "barbell",
+  raise: DEFICIT,
+  gear: [{ kind: "block", at: [-12, DEFICIT / 2, 4], size: [62, DEFICIT, 38] }],
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Stand on a low platform or a weight plate, about 2 inches high, with the bar over the middle of your feet.", source: BARBEND_DEFICIT, check: overMidFoot },
+    {
+      says: "Grip outside your legs, and bend your knees until your shins touch the bar.",
+      source: BARBEND_DEFICIT,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        if (gripHalf(s) < 15) return `hands only ${f1(gripHalf(s))} from the middle`;
+        return barToLeg(s) > 8 ? `bar ${f1(barToLeg(s))} in front of the shin` : undefined;
+      },
+    },
+    { says: "Squeeze your chest up and flatten your back before you pull.", source: BARBEND_DEFICIT },
+    { says: "Keep your back straight as you pull, until you're standing straight.", source: SL_DEFICIT, check: (s, t) => straightArms(s) ?? standsTall(s, t) },
+    { says: "Don't rock back at the top. Lower the bar with control.", source: BARBEND_DEFICIT },
+  ],
+};
+
+// Behind-the-back shrug: the bar against the back of the thighs, on straight arms.
+const BEHIND_SHRUG_ARMS = { abd: 9, flex: -19, turn: 0, elbow: 3 };
+const behindShrug: Demo = {
+  start: { torso: 0, head: 0, arms: BEHIND_SHRUG_ARMS, legs: CURL_LEGS, shrug: 0 },
+  end: { torso: 0, head: 0, arms: BEHIND_SHRUG_ARMS, legs: CURL_LEGS, shrug: SHRUG },
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    {
+      says: "Hold the bar behind you, palms facing back, hands wider than your shoulders.",
+      source: ORIGYM_SHRUG,
+      check: (s) => (barAt(s)[2] > s.hip[2] - 10 ? "bar not behind the body" : gripHalf(s) < 20 ? `hands only ${f1(gripHalf(s))} from the middle` : undefined),
+    },
+    { says: "Stand with your feet about shoulder width apart and your arms straight.", source: ORIGYM_SHRUG, check: straightArms },
+    {
+      says: "Drive your shoulders up toward your ears.",
+      source: ORIGYM_SHRUG,
+      check: (s, t) => (t === 1 && shrugOf(s) < SHRUG - 0.5 ? `shoulders up only ${f1(shrugOf(s))}` : undefined),
+    },
+    { says: "Squeeze at the top, then lower slowly.", source: ORIGYM_SHRUG },
+    { says: "Use less weight than for a shrug with the bar in front.", source: ORIGYM_SHRUG },
+  ],
+};
+
+// Medicine ball slam: up tall with the ball overhead, thrown at the floor in front of the feet as
+// the hips and knees bend, picked up from a squat with a flat back, and up again.
+const SLAM_LEGS: LegPlant = { ankle: [19, BODY.ankle, 0], pole: [0.35, 0, 1], toeOut: 15 };
+const slamPose = (torso: number, hip: V, arms: ArmPlace, head = -torso / 3): Pose => ({ torso, head, hip, arms, legs: SLAM_LEGS });
+const SLAM_ELBOWS: V = [1, -0.4, -0.3];
+const slamOver = slamPose(-2, [0, 90.7, 1], { hand: [11, 99, 18], pole: SLAM_ELBOWS }, 0);
+const slamThrow = slamPose(24, [0, 78, -12], { hand: [11, 52, 57], pole: SLAM_ELBOWS });
+const slamLow = slamPose(46, [0, 60, -23], { hand: [13, 2, 40], pole: SLAM_ELBOWS });
+const slamPick = (() => {
+  const torso = 56;
+  const hip: V = [0, 42, -25];
+  return slamPose(torso, hip, { hand: rot(sub([11, 17, 32], hip), [1, 0, 0], -torso), pole: SLAM_ELBOWS });
+})();
+const slamChest = slamPose(16, [0, 78, -9], { hand: [11, 26, 26], pole: SLAM_ELBOWS });
+const slamRise = slamPose(2, [0, 89, -1], { hand: [11, 66, 40], pole: SLAM_ELBOWS });
+const slam: Demo = {
+  ...fromKeys([slamOver, slamOver, slamThrow, slamLow, slamPick, slamPick, slamChest, slamRise, slamOver]),
+  cycle: true,
+  flight: { from: 2 / 8, to: 4 / 8, at: [-19, 12, 34] },
+  prop: "medicine-ball",
+  hands: "open",
+  palm: [
+    [-1, 0, 0.2],
+    [-1, 0, 0.2],
+  ],
+  cues: [
+    { says: "Stand with your feet slightly wider than your shoulders, toes turned out a little.", source: SWEAT_SLAM },
+    {
+      says: "Raise the ball above your head and stand up tall. Don't let it go behind you.",
+      source: TRX_SLAM,
+      check: (s, t) => (t === 0 && (barAt(s)[2] < s.neck[2] || kneeBend(s) > 15) ? "ball behind the head, or knees bent" : undefined),
+    },
+    {
+      says: "Slam it into the floor in front of your feet as hard as you can, pushing your hips back and bending your knees.",
+      source: TRX_SLAM,
+      check: (s, t) => (t === 0.4 && kneeBend(s) < 40 ? `knees bent only ${f1(kneeBend(s))}°` : undefined),
+    },
+    { says: "Squat with a straight back to pick the ball up in both hands, and stand to go again.", source: SWEAT_SLAM, check: (s, t) => (t === 0.5 && kneeBend(s) < 70 ? `knees bent only ${f1(kneeBend(s))}°` : undefined) },
+    { says: "Use a slam ball: other balls can bounce back at your face.", source: TRX_SLAM },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -6017,7 +6117,6 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Sumo Deadlift": sumoDeadlift,
     "Romanian Deadlift": romanianDeadlift,
     "Dumbbell Romanian Deadlift": dumbbellRomanianDeadlift,
-    "Good Morning": goodMorning,
   },
   squat: {
     "Front Squat": frontSquat,
@@ -6207,6 +6306,12 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Inverted Row with Straps": strapInvertedRow,
     "Suspended Row": suspendedRow,
   },
+  "back-deadlifts-shrugs": {
+    "Rack Pull": rackPull,
+    "Deficit Deadlift": deficitDeadlift,
+    "Behind-the-Back Barbell Shrug": behindShrug,
+    "Medicine Ball Slam": slam,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -6315,4 +6420,6 @@ export const STEPS_ONLY: Record<string, string> = {
   "Smith Machine Upright Row": "warned about: the shoulders",
   "Handstand Push-Up": "warned about: the head",
   "Muscle-Up": "warned about: the shoulders, elbows and wrists",
+  "Good Morning": "warned about: the lower back",
+  "Stiff-Legged Good Morning": "warned about: the lower back",
 };
