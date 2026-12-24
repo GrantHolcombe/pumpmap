@@ -7639,6 +7639,317 @@ const kettlebellHalo: Demo = {
   ],
 };
 
+// --- Arms: imported curls ---------------------------------------------------------------------------
+
+const SL_INCLINE_CURL = "StrengthLog, Incline Dumbbell Curl: https://www.strengthlog.com/incline-dumbbell-curl/";
+const MUSCLEEVO_CROSS = "Muscle Evo, Cross Body Hammer Curl: https://muscleevo.net/cross-body-hammer-curl/";
+const SL_ZOTTMAN = "StrengthLog, Zottman Curl: https://www.strengthlog.com/zottman-curl/";
+const BARBEND_ZOTTMAN = "BarBend, Zottman Curl: https://barbend.com/zottman-curl/";
+const SL_PREACHER = "StrengthLog, Barbell Preacher Curl: https://www.strengthlog.com/barbell-preacher-curl/";
+const SL_DB_PREACHER = "StrengthLog, Dumbbell Preacher Curl: https://www.strengthlog.com/dumbbell-preacher-curl/";
+const SL_SPIDER = "StrengthLog, Spider Curl: https://www.strengthlog.com/spider-curl/";
+const SL_REVERSE_CURL = "StrengthLog, Reverse Barbell Curl: https://www.strengthlog.com/reverse-barbell-curl/";
+const SL_DRAG = "StrengthLog, Drag Curl: https://www.strengthlog.com/drag-curl/";
+const SL_ROPE_CURL = "StrengthLog, Cable Curl with Rope: https://www.strengthlog.com/cable-curl-with-rope/";
+const TRAININGFIT_HIGH_CURL = "training.fit, High Cable Curls: https://training.fit/exercise/high-cable-curls/";
+const CATALYST_CABLE_CURL = "Catalyst Athletics, Single-Arm Cable Curl: https://catalystathletics.com/exercise/887/Single-Arm-Cable-Curl/";
+
+const CURL_PALM: Demo["palm"] = [
+  [0, 0, 1],
+  [0, 0.3, -1],
+];
+/** One forearm's way up and back down again, easing at both ends: elbow angles in degrees. */
+const CURL_TURNS = Array.from({ length: 9 }, (_, i) => 13 + 129 * ((1 - Math.cos((Math.PI * i) / 8)) / 2));
+const CURL_ROUND = [...CURL_TURNS, ...CURL_TURNS.slice(0, -1).reverse()];
+const armCurled = (elbow: number): ArmAngles => ({ abd: 9, flex: 0, turn: 0, elbow });
+const bendOf = (s: Skeleton, i: 0 | 1) => deg(sub(s.arms[i]!.mid, s.arms[i]!.root), sub(s.arms[i]!.end, s.arms[i]!.mid));
+/** One arm up at a quarter of the loop with the other hanging, then the other way round. */
+const takesTurns = (s: Skeleton, t: number) => {
+  if (t !== 0.2 && t !== 0.3 && t !== 0.7 && t !== 0.8) return undefined;
+  const [up, down] = t < 0.5 ? [0, 1] : [1, 0];
+  if (bendOf(s, up as 0 | 1) < 90) return `curled only ${f1(bendOf(s, up as 0 | 1))}°`;
+  return bendOf(s, down as 0 | 1) > 25 ? "the other arm not hanging" : undefined;
+};
+const curlStand = (l: ArmAngles | ArmPlace, r: ArmAngles | ArmPlace): Pose => ({ torso: 0, head: 0, arms: l, armsR: r, legs: CURL_LEGS });
+const alternatingCurl: Demo = {
+  ...fromKeys([...CURL_ROUND.map((e) => curlStand(armCurled(e), armCurled(13))), ...CURL_ROUND.slice(1).map((e) => curlStand(armCurled(13), armCurled(e)))]),
+  cycle: true,
+  prop: "dumbbells",
+  palm: [
+    [0, 0, 1],
+    [0, 0.3, -1],
+    [0, 0, 1],
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  palmR: [
+    [0, 0, 1],
+    [0, 0, 1],
+    [0, 0, 1],
+    [0, 0.3, -1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Let the dumbbells hang at your sides, palms facing forward.", source: SL_DB_CURL, check: armsStraightAtStart },
+    { says: "Curl one dumbbell up toward your shoulder, the other arm still, and lower it under control.", source: SL_DB_CURL, check: takesTurns },
+    { says: "Then curl the other one.", source: SL_DB_CURL },
+    { says: "Keep your elbows close to your body and don't swing.", source: SL_DB_CURL, check: elbowsAtSides(15) },
+  ],
+};
+
+const seatedCurlAt = (elbow: number): Pose => ({ ...SEATED, torso: 0, arms: { abd: 19, flex: 0, turn: 0, elbow } });
+const seatedDumbbellCurl: Demo = {
+  start: seatedCurlAt(13),
+  end: seatedCurlAt(142),
+  prop: "dumbbells",
+  gear: [seat(seatedCurlAt(13))],
+  palm: CURL_PALM,
+  cues: [
+    { says: "Sit on a bench, the dumbbells hanging at your sides, palms facing forward.", source: SL_DB_CURL, check: armsStraightAtStart },
+    { says: "Chest up, elbows close to your body.", source: SL_DB_CURL, check: elbowsAtSides(20) },
+    { says: "Curl the dumbbells up by bending your elbows, then lower them under control.", source: SL_DB_CURL, check: curledUp },
+  ],
+};
+
+// Leaning back on an incline bench, the arms hanging straight down behind the body.
+const inclineCurlBase: Pose = { ...lying(-42, [0, BODY.ankle + 47, -40]), arms: ARMS_LATER };
+const inclineCurlKeys = (() => {
+  const sh = skeleton({ ...inclineCurlBase, arms: NO_ARMS }).arms[0]!.root;
+  const elbow = add(sh, mul(norm([0.16, -1, -0.05]), BODY.upperArm));
+  return swing(inclineCurlBase, elbow, sub(elbow, sh), [0.05, 0.62, 0.75], 6);
+})();
+const armsHangDown = (s: Skeleton) => {
+  const a = deg(sub(s.arms[0]!.mid, s.arms[0]!.root), [0, -1, 0]);
+  return a > 14 ? `upper arm ${f1(a)}° from hanging` : undefined;
+};
+const inclineCurl: Demo = {
+  ...fromKeys(inclineCurlKeys),
+  prop: "dumbbells",
+  gear: [seat(inclineCurlKeys[0]!), ...backPad(inclineCurlKeys[0]!, 0.05, 1.3)],
+  palm: CURL_PALM,
+  cues: [
+    { says: "Sit back on an incline bench and let your arms hang straight down.", source: SL_INCLINE_CURL, check: (s, t) => armsStraightAtStart(s, t) ?? armsHangDown(s) },
+    { says: "Curl the dumbbells up by bending your elbows.", source: SL_INCLINE_CURL, check: curledUp },
+    { says: "Lower them with control until your arms hang again.", source: SL_INCLINE_CURL },
+  ],
+};
+const inclineHammerCurl: Demo = {
+  ...inclineCurl,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [...inclineCurl.cues, { says: "Keep your palms facing each other the whole way; don't twist your wrists.", source: SL_HAMMER }],
+};
+
+// The dumbbell crosses in front of the chest toward the other shoulder, one arm at a time.
+const crossKeys = (() => {
+  const base = curlStand(NO_ARMS, NO_ARMS);
+  const sh = skeleton(base).arms[0]!.root;
+  const elbow = add(sh, mul(norm([0.1, -1, 0.12]), BODY.upperArm));
+  return swing({ ...base, armsR: undefined }, elbow, sub(elbow, sh), [-0.5, 0.72, 0.62], 8).map((p) => p.arms as ArmPlace);
+})();
+const CROSS_ROUND = [0, 0.4, 1.4, 3, 4.8, 6.4, 7.5, 8, 7.5, 6.4, 4.8, 3, 1.4, 0.4, 0].map((k) => {
+  const [i, f] = [Math.min(7, Math.floor(k)), k - Math.min(7, Math.floor(k))];
+  return { hand: lerpV(crossKeys[i]!.hand, crossKeys[i + 1]!.hand, f), pole: lerpV(crossKeys[i]!.pole, crossKeys[i + 1]!.pole, f) };
+});
+const crossBodyCurl: Demo = {
+  ...fromKeys([...CROSS_ROUND.map((a) => curlStand(a, crossKeys[0]!)), ...CROSS_ROUND.slice(1).map((a) => curlStand(crossKeys[0]!, a))]),
+  cycle: true,
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-0.75, 0, -0.65],
+    [-1, 0, 0],
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  palmR: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+    [-1, 0, 0],
+    [-0.75, 0, -0.65],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet about shoulder width apart, palms facing your body.", source: MUSCLEEVO_CROSS, check: armsStraightAtStart },
+    { says: "Slowly curl one dumbbell across your body toward the opposite shoulder.", source: MUSCLEEVO_CROSS, check: takesTurns },
+    { says: "Keep your wrist in line, as if hammering a nail.", source: MUSCLEEVO_CROSS },
+    { says: "Pause, lower it under control, then do the other arm.", source: MUSCLEEVO_CROSS },
+  ],
+};
+
+const zottmanCurl: Demo = {
+  ...fromKeys(CURL_ROUND.map((e) => curlStand(armCurled(e), armCurled(e)))),
+  cycle: true,
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [0, 1, 0.1],
+    [-1, 0, 0],
+    [0, -1, -0.1],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your arms straight, a dumbbell at each side.", source: BARBEND_ZOTTMAN, check: armsStraightAtStart },
+    { says: "Curl the dumbbells up with your palms up.", source: SL_ZOTTMAN, check: (s, t) => (t === 0.5 ? curledUp(s, 1) : undefined) },
+    { says: "At the top, turn your palms down.", source: SL_ZOTTMAN },
+    { says: "Lower them slowly with your palms down, then turn them back up for the next rep.", source: SL_ZOTTMAN },
+    { says: "Don't let your elbows move back.", source: BARBEND_ZOTTMAN, check: elbowsAtSides(15) },
+  ],
+};
+
+/** The machine's seat and arm pad without its handles: a preacher bench. */
+const preacherBench = preacherCurlMachine.gear!.filter((g) => g.kind !== "lever");
+const preacherCues = (source: string, first: string): Cue[] => [
+  { says: first, source },
+  { says: "Press your upper arms into the pad and keep your body still.", source },
+  { says: "Curl the weight up.", source, check: curledUp },
+  { says: "Lower it until your arms are straight, or as far as feels comfortable.", source, check: armsStraightAtStart },
+];
+const preacherCurl: Demo = {
+  ...preacherCurlMachine,
+  prop: "ez-bar",
+  gear: preacherBench,
+  cues: [...preacherCues(SL_PREACHER, "Set the pad so its top sits just under your armpits, your feet flat on the floor."), { says: "Keep your wrists straight.", source: SL_PREACHER }],
+};
+const dumbbellPreacherCurl: Demo = {
+  ...preacherCurlMachine,
+  prop: "dumbbells",
+  gear: preacherBench,
+  cues: preacherCues(SL_DB_PREACHER, "Rest your upper arms on a preacher bench."),
+};
+
+// Chest on a 45° bench, the upper arms hanging straight down in front of it.
+const spiderBase: Pose = { ...chestRow.start, arms: ARMS_LATER };
+const spiderCurl: Demo = (() => {
+  const sh = skeleton({ ...spiderBase, arms: NO_ARMS }).arms[0]!.root;
+  const elbow = add(sh, mul(norm([0.12, -1, 0.06]), BODY.upperArm));
+  const keys = swing(spiderBase, elbow, sub(elbow, sh), [-0.05, 0.72, 0.7]);
+  // The post stands further back than usual, clear of the bar.
+  const [pad] = inclineUnder(spiderBase);
+  const c = (pad as Extract<Gear, { kind: "block" }>).at;
+  return {
+    ...fromKeys(keys),
+    prop: "ez-bar",
+    gear: [pad!, { kind: "block", at: [c[0], (c[1] - 9) / 2, c[2] - 6], size: [6, c[1] - 9, 6] }],
+    palm: CURL_PALM,
+    cues: [
+      { says: "Lie chest down on a bench set to 45°, holding the weight in an underhand grip.", source: SL_SPIDER, check: leaning(40, 50) },
+      { says: "Let your arms hang straight down.", source: SL_SPIDER, check: armsStraightAtStart },
+      { says: "Curl the weight up, your upper arms staying vertical: only your forearms move.", source: SL_SPIDER, check: (s, t) => armsHangDown(s) ?? curledUp(s, t) },
+      { says: "Lower it under control.", source: SL_SPIDER },
+    ],
+  };
+})();
+
+const reverseBarbellCurl: Demo = {
+  start: BAR_CURL_START,
+  end: curlPose(135, 8),
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, -1, 0],
+    [0, -0.3, 1],
+  ],
+  cues: [
+    ...barCurlCues(SL_REVERSE_CURL, "Hold the bar overhand, palms toward you, hands about shoulder width."),
+    { says: "Don't let your upper arms move back.", source: SL_REVERSE_CURL },
+  ],
+};
+
+// Drag curl: the bar slides up the front of the body as the elbows go back.
+const dragAt = (y: number): Pose => ({ ...curlPose(0), arms: { hand: [21, y, 17.5], pole: [0.15, 0, -1] } });
+const dragCurl: Demo = {
+  ...fromKeys([-6, 1, 8, 14, 19, 23].map(dragAt)),
+  prop: "barbell",
+  palm: [
+    [0, 0.2, 1],
+    [0, 1, 0.1],
+  ],
+  cues: [
+    { says: "Stand with your feet shoulder width apart, holding the bar in a relaxed underhand grip.", source: SL_DRAG, check: (s, t) => (t === 0 ? barInFront(s) : undefined) },
+    {
+      says: "Drive your elbows up and back so the bar slides up close to your body.",
+      source: SL_DRAG,
+      check: (s, t) => (t === 1 && s.arms[0]!.mid[2] > s.arms[0]!.root[2] - 8 ? "elbows not behind the body" : undefined),
+    },
+    {
+      says: "Stop when your forearms are parallel to the floor.",
+      source: SL_DRAG,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        const tilt = 90 - deg(sub(a.end, a.mid), [0, 1, 0]);
+        return Math.abs(tilt) > 15 ? `forearms ${f1(tilt)}° from level` : undefined;
+      },
+    },
+    { says: "Keep your shoulders down, and lower the bar slowly along the same path.", source: SL_DRAG },
+  ],
+};
+
+const ropeCurlAt = (elbow: number, flex: number): Pose => ({ ...curlPose(elbow, flex, 3), arms: { abd: 3, flex, turn: 12, elbow } });
+const ropeHammerCurl: Demo = {
+  start: ropeCurlAt(22, 10),
+  end: ropeCurlAt(138, 8),
+  prop: "none",
+  gear: [{ kind: "cable", pulley: nearHips(BAR_CURL_START, 12, 50), stack: [0, 0, 1], post: true }],
+  palm: [
+    [-1, 0, 0.2],
+    [-1, 0, -0.2],
+  ],
+  cues: [
+    { says: "Fix a rope to a low pulley, take it with your palms facing each other and step back.", source: SL_ROPE_CURL },
+    { says: "Curl the rope up by bending your elbows.", source: SL_ROPE_CURL, check: curledUp },
+    { says: "Don't let your upper arms move back.", source: SL_ROPE_CURL, check: elbowsAtSides(15) },
+    { says: "Lower it under control.", source: SL_ROPE_CURL },
+  ],
+};
+
+// Upper arms out level at the sides between two high pulleys, the hands curling to the ears.
+const highCurlBase: Pose = { torso: 0, head: 0, arms: ARMS_LATER, legs: CURL_LEGS };
+const highCableCurl: Demo = (() => {
+  const sh = skeleton({ ...highCurlBase, arms: NO_ARMS }).arms[0]!.root;
+  const elbow = add(sh, [BODY.upperArm, 0, 2]);
+  const keys = swing(highCurlBase, elbow, [1, 0.1, 0.18], [-0.62, 0.78, 0.12]);
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    gear: twoCables(keys[0]!, 168, 2, 112),
+    palm: [
+      [-0.1, 1, 0],
+      [-1, -0.7, 0],
+    ],
+    cues: [
+      { says: "Stand between two high pulleys, a handle in each hand, arms out to your sides and palms up.", source: TRAININGFIT_HIGH_CURL },
+      { says: "Bend your elbows to pull the handles toward your head.", source: TRAININGFIT_HIGH_CURL, check: (s, t) => (t === 1 && elbowBend(s) < 110 ? "not curled in" : undefined) },
+      {
+        says: "Keep your shoulders still: only your forearms move.",
+        source: TRAININGFIT_HIGH_CURL,
+        check: (s) => (Math.abs(s.arms[0]!.mid[1] - s.arms[0]!.root[1]) > 5 ? "upper arms not level" : undefined),
+      },
+      { says: "Pause, then let them back out slowly, stopping just short of straight.", source: TRAININGFIT_HIGH_CURL },
+    ],
+  };
+})();
+
+const oneArmCurlAt = (elbow: number, flex: number): Pose => ({ ...curlPose(elbow, flex, 6), armsR: ON_HIP });
+const oneArmCableCurl: Demo = {
+  start: oneArmCurlAt(14, 6),
+  end: oneArmCurlAt(142, 8),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: ON_HIP_PALM,
+  gear: [{ kind: "cable", pulley: nearHips(BAR_CURL_START, 12, 50, 20), grip: "left", stack: [0, 0, 1], post: true }],
+  palm: CURL_PALM,
+  cues: [
+    { says: "Hold a handle from a low pulley with your palm up.", source: CATALYST_CABLE_CURL, check: armsStraightAtStart },
+    { says: "Curl it up as far as you can.", source: CATALYST_CABLE_CURL, check: (s, t) => curledUp(s, t) ?? elbowsAtSides(15)(s) },
+    { says: "Lower it under control, then switch arms after your reps.", source: CATALYST_CABLE_CURL },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -7914,6 +8225,23 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Band External Rotation": bandExternal,
     "Kettlebell Halo": kettlebellHalo,
   },
+  "arms-curls": {
+    "Alternating Dumbbell Curl": alternatingCurl,
+    "Seated Dumbbell Curl": seatedDumbbellCurl,
+    "Incline Dumbbell Curl": inclineCurl,
+    "Incline Hammer Curl": inclineHammerCurl,
+    "Cross-Body Hammer Curl": crossBodyCurl,
+    "Zottman Curl": zottmanCurl,
+    "Preacher Curl": preacherCurl,
+    "Dumbbell Preacher Curl": dumbbellPreacherCurl,
+    "Spider Curl": spiderCurl,
+    "Reverse Barbell Curl": reverseBarbellCurl,
+    "Drag Curl": dragCurl,
+    "Cable Rope Hammer Curl": ropeHammerCurl,
+    "High Cable Curl": highCableCurl,
+    "Standing One-Arm Cable Curl": oneArmCableCurl,
+    "Machine Biceps Curl": preacherCurlMachine,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -8137,4 +8465,88 @@ export const STEPS_ONLY: Record<string, string> = {
   "Two-Arm Kettlebell Clean": "compound, explosive or travelling",
   "Two-Arm Kettlebell Jerk": "compound, explosive or travelling",
   "Behind-the-Neck Press": "behind the neck",
+  "JM Press": "warned about: hard on the body",
+  "Triceps Dip": "warned about: hard on the body",
+  "Bench Dip": "warned about: hard on the body",
+  "Ring Dip": "warned about: hard on the body",
+  // Arms: common moves first (Grant, 2026-12-23).
+  "Alternating Hammer Curl": "obscure, or close to one with a demo",
+  "Alternating Incline Dumbbell Curl": "obscure, or close to one with a demo",
+  "Band Skull Crusher": "obscure, or close to one with a demo",
+  "Barbell Wrist Rotation": "obscure, or close to one with a demo",
+  "Board Press": "obscure, or close to one with a demo",
+  "Body Triceps Press": "obscure, or close to one with a demo",
+  "Body-Up": "obscure, or close to one with a demo",
+  "Cable Incline Triceps Extension": "obscure, or close to one with a demo",
+  "Cable Lying Triceps Extension": "obscure, or close to one with a demo",
+  "Cable Preacher Curl": "obscure, or close to one with a demo",
+  "Cable Wrist Curl": "obscure, or close to one with a demo",
+  "Close-Grip EZ-Bar Curl": "obscure, or close to one with a demo",
+  "Close-Grip EZ-Bar Curl with Band": "obscure, or close to one with a demo",
+  "Close-Grip EZ-Bar Press": "obscure, or close to one with a demo",
+  "Close-Grip Incline Push-Up": "obscure, or close to one with a demo",
+  "Close-Grip Push-Up Off of a Dumbbell": "obscure, or close to one with a demo",
+  "Close-Grip Standing Barbell Curl": "obscure, or close to one with a demo",
+  "Decline Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Decline EZ-Bar Triceps Extension": "obscure, or close to one with a demo",
+  "Dumbbell Lying Pronation": "obscure, or close to one with a demo",
+  "Dumbbell Lying Supination": "obscure, or close to one with a demo",
+  "Dumbbell Prone Incline Curl": "obscure, or close to one with a demo",
+  "Finger Curl": "obscure, or close to one with a demo",
+  "Flexor Incline Dumbbell Curl": "obscure, or close to one with a demo",
+  "Incline Barbell Triceps Extension": "obscure, or close to one with a demo",
+  "Incline Inner Biceps Curl": "obscure, or close to one with a demo",
+  "Kettlebell Overhead Triceps Extension": "obscure, or close to one with a demo",
+  "Kneeling Cable Triceps Extension": "obscure, or close to one with a demo",
+  "Low Cable Triceps Extension": "obscure, or close to one with a demo",
+  "Lying Barbell Triceps Extension Behind the Head": "obscure, or close to one with a demo",
+  "Lying Cable Curl": "obscure, or close to one with a demo",
+  "Lying Close-Grip Bar Curl on High Pulley": "obscure, or close to one with a demo",
+  "Lying Close-Grip Barbell Triceps Press to Chin": "obscure, or close to one with a demo",
+  "Lying High Bench Barbell Curl": "obscure, or close to one with a demo",
+  "Lying Incline Barbell Curl": "obscure, or close to one with a demo",
+  "Lying Supine Dumbbell Curl": "obscure, or close to one with a demo",
+  "One-Arm Dumbbell Preacher Curl": "obscure, or close to one with a demo",
+  "One-Arm Floor Press": "obscure, or close to one with a demo",
+  "One-Arm Pronated Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "One-Arm Supinated Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Overhead Cable Curl": "obscure, or close to one with a demo",
+  "Palms-Down Dumbbell Wrist Curl Over a Bench": "obscure, or close to one with a demo",
+  "Palms-Down Wrist Curl Over a Bench": "obscure, or close to one with a demo",
+  "Palms-Up Barbell Wrist Curl Over a Bench": "obscure, or close to one with a demo",
+  "Palms-Up Dumbbell Wrist Curl Over a Bench": "obscure, or close to one with a demo",
+  "Pin Press": "obscure, or close to one with a demo",
+  "Plate Pinch": "obscure, or close to one with a demo",
+  "Preacher Hammer Dumbbell Curl": "obscure, or close to one with a demo",
+  "Pronated-Grip Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Reverse Band Bench Press": "obscure, or close to one with a demo",
+  "Reverse Cable Curl": "obscure, or close to one with a demo",
+  "Reverse EZ-Bar Preacher Curl": "obscure, or close to one with a demo",
+  "Reverse Plate Curl": "obscure, or close to one with a demo",
+  "Reverse Triceps Bench Press": "obscure, or close to one with a demo",
+  "Seated Bent-Over One-Arm Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Seated Bent-Over Two-Arm Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Seated Close-Grip Concentration Barbell Curl": "obscure, or close to one with a demo",
+  "Seated Dumbbell Inner Biceps Curl": "obscure, or close to one with a demo",
+  "Seated Dumbbell Palms-Down Wrist Curl": "obscure, or close to one with a demo",
+  "Seated Dumbbell Palms-Up Wrist Curl": "obscure, or close to one with a demo",
+  "Seated One-Arm Dumbbell Palms-Down Wrist Curl": "obscure, or close to one with a demo",
+  "Seated One-Arm Dumbbell Palms-Up Wrist Curl": "obscure, or close to one with a demo",
+  "Seated Triceps Press": "obscure, or close to one with a demo",
+  "Seated Two-Arm Palms-Up Low-Pulley Wrist Curl": "obscure, or close to one with a demo",
+  "Standing Bent-Over One-Arm Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Standing Bent-Over Two-Arm Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Standing Concentration Curl": "obscure, or close to one with a demo",
+  "Standing Dumbbell Reverse Curl": "obscure, or close to one with a demo",
+  "Standing Inner-Biceps Curl": "obscure, or close to one with a demo",
+  "Standing Low-Pulley One-Arm Triceps Extension": "obscure, or close to one with a demo",
+  "Standing Olympic Plate Hand Squeeze": "obscure, or close to one with a demo",
+  "Standing One-Arm Dumbbell Curl Over Incline Bench": "obscure, or close to one with a demo",
+  "Standing One-Arm Dumbbell Triceps Extension": "obscure, or close to one with a demo",
+  "Standing Towel Triceps Extension": "obscure, or close to one with a demo",
+  "Wide-Grip Standing Barbell Curl": "obscure, or close to one with a demo",
+  "Zottman Preacher Curl": "obscure, or close to one with a demo",
+  "Bottoms-Up Kettlebell Clean": "compound, explosive or travelling",
+  "Decline Close-Grip Bench to Skull Crusher": "compound, explosive or travelling",
+  "Supine Chest Throw": "compound, explosive or travelling",
 };
