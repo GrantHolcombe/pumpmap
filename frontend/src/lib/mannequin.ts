@@ -387,7 +387,12 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
       const open = demo.hands === "open";
       orient(rig, `forearm.${k}`, F, p, restPalm);
       // An open palm faces just where the demo says, the wrist bending to let it.
-      orient(rig, `hand.${k}`, open ? F.clone().addScaledVector(p, -F.dot(p)).normalize() : F, p, restPalm);
+      const across = p.clone().addScaledVector(F, -F.dot(p)).normalize();
+      const values = (k === "R" && demo.wristR) || demo.wrist;
+      const w = values ? MathUtils.degToRad(momentAt(values, t)) : 0;
+      if (open) orient(rig, `hand.${k}`, F.clone().addScaledVector(p, -F.dot(p)).normalize(), p, restPalm);
+      else if (w) orient(rig, `hand.${k}`, F.clone().multiplyScalar(Math.cos(w)).addScaledVector(across, Math.sin(w)), across.clone().multiplyScalar(Math.cos(w)).addScaledVector(F, -Math.sin(w)), restPalm);
+      else orient(rig, `hand.${k}`, F, p, restPalm);
       for (const f of FINGERS) (open ? FINGER_FLAT : FINGER_CURL).forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
       (open ? THUMB_FLAT : THUMB_CURL).forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
     }
@@ -558,7 +563,7 @@ function reachFor(rig: Rig, k: "L" | "R", target: Vector3, hand: (k: "L" | "R", 
 }
 
 /** Props two hands hold as one, which can't change how far apart the hands are. */
-const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "trap-bar", "goblet-dumbbell", "kettlebell", "kettlebell-up", "kettlebell-swing", "plate"]);
+const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "trap-bar", "goblet-dumbbell", "kettlebell", "kettlebell-up", "kettlebell-swing", "plate", "wrist-roller"]);
 /** Whether both hands are on one solid thing that moves with them: a bar, a bell, a cable's bar, or
  * a lever's one handle (a T-bar). Not a rope, whose ends part, nor a machine with a lever for each hand. */
 export const oneGrip = (demo: Demo): boolean =>
@@ -960,6 +965,22 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       place(rig, s) {
         const facing = new Vector3().crossVectors(toModel(rig, s.axes.x).normalize(), Y).normalize();
         for (const p of [plate, hole]) put(p, mid(), facing);
+      },
+    };
+  }
+  if (demo.prop === "wrist-roller") {
+    const roller = cyl(1.8 * u, 46 * u, barMat);
+    const plate = cyl(11 * u, 4 * u, plateMat);
+    const rope = rod(0.7 * u, barMat);
+    return {
+      group,
+      plates: [plate],
+      place(rig, s, _palm, t = 0) {
+        const axis = toModel(rig, s.axes.x).normalize();
+        put(roller, mid(), axis);
+        const end = mid().addScaledVector(Y, -(78 - 46 * t) * u);
+        rope(mid(), end);
+        put(plate, end.addScaledVector(Y, -11 * u), axis);
       },
     };
   }

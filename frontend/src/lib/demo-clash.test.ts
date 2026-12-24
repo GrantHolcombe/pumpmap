@@ -106,6 +106,14 @@ describe("the clash checks", () => {
       for (const t of [0, 0.5, 1]) expect(Math.min(d.gap(t, "handR", "torso"), d.gap(t, "handR", "thighR")), `${name} at ${t}`).toBeLessThan(1);
     }
   });
+  it.each(["shoulders", "hips"] as const)("rest the forearms on the thighs in the seated wrist curls (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
+    for (const name of ["Seated Palms-Up Barbell Wrist Curl", "Seated Palms-Down Barbell Wrist Curl"]) {
+      const d = check(DEMOS[name]!);
+      for (const t of [0, 0.5, 1]) for (const k of ["L", "R"]) expect(d.gap(t, `forearm${k}`, `thigh${k}`), `${name} at ${t}`).toBeLessThan(1);
+    }
+  });
   it.each(["shoulders", "hips"] as const)("rest a lying body's back on the floor (%s)", async (shape) => {
     // 2026-12-23: with the feet planted, the floor presses and the sit-up floated 7 cm up. A slab 4 cm
     // high under the hips reaches them.

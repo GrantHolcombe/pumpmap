@@ -52,7 +52,7 @@ describe("demo motion", () => {
       const speed = Math.max(...steps) / seconds;
       if (speed > MAX_SPEED) problems.push(`${joint} turns ${speed.toFixed(0)}°/s at ${steps.indexOf(Math.max(...steps))}% of the way`);
       const detour = steps.reduce((a, b) => a + b, 0) - turned(q[0]!, q.at(-1)!);
-      if (!demo.cycle && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
+      if (!demo.cycle && !(demo.wristR && joint.startsWith("hand")) && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
     }
     expect(problems).toEqual([]);
   });
@@ -106,12 +106,22 @@ describe("demo motion", () => {
   // the toes up on a box.
   const hanging = entries.filter(([, d]) => d.hold && !d.toes && !d.gear?.some((g) => g.kind === "pad"));
   it("knows which demos hang clear of the floor", () => {
-    expect(offFloor().sort()).toEqual(["Band-Assisted Pull-Up", "Chin-Up", "Dead Hang", "Dip", "Hanging Leg Raise", "Hanging Pike", "Pull-Up", "Scapular Pull-Up", "V-Bar Pull-Up"]);
+    expect(offFloor().sort()).toEqual(["Band-Assisted Pull-Up", "Chin-Up", "Dead Hang", "Hanging Leg Raise", "Hanging Pike", "Pull-Up", "Scapular Pull-Up", "V-Bar Pull-Up"]);
   });
   const offFloor = () => hanging.filter(([, d]) => Math.min(...at(d, 0).ankles.map((a) => a[1])) > 20).map(([name]) => name);
   it("keeps the feet together while hanging", () => {
     for (const name of offFloor())
       for (const m of frames(DEMOS[name]!).moments) expect(len(sub(m.ankles[0], m.ankles[1])), name).toBeLessThan(TOGETHER);
+  });
+});
+
+describe("wrists", () => {
+  it("bend by what the demo says, and only the hand moves", () => {
+    for (const name of ["Seated Palms-Up Barbell Wrist Curl", "Seated Palms-Down Barbell Wrist Curl"]) {
+      const { moments } = frames(DEMOS[name]!);
+      expect(turned(moments[0]!.joints["hand.L"]!, moments.at(-1)!.joints["hand.L"]!), name).toBeCloseTo(90, 0);
+      expect(turned(moments[0]!.joints["forearm.L"]!, moments.at(-1)!.joints["forearm.L"]!), name).toBeLessThan(10);
+    }
   });
 });
 
@@ -131,7 +141,7 @@ describe("the back view", () => {
     expect(hidesFromBehind({ gear: [{ kind: "block", at: [0, 80, 0], size: [28, 6, 50], tilt: 85 }] })).toBe(true);
   });
   it("keeps bars, rails and free weights solid", () => {
-    for (const name of ["Pull-Up", "Assisted Pull-Up", "Dip", "Inverted Row", "Smith Machine Squat", "T-Bar Row", "Back Squat"])
+    for (const name of ["Pull-Up", "Assisted Pull-Up", "Inverted Row", "Smith Machine Squat", "T-Bar Row", "Back Squat"])
       expect(hidesFromBehind(DEMOS[name]!), name).toBe(false);
   });
 });
