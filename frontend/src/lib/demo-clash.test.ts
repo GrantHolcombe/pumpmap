@@ -82,6 +82,12 @@ describe("the clash checks", () => {
     const c = (await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape))(DEMOS["One-Arm Long Bar Row"]!);
     for (const t of [0, 0.5, 1]) expect(c.gap(t, "handR", "thighR"), `at ${t}`).toBeLessThan(1);
   });
+  it.each(["shoulders", "hips"] as const)("keep the band under the knees in the band-assisted pull-up (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const c = (await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape))(DEMOS["Band-Assisted Pull-Up"]!);
+    // Touching them (it presses in a little), not hanging clear in front.
+    for (const t of [0, 0.5, 1]) expect(c.gear(t, 0)?.into, `at ${t}`).toMatch(/^(thigh|shin)/);
+  });
   it.each(["shoulders", "hips"] as const)("rest a lying body's back on the floor (%s)", async (shape) => {
     // 2026-12-23: with the feet planted, the floor presses and the sit-up floated 7 cm up. A slab 4 cm
     // high under the hips reaches them.

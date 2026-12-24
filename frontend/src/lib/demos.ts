@@ -39,14 +39,17 @@ export type Gear =
    * pulley in front of the figure, so the front view still shows the body; a number stands it that
    * far from the pulley, a boom joining them (a lat pulldown's). `grip: "v"`: two handles held palms
    * facing, joined where the cable clips on. `rope`: how long the
-   * rope's two tails are (default 14), so they part around the head when held beside it. */
-  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "v" | "left" | "right"; stack?: V; post?: boolean | number; rope?: number }
+   * rope's two tails are (default 14), so they part around the head when held beside it. `hung`: no
+   * column at all, for a strap or V-handle hanging from a bar that's gear of its own. */
+  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "v" | "left" | "right"; stack?: V; post?: boolean | number; rope?: number; hung?: true }
   /** A wall, its face at z, `height` tall (default 190). `from`: drawn only above that height
    * (a target high on a wall in front, so the front view still sees the body). */
   | { kind: "wall"; z: number; height?: number; from?: number }
   /** A stretch band from `at` to a handle in one hand. `around`: it's fixed behind the figure, so it
    * bends round the outside of the arm as that comes forward, instead of passing through the body. */
   | { kind: "band"; at: V; hand: "left" | "right"; around?: true }
+  /** A looped band hanging from `at`, passing under both bent knees. */
+  | { kind: "kneeBand"; at: V }
   /** A barbell with one end on the floor at `at` and a small plate on the other, held just behind the
    * plate in the left hand, or by a V-handle hooked under it. */
   | { kind: "landmine"; at: V; grip: "v" | "left" }
@@ -5823,6 +5826,184 @@ const longBarRow: Demo = (() => {
   };
 })();
 
+// --- Back: imported pull-ups and straps -----------------------------------------------------------
+
+const FV_V_BAR_PULL_UP = "Fitness Volt, V-Bar Pull-Up: https://fitnessvolt.com/substitute-exercises/v-bar-pullup-alternatives";
+const EXERCISE_V_BAR_PULL_UP = "Exercise.com, V-Bar Pull-Up: https://www.exercise.com/exercises/v-bar-pull-up";
+const LEGION_SCAP_PULL_UP = "Legion, Scapular Pull-Ups: https://legionathletics.com/scapular-pull-ups/";
+const NASM_BAND_PULL_UP = "NASM, Band-Assisted Pull-Up: https://www.nasm.org/resource-center/exercise-library/band-assisted-pull-up";
+const FV_BAND_PULL_UP = "Fitness Volt, Band-Assisted Pull-Up: https://fitnessvolt.com/band-assisted-pull-up/";
+const FV_STRAP_ROW = "Fitness Volt, Suspension Inverted Row: https://fitnessvolt.com/suspension-inverted-row/";
+const COACH_TRX_ROW = "Coach, TRX Row: https://www.coachweb.com/back-exercises/8346/trx-row";
+
+// Leaning back a little throughout, so the head clears the bar the handle hangs from.
+const vBarPullUp: Demo = (() => {
+  const base: Pose = { torso: -14, head: -8, arms: ARMS_LATER, legs: { ...HANG_LEGS, flex: 2 } };
+  const keys = evenArms(base, overShoulder(-14, 7, [0.6, -0.3, 1]), { hand: [7, 39, 20], pole: [0.7, -1, -0.3] });
+  const under = pullUpBar(keys);
+  const V_BAR = 15; // from the hands up to the bar
+  const bar = under.hold[1] + V_BAR;
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    hold: under.hold,
+    gear: [
+      { kind: "block", at: [0, bar, 0], size: [130, 3, 3] },
+      ...[63, -63].map((x): Gear => ({ kind: "block", at: [x, bar / 2, 0], size: [5, bar, 5] })),
+      { kind: "cable", pulley: [0, bar, 0], grip: "v", hung: true },
+    ],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Hang a V-bar over the pull-up bar and hold it with your palms facing each other.", source: EXERCISE_V_BAR_PULL_UP, check: handsBetween(4, 10) },
+      { says: "Start from a hang, chest out, leaning back slightly.", source: FV_V_BAR_PULL_UP, check: (s, t) => (leanOf(s) > 20 ? "leaning too far" : t === 0 ? straightArms(s) : undefined) },
+      { says: "Pull until your chest nearly touches the handle, your head back so it clears the bar.", source: FV_V_BAR_PULL_UP, check: barAtChest },
+      { says: "Pause, then lower yourself slowly until your arms are straight.", source: FV_V_BAR_PULL_UP },
+    ],
+  };
+})();
+
+// The arms stay straight: only the shoulder blades lift the body.
+const scapularHang = (shrug: number, lean: number): Pose => {
+  const arm = overShoulder(lean, 22, [1, -0.3, 0]);
+  return { torso: lean, head: 0, arms: { ...arm, hand: add(arm.hand, [0, shrug, 0]) }, legs: HANG_LEGS, shrug };
+};
+const scapularPullUp: Demo = {
+  start: scapularHang(3, 0),
+  end: scapularHang(-3.5, -8),
+  prop: "none",
+  ...pullUpBar([scapularHang(3, 0), scapularHang(-3.5, -8)]),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Grip the bar with your palms facing away, hands about shoulder width.", source: LEGION_SCAP_PULL_UP, check: handsBetween(17, 26) },
+    { says: "Hang loose, letting your shoulders rise toward your ears.", source: LEGION_SCAP_PULL_UP, check: (s, t) => (t === 0 && shrugOf(s) < 2 ? "shoulders not raised" : undefined) },
+    {
+      says: "Draw your shoulder blades down and back to lift your chest. It's a short movement.",
+      source: LEGION_SCAP_PULL_UP,
+      check: (s, t) => (t === 1 && shrugOf(s) > -3 ? "shoulders not drawn down" : undefined),
+    },
+    { says: "Keep your elbows straight the whole time, and don't swing.", source: LEGION_SCAP_PULL_UP, check: straightArms },
+    { says: "Pause at the top, then sink back into the hang.", source: LEGION_SCAP_PULL_UP },
+  ],
+};
+
+// The band runs down in front of the body to the knees, so the body hangs a little behind the bar.
+const bandPullUp: Demo = (() => {
+  const legs = { flex: 48, abd: -5.8, knee: 105, ankle: 20 };
+  const GRIP = 24;
+  const dx = GRIP - BODY.shoulderSpan;
+  const ahead = mul(norm([0, 1, 0.2]), Math.sqrt(HANG * HANG - dx * dx));
+  const bottom: Pose = { torso: 0, head: -6, arms: { hand: add([GRIP, SHOULDER[1], 0], ahead), pole: [1, -0.3, 0] }, legs };
+  const top: Pose = { ...pullUpTop, arms: { hand: [GRIP, 56, 15], pole: [1, -0.7, -0.1] }, legs };
+  const bar = pullUpBar([bottom, top], 40);
+  return {
+    start: bottom,
+    end: top,
+    prop: "none",
+    hold: bar.hold,
+    gear: [...bar.gear, { kind: "kneeBand", at: [0, bar.hold[1] - 1, 0] }],
+    palm: [
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    cues: [
+      { says: "Loop a band around the bar and put your bent knees in it.", source: NASM_BAND_PULL_UP, check: (s) => (kneeBend(s) < 80 ? "knees not bent" : undefined) },
+      { says: "Grip overhand, shoulder width or a little wider.", source: FV_BAND_PULL_UP, check: handsBetween(17, 30) },
+      {
+        says: "Drive your elbows down and pull up until your head is above the bar.",
+        source: FV_BAND_PULL_UP,
+        check: (s, t) => (t === 1 && chinOf(s)[1] < barAt(s)[1] ? `chin ${f1(barAt(s)[1] - chinOf(s)[1])} below the bar` : undefined),
+      },
+      { says: "Lower slowly until your arms are straight. Don't drop or swing.", source: FV_BAND_PULL_UP, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    ],
+  };
+})();
+
+/** A row on two straps, the body one straight line turning about the ankles. The straps keep their
+ * length and swing from `anchor` (ahead of the ankles, and up from the floor); at the start they
+ * run in line with the straight arms, and at the end the hands are at `top` (torso frame). */
+function strapRow(lean: number, anchor: [ahead: number, up: number], top: V, pitch: number): Pick<Demo, "start" | "via" | "end" | "gear"> {
+  const LEG = BODY.thigh + BODY.shin - 0.3; // not locked
+  const X_HAND = 21;
+  const from: V = [X_HAND, anchor[1], anchor[0]];
+  const body = (a: number, arms: ArmPlace): Pose => {
+    const r = (a * Math.PI) / 180;
+    return { torso: -a, head: 0, hip: [0, BODY.ankle + LEG * Math.cos(r), -LEG * Math.sin(r)], legs: { ankle: [BODY.hipSpan, BODY.ankle, 0], pole: [0, 0, 1], pitch, toeOut: 0 }, arms };
+  };
+  const place = (a: number, hand: V, pole: V) => body(a, { hand, pole });
+  const world = (p: Pose, h: V) => add(p.hip!, rot(h, [1, 0, 0], p.torso));
+  const low = body(lean, ARMS_LATER);
+  const shoulder = world(low, SHOULDER);
+  const out = mul(norm(sub(from, shoulder)), 61.1);
+  const start = toTorso(low, add(shoulder, out));
+  const strap = len(sub(from, shoulder)) - 61.1;
+  // The lean at which the hands, there on the body, are a strap's length from the anchor.
+  const leanFor = (hand: V, steepest: number) => {
+    let [lo, hi] = [0, steepest];
+    const far = (a: number) => len(sub(from, world(body(a, ARMS_LATER), hand)));
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2;
+      if (far(mid) > strap) hi = mid;
+      else lo = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  const keys = evenArms(low, { hand: start, pole: [0.35, -1, -0.2] }, { hand: top, pole: [0.35, -0.6, -1] }).map((k) => {
+    const a = k.arms as ArmPlace;
+    return place(Math.min(lean, leanFor(a.hand, lean + 5)), a.hand, a.pole);
+  });
+  // The floor frame has the left ankle at x 0.
+  const mid = -BODY.hipSpan;
+  return {
+    ...fromKeys(keys),
+    gear: [
+      { kind: "block", at: [mid, anchor[1], anchor[0]], size: [130, 4, 4] },
+      ...[63, -63].map((x): Gear => ({ kind: "block", at: [mid + x, anchor[1] / 2, anchor[0]], size: [5, anchor[1], 5] })),
+      ...([1, -1] as const).map((side): Gear => ({ kind: "cable", pulley: [mid + side * X_HAND, anchor[1], anchor[0]], grip: side === 1 ? "left" : "right", hung: true })),
+    ],
+  };
+}
+const strapElbows = (s: Skeleton, t: number) => elbowsBack(s, t) ?? (t === 1 && elbowOut(s) > 60 ? `elbows ${f1(elbowOut(s))}° out` : undefined);
+const strapInvertedRow: Demo = {
+  ...strapRow(77, [-98, 195], [22, 29, 16], -62),
+  prop: "none",
+  ground: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Set the straps so that, hanging on straight arms with your heels on the floor, your body is close to level.",
+      source: FV_STRAP_ROW,
+      check: (s, t) => (t !== 0 ? undefined : leanOf(s) < 70 ? `body ${f1(90 - leanOf(s))}° from level` : straightArms(s)),
+    },
+    { says: "Keep one straight line from head to heels, knees not quite locked.", source: FV_STRAP_ROW, check: bodyLine },
+    { says: "Pull yourself up, driving your elbows behind you, neither tucked nor flared.", source: FV_STRAP_ROW, check: strapElbows },
+    { says: "Squeeze at the top, then straighten both arms evenly to lower.", source: FV_STRAP_ROW },
+  ],
+};
+const suspendedRow: Demo = {
+  ...strapRow(48, [45, 205], [22, 29, 16], 0),
+  prop: "none",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Hold the handles with your palms facing each other, feet hip width apart.", source: COACH_TRX_ROW },
+    { says: "Lean back until your arms are straight, your body in one line from head to heels.", source: COACH_TRX_ROW, check: (s, t) => bodyLine(s) ?? (t === 0 ? straightArms(s) : undefined) },
+    { says: "Pull your chest up between your hands, elbows close to your body.", source: COACH_TRX_ROW, check: strapElbows },
+    { says: "Squeeze your shoulder blades together, pause, then lower until your arms are straight.", source: COACH_TRX_ROW },
+    { says: "Step your feet forward to make it harder, back to make it easier.", source: COACH_TRX_ROW },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -6019,6 +6200,13 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "One-Arm Long Bar Row": oneArmLongBarRow,
     "Bent-Over Two-Arm Long Bar Row": longBarRow,
   },
+  "back-pull-ups-straps": {
+    "V-Bar Pull-Up": vBarPullUp,
+    "Scapular Pull-Up": scapularPullUp,
+    "Band-Assisted Pull-Up": bandPullUp,
+    "Inverted Row with Straps": strapInvertedRow,
+    "Suspended Row": suspendedRow,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -6126,4 +6314,5 @@ export const STEPS_ONLY: Record<string, string> = {
   "Band Upright Row": "warned about: the shoulders",
   "Smith Machine Upright Row": "warned about: the shoulders",
   "Handstand Push-Up": "warned about: the head",
+  "Muscle-Up": "warned about: the shoulders, elbows and wrists",
 };

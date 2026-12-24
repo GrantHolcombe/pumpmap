@@ -1094,6 +1094,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   const pads: { on: PadOn; meshes: Mesh[] }[] = [];
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
+  const kneeBands: { from: Vector3; runs: ReturnType<typeof rod>[] }[] = [];
   const landmines: { from: Vector3; grip: "v" | "left"; bar: ReturnType<typeof rod>; plate: ReturnType<typeof rod>; handle: ReturnType<typeof rod>[] }[] = [];
   const unit = new BoxGeometry(1, 1, 1);
   for (const g of demo.gear ?? []) {
@@ -1102,6 +1103,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
       landmines.push({ from: floorAt(rig, g.at), grip: g.grip, bar: rod(1.6, barMat), plate: rod(14, plateMat), handle: g.grip === "v" ? [1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat)) : [] });
     }
     if (g.kind === "band") bands.push({ from: floorAt(rig, g.at), k: g.hand === "left" ? "L" : "R", around: !!g.around, runs: [0, 1, 2, 3].map(() => rod(0.8, cableMat)), handle: rod(1.4, barMat) });
+    if (g.kind === "kneeBand") kneeBands.push({ from: floorAt(rig, g.at), runs: [0, 1, 2].map(() => rod(0.9, cableMat)) });
     if (g.kind === "pad") {
       const n = g.on === "kneesOut" || g.on === "kneesIn" || g.on === "shoulders" ? 2 : 1;
       const round = g.on === "shins" || g.on === "heels" || g.on === "thighs";
@@ -1132,7 +1134,9 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     }
     if (g.kind === "cable") {
       const back = g.stack ?? [0, 0, -1];
-      if (typeof g.post === "number") {
+      if (g.hung) {
+        // It hangs from a bar.
+      } else if (typeof g.post === "number") {
         // A column out along `stack`, and a boom over to the pulley.
         const d = g.post;
         box(8, g.pulley[1] + 10, 8, [g.pulley[0] + d * back[0], (g.pulley[1] + 10) / 2, g.pulley[2] + d * back[2]]);
@@ -1328,6 +1332,19 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
             handle[1 + 3 * i]!(hold, a);
             handle[2 + 3 * i]!(hold, b);
           });
+      }
+      for (const { from, runs } of kneeBands) {
+        // Down the outside of each knee, and across under both shins just behind them.
+        const [a, b] = (["L", "R"] as const).map((k) => {
+          const [knee, ankle, hip] = [at(`shin.${k}`), at(`foot.${k}`), at(`thigh.${k}`)];
+          const down = ankle.sub(knee).normalize();
+          const front = knee.clone().sub(hip);
+          front.addScaledVector(down, -front.dot(down)).normalize();
+          return knee.addScaledVector(down, 4 * u).addScaledVector(front, 5.3 * u).addScaledVector(hipsAcross, (k === "L" ? 9.4 : -9.4) * u);
+        }) as [Vector3, Vector3];
+        runs[0]!(from, a);
+        runs[1]!(from, b);
+        runs[2]!(a, b);
       }
       for (const b of bands) {
         const g = gripPoint(rig, b.k);
