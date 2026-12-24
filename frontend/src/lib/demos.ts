@@ -61,8 +61,9 @@ export type Gear =
   /** A looped band hanging from `at`, passing under both bent knees. */
   | { kind: "kneeBand"; at: V }
   /** A barbell with one end on the floor at `at` and a small plate on the other, held just behind the
-   * plate in the left hand, by a V-handle hooked under it, or by its very end in both hands. */
-  | { kind: "landmine"; at: V; grip: "v" | "left" | "end" }
+   * plate in the left hand, by a V-handle hooked under it, by its very end in both hands, or by a
+   * T-bar machine's crossbar, its two grips standing up from it to clear the chest pad. */
+  | { kind: "landmine"; at: V; grip: "v" | "left" | "end" | "t" }
   /** An ab wheel: the handle through both fists, the wheel between them. */
   | { kind: "wheel" }
   | { kind: "smith" } // a Smith machine's rails at the bar's ends: the bar rides up and down them
@@ -73,7 +74,7 @@ export type Gear =
    * flat under the soles. */
   | { kind: "pad"; on: PadOn }
   /** A machine's handles: one across each fist, each on a lever arm to its pivot (floor frame;
-   * left hand first). The same pivot twice makes a T-bar. `bare`: the handles alone, where an arm
+   * left hand first). `bare`: the handles alone, where an arm
    * would cut through the body (a curl machine's, folded against the upper arm). */
   | { kind: "lever"; pivots: [V, V]; bare?: true };
 export type PadOn = "shins" | "heels" | "thighs" | "kneesOut" | "kneesIn" | "shoulders" | "knees" | "kneeL" | "shinL" | "heelL" | "back" | "soles" | "balls";
@@ -3264,6 +3265,7 @@ const SL_MACHINE_SHOULDER = "StrengthLog, Machine Shoulder Press: https://www.st
 const SL_REVERSE_FLY = "StrengthLog, Reverse Machine Fly: https://www.strengthlog.com/reverse-machine-fly/";
 const SL_LAT_PULLDOWN = "StrengthLog, Machine Lat Pulldown: https://www.strengthlog.com/machine-lat-pulldown/";
 const SL_MACHINE_ROW = "StrengthLog, Seated Machine Row: https://www.strengthlog.com/seated-machine-row/";
+const GGR_T_BAR = "Garage Gym Reviews, T-Bar Row: https://garagegymreviews.com/t-bar-row";
 const SL_T_BAR = "StrengthLog, T-Bar Row: https://www.strengthlog.com/t-bar-row/";
 const SL_ASSISTED_PULL_UP = "StrengthLog, Assisted Pull-Up: https://www.strengthlog.com/assisted-pull-up/";
 const SL_MACHINE_CURL = "StrengthLog, Machine Biceps Curl: https://www.strengthlog.com/machine-bicep-curl/";
@@ -3855,32 +3857,32 @@ const seatedRowMachine: Demo = {
   ],
 };
 
-// T-bar row: standing on the plate, leaning forward, an overhand grip with straight arms; pulled
-// toward the chest as high as possible and lowered with control.
+// T-bar row: astride a barbell anchored behind the feet, a V-handle hooked under it by the plate.
 const TBAR_LEAN = 48;
 const TBAR_LEGS: LegPlant = { ankle: [15, BODY.ankle, 0], pole: [0.2, 0, 1] };
 const TBAR_HIP: V = [0, 86, -16];
 const tBarPose = (arms: ArmPlace): Pose => ({ torso: TBAR_LEAN, head: -30, hip: TBAR_HIP, legs: TBAR_LEGS, arms });
-const tBarStart = tBarPose({ hand: [12, belowShoulder(TBAR_LEAN, 60.9)[1], belowShoulder(TBAR_LEAN, 60.9)[2]], pole: [0.5, 0, -1] });
+const tBarStart = tBarPose({ hand: [6, ...(belowShoulder(TBAR_LEAN, 60).slice(1) as [number, number])], pole: [0.9, -0.3, -1] });
 const tBarRow: Demo = {
   start: tBarStart,
-  end: tBarPose({ hand: [12, 26, 21], pole: [0.6, -0.3, -1] }),
+  end: tBarPose({ hand: [6, 13, 22], pole: [0.9, -0.3, -1] }),
   prop: "none",
-  gear: [{ kind: "lever", pivots: [nearHips(tBarStart, 8, 150), nearHips(tBarStart, 8, 150)] }, { kind: "block", at: nearHips(tBarStart, 1.5, 16), size: [70, 3, 60] }],
-  raise: 3, // on the machine's plate
+  gear: [{ kind: "landmine", at: nearHips(tBarStart, 3, -122), grip: "v" }],
   palm: [
-    [0, 0, -1],
-    [0, 0, -1],
+    [-1, 0, 0],
+    [-1, 0, 0],
   ],
   cues: [
+    { says: "Anchor one end of a barbell in a landmine or a corner, load the other, and hook a V-handle under the bar by the plate.", source: GGR_T_BAR },
     {
-      says: "Stand over the bar, lean forward and grip the handles overhand with straight arms.",
-      source: SL_T_BAR,
-      check: (s, t) => (t === 0 ? (straightArms(s) ?? (leanOf(s) < 35 ? `torso only ${f1(leanOf(s))}° from upright` : undefined)) : undefined),
+      says: "Stand over the bar, feet about shoulder width apart, and lean forward from your hips with a straight back.",
+      source: GGR_T_BAR,
+      check: (s) => (leanOf(s) < 35 ? `torso only ${f1(leanOf(s))}° from upright` : undefined),
     },
+    { says: "Hold the handle in both hands with straight arms.", source: GGR_T_BAR, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
     {
-      says: "Pull the bar toward your chest as high as you can.",
-      source: SL_T_BAR,
+      says: "Pull it toward your lower chest, squeezing your shoulder blades and driving your elbows back.",
+      source: GGR_T_BAR,
       check: (s, t) => (t === 1 && dot(sub(s.arms[0]!.mid, s.arms[0]!.root), s.axes.z) > 0 ? "elbows not drawn up past the torso" : undefined),
     },
     { says: "Lower it with control.", source: SL_T_BAR },
@@ -5685,7 +5687,7 @@ const oneArmLongBarRow: Demo = (() => {
     via: keys.via.map(brace),
     end: brace(keys.end),
     prop: "none",
-    gear: [{ kind: "landmine", at: nearHips(keys.start, 3, -140, 25), grip: "left" }],
+    gear: [{ kind: "landmine", at: nearHips(keys.start, 3, -122, 25), grip: "left" }],
     oneSide: true,
     viewFrom: "left",
     palm: [
@@ -5702,11 +5704,11 @@ const oneArmLongBarRow: Demo = (() => {
   };
 })();
 const longBarRow: Demo = (() => {
-  const keys = bentRow(52, 6, [6, 20, 19], [0.9, -0.3, -1]);
+  const keys = bentRow(52, 6, [6, 14, 22], [0.9, -0.3, -1]);
   return {
     ...keys,
     prop: "none",
-    gear: [{ kind: "landmine", at: nearHips(keys.start, 3, -140), grip: "v" }],
+    gear: [{ kind: "landmine", at: nearHips(keys.start, 3, -122), grip: "v" }],
     palm: [
       [-1, 0, 0],
       [-1, 0, 0],
@@ -6115,12 +6117,20 @@ const leverShrug: Demo = {
 };
 
 // Lying T-bar row: chest on a sloping pad, feet on the machine's platform.
-const lyingTBar = bentRow(CHEST_ROW_LEAN, 22, [26, 21, 12], [0.6, -0.3, -1], [0, 86, 8]);
+const lyingTBar = bentRow(CHEST_ROW_LEAN, 22, [26, 14, 12], [0.6, -0.3, -1], [0, 86, 8]);
+/** The pad on two uprights, with room for the bar to swing between them. */
+const tBarPad = (p: Pose): Gear[] => {
+  const pad = inclineUnder(p)[0] as Extract<Gear, { kind: "block" }>;
+  const [x, y, z] = pad.at;
+  const back = 7;
+  const top = y - back / Math.tan((p.torso * Math.PI) / 180);
+  return [pad, ...[5, -5].map((out): Gear => ({ kind: "block", at: [x + out, top / 2, z - back], size: [3, top, 3] }))];
+};
 const lyingTBarRow: Demo = {
   ...lyingTBar,
   prop: "none",
   raise: 3,
-  gear: [...inclineUnder(lyingTBar.start), { kind: "block", at: nearHips(lyingTBar.start, 1.5, -6), size: [60, 3, 40] }, sideLevers(lyingTBar.start, 10, 120, 24)],
+  gear: [...tBarPad(lyingTBar.start), { kind: "block", at: nearHips(lyingTBar.start, 1.5, -6), size: [60, 3, 40] }, { kind: "landmine", at: nearHips(lyingTBar.start, 3, -120), grip: "t" }],
   palm: [
     [0, 0, -1],
     [0, -0.3, -1],
