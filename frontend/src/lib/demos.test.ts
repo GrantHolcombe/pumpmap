@@ -60,6 +60,13 @@ describe("exercise demos", () => {
     expect(own.filter((n) => !DEMOS[n] && !STEPS_ONLY[n])).toEqual([]);
   });
 
+  it("give a one-arm exercise one cable or weight, in the working (left) hand", () => {
+    // Grant, 2026-12-23: the single-arm crossover had a loaded cable in the resting hand too.
+    const both = new Set(["dumbbells", "barbell", "ez-bar"]);
+    const oneArm = Object.entries(DEMOS).filter(([name, d]) => d.oneSide || /(One|Single)-Arm/.test(name));
+    const wrong = oneArm.filter(([, d]) => both.has(d.prop) || (d.gear ?? []).some((g) => g.kind === "cable" && g.grip !== "left"));
+    expect(wrong.map(([name]) => name)).toEqual([]);
+  });
   it("list as steps only only catalog exercises without a demo", () => {
     for (const name of Object.keys(STEPS_ONLY)) {
       expect(names.has(name), name).toBe(true);
