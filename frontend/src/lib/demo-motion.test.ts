@@ -16,6 +16,9 @@ const MAX_SPEED = 340; // degrees a second
 /** How much further a joint may turn than its start and end are apart: more, and it twists one way
  * and back for no reason. */
 const MAX_DETOUR = 35; // degrees
+/** Reps that really go there and back one way: a muscle-up bends the elbows to the bar, then straightens
+ * them over it. Their speed still counts. */
+const THERE_AND_BACK: Record<string, RegExp> = { "Muscle-Up": /^(upper_arm|forearm)/ };
 const MAX_SLIDE = 0.5; // cm
 const MAX_BAR_SLIDE = 3.5; // cm, over a rep that lifts the bar 30 or so
 const MAX_ANKLE = 45; // degrees
@@ -44,7 +47,7 @@ const turned = (a: Quaternion, b: Quaternion) => (a.angleTo(b) * 180) / Math.PI;
 const entries = Object.entries(DEMOS);
 
 describe("demo motion", () => {
-  it.each(entries)("%s: no joint snaps, spins or twists there and back", (_, demo) => {
+  it.each(entries)("%s: no joint snaps, spins or twists there and back", (name, demo) => {
     const { moments, seconds } = frames(demo);
     const problems: string[] = [];
     for (const joint of Object.keys(moments[0]!.joints)) {
@@ -53,7 +56,7 @@ describe("demo motion", () => {
       const speed = Math.max(...steps) / seconds;
       if (speed > MAX_SPEED) problems.push(`${joint} turns ${speed.toFixed(0)}°/s at ${steps.indexOf(Math.max(...steps))}% of the way`);
       const detour = steps.reduce((a, b) => a + b, 0) - turned(q[0]!, q.at(-1)!);
-      if (!demo.cycle && !(demo.wristR && joint.startsWith("hand")) && !(demo.freeFoot && /^(thigh|shin|foot).R/.test(joint)) && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
+      if (!demo.cycle && !THERE_AND_BACK[name]?.test(joint) && !(demo.wristR && joint.startsWith("hand")) && !(demo.freeFoot && /^(thigh|shin|foot).R/.test(joint)) && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
     }
     expect(problems).toEqual([]);
   });
@@ -96,6 +99,8 @@ describe("demo motion", () => {
     const hips = frames(demo).moments.map((m) => m.hips);
     if (Math.abs(hips[0]![2] - seat.top[2]) > 45) return; // the bench is under the hands or feet
     expect(Math.max(...hips.map((h) => Math.abs(h[0] - seat.top[0]))), "off centre").toBeLessThan(0.7);
+    // An upright seat is under the hips, not behind them.
+    if (seat.size?.[1] === 34) expect(Math.abs(hips[0]![2] - seat.top[2]), "front to back").toBeLessThan(3);
     for (const i of [0, 1, 2] as const) expect(Math.max(...hips.map((h) => h[i])) - Math.min(...hips.map((h) => h[i])), "xyz"[i]).toBeLessThan(1);
   });
 
@@ -153,7 +158,7 @@ describe("demo motion", () => {
   // the toes up on a box.
   const hanging = entries.filter(([, d]) => d.hold && !d.toes && !d.gear?.some((g) => g.kind === "pad"));
   it("knows which demos hang clear of the floor", () => {
-    expect(offFloor().sort()).toEqual(["Band-Assisted Pull-Up", "Chin-Up", "Dead Hang", "Hanging Leg Raise", "Hanging Pike", "Pull-Up", "Scapular Pull-Up", "V-Bar Pull-Up"]);
+    expect(offFloor().sort()).toEqual(["Band-Assisted Pull-Up", "Chin-Up", "Dead Hang", "Dip", "Hanging Leg Raise", "Hanging Pike", "Muscle-Up", "Pull-Up", "Scapular Pull-Up", "V-Bar Pull-Up"]);
   });
   const offFloor = () => hanging.filter(([, d]) => Math.min(...at(d, 0).ankles.map((a) => a[1])) > 20).map(([name]) => name);
   it("keeps the feet together while hanging", () => {
@@ -188,7 +193,7 @@ describe("the back view", () => {
     expect(hidesFromBehind({ gear: [{ kind: "block", at: [0, 80, 0], size: [28, 6, 50], tilt: 85 }] })).toBe(true);
   });
   it("keeps bars, rails and free weights solid", () => {
-    for (const name of ["Pull-Up", "Assisted Pull-Up", "Inverted Row", "Smith Machine Squat", "T-Bar Row", "Back Squat"])
+    for (const name of ["Pull-Up", "Assisted Pull-Up", "Dip", "Inverted Row", "Smith Machine Squat", "T-Bar Row", "Back Squat"])
       expect(hidesFromBehind(DEMOS[name]!), name).toBe(false);
   });
 });

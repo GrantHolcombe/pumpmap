@@ -175,7 +175,7 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   of our own (not imported) exercises needs a demo or a `STEPS_ONLY` line saying why (the test
   fails otherwise), so a new catalog row comes with its demo or that reason. An exercise that a
   source or our own steps warn is hard on the body goes to `STEPS_ONLY`, never a demo (Grant,
-  2026-12-23, for liability); ordinary form tips don't count.
+  2026-12-23, for liability); ordinary form tips don't count. Dip and Muscle-Up are his exceptions.
   `demos.test.ts` runs every cue's check through the whole rep, plus names, joint limits and
   where the feet stand. `demo-motion.test.ts` plays every demo on the real model (`poser` in
   `mannequin.ts`, no WebGL needed) and fails on a joint that snaps or twists there and back, a hand
