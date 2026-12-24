@@ -43,7 +43,7 @@ import {
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import glbUrl from "../assets/mannequin/mannequin.glb?url";
 import type { Muscle } from "./api";
-import { palmAt, poseAt, type Demo, type Gear, type PadOn } from "./demos";
+import { momentAt, palmAt, poseAt, type Demo, type Gear, type PadOn } from "./demos";
 import { BUILDS, reshape, type Build } from "./body-build";
 import { MAP, detailMap, glowMap } from "./muscle-detail";
 import { muscleLevels } from "./muscle-map";
@@ -318,7 +318,7 @@ const FINGER_FLAT = [-8, -14, -8]; // from the model's relaxed fingers to straig
 const THUMB_FLAT = [-25, -15, -10]; // up beside the hand, not down into the floor
 const THUMB_CURL = [15, 35, 45];
 
-function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo) {
+function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: Demo) {
   for (const [name, q] of rig.rest) rig.bones.get(name)!.quaternion.copy(q);
   rig.root.position.set(0, 0, 0);
   rig.root.updateMatrixWorld(true);
@@ -368,6 +368,7 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
       .bone(name)
       .quaternion.copy(restLocal(rig, name))
       .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (deg * Math.PI) / 180));
+  const lift = demo.lift ? momentAt(demo.lift, t) : 0;
   const hand = (k: "L" | "R", F: Vector3) => {
     const m = k === "L" ? 1 : -1;
     const pv = k === "R" && palmR ? palmR : palm;
@@ -468,7 +469,8 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
   const [l0, r0] = grips();
   if (demo.hold) {
     // Held up by the hands: the grips stay put instead of the left foot, and the body moves.
-    const [x, y, z] = demo.hold;
+    const [x, , z] = demo.hold;
+    const y = demo.hold[1] + lift;
     const to = [floorAt(rig, [x, y, z]), floorAt(rig, [-x, y, z])] as const;
     // On the toes too (a push-up), the body pivots there and the arms bend to the hands.
     const move = to[0].clone().add(to[1]).sub(l0).sub(r0).multiplyScalar(0.5);
@@ -1007,6 +1009,12 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
   };
 }
 
+/** Whether a wall the figure faces, down to the floor, covers it from in front (one for a high target
+ * doesn't). */
+export function hidesFromFront(demo: Pick<Demo, "gear">): boolean {
+  return !!demo.gear?.some((g) => g.kind === "wall" && g.z > 0 && (g.from ?? 0) < 170);
+}
+
 /** Whether some of the demo's equipment is broad enough to hide the body from behind: a backrest, a
  * bench, a wall, a weight stack. Bars, rails, posts and rollers alone aren't, so a pull-up bar
  * stays solid. */
@@ -1444,8 +1452,8 @@ vec4 onBody(sampler2D map, vec3 s) {
 }
 
 /** Where the demo is between start (0) and end (1), and which way each palm faces. */
-function at(demo: Demo, t: number): { s: Skeleton; palm: V; palmR?: V } {
-  return { s: skeleton(poseAt(demo, t)), palm: palmAt(demo.palm, t), palmR: demo.palmR && palmAt(demo.palmR, t) };
+function at(demo: Demo, t: number): { s: Skeleton; palm: V; palmR?: V; t: number } {
+  return { t, s: skeleton(poseAt(demo, t)), palm: palmAt(demo.palm, t), palmR: demo.palmR && palmAt(demo.palmR, t) };
 }
 
 /** One moment of a demo on the model, for the motion checks (demo-motion.test.ts). */
@@ -1798,7 +1806,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
           m.needsUpdate = true;
         };
         fade(plateMat, v === "side");
-        fade(gearMat, v === "side" || (v === "back" && hidesFromBehind(demo)));
+        fade(gearMat, v === "side" || (v === "back" && hidesFromBehind(demo)) || (v === "front" && hidesFromFront(demo)));
       },
       setColors(c) {
         rig.bodyMat.color = new Color(c.body);
