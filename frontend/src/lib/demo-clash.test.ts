@@ -88,7 +88,7 @@ describe("the clash checks", () => {
     // Touching them (it presses in a little), not hanging clear in front.
     for (const t of [0, 0.5, 1]) expect(c.gear(t, 0)?.into, `at ${t}`).toMatch(/^(thigh|shin)/);
   });
-  it.each(["shoulders", "hips"] as const)("rest the forearms on the captain's chair's pads, and the free hand on the hip in a side bend (%s)", async (shape) => {
+  it.each(["shoulders", "hips"] as const)("rest the forearms on the captain's chair's pads, and a free hand on the hip (%s)", async (shape) => {
     const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
     const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
     const chair = DEMOS["Captain's Chair Knee Raise"]!;
@@ -96,9 +96,9 @@ describe("the clash checks", () => {
     const pad = chair.gear![0] as Extract<Gear, { kind: "block" }>;
     const raised = check({ ...chair, gear: [{ ...pad, at: [pad.at[0], pad.at[1] + 1, pad.at[2]] }] });
     for (const t of [0, 0.5, 1]) expect(raised.gear(t, 0)?.into, `at ${t}`).toMatch(/^(fore|upper_)arm/);
-    const bend = check(DEMOS["Dumbbell Side Bend"]!); // after the chair: they share one model
-    for (const t of [0, 0.5, 1]) {
-      expect(Math.min(bend.gap(t, "handR", "torso"), bend.gap(t, "handR", "thighR")), `at ${t}`).toBeLessThan(1);
+    for (const name of ["Dumbbell Side Bend", "Dumbbell One-Arm Shoulder Press"]) {
+      const d = check(DEMOS[name]!); // after the chair: they share one model
+      for (const t of [0, 0.5, 1]) expect(Math.min(d.gap(t, "handR", "torso"), d.gap(t, "handR", "thighR")), `${name} at ${t}`).toBeLessThan(1);
     }
   });
   it.each(["shoulders", "hips"] as const)("rest a lying body's back on the floor (%s)", async (shape) => {
