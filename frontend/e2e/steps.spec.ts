@@ -160,3 +160,29 @@ test("a beta tester flags a demo with a note, it's still there later, and resolv
   await box.uncheck();
   await expect(page.getByText("Flag removed.")).toBeVisible();
 });
+
+test("someone asks for a demo on an exercise without one, and it stays asked until it's cleared", async ({ page, signIn }) => {
+  const email = await signIn();
+  // An exercise no other test asks about, since clearing removes everyone's.
+  const openSteps = async (name: string) => {
+    await page.goto("/");
+    await page.getByLabel("Find an exercise").fill(name);
+    await page.getByRole("link", { name }).first().click();
+    await page.getByText("How to do it").click();
+  };
+  const ask = page.getByRole("button", { name: "Request a demo" });
+  await openSteps("Kickboard Swimming");
+  await ask.click();
+  await expect(page.getByText("Demo requested. Thanks!")).toBeVisible();
+
+  await openSteps("Kickboard Swimming");
+  await expect(page.getByText("Demo requested. Thanks!")).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  const report = command("app.demo_requests");
+  expect(report).toContain("Kickboard Swimming: 1 person");
+  expect(report).not.toContain(email);
+
+  command("app.demo_requests", "clear", "Kickboard Swimming");
+  await openSteps("Kickboard Swimming");
+  await expect(ask).toBeVisible();
+});

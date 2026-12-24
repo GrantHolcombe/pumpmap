@@ -10258,3 +10258,11 @@ export const STEPS_ONLY: Record<string, string> = {
   "Wide Stance Barbell Squat": "obscure, or close to one with a demo",
   "Wide-Stance Stiff-Legged Deadlift": "obscure, or close to one with a demo",
 };
+
+/**
+ * Whether to offer "Request a demo" (DemoRequest.vue): there's none yet, and it isn't kept to its
+ * steps because it's hard on the body (Grant, 2026-12-24), since that one won't be made.
+ */
+export function canRequestDemo(name: string): boolean {
+  return !DEMOS[name] && !/^(warned about|often advised against|behind the neck)/.test(STEPS_ONLY[name] ?? "");
+}

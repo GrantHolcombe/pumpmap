@@ -183,6 +183,23 @@ class DemoFlag(Base):
     )
 
 
+class DemoRequest(Base):
+    """Someone asked for a demo on a catalog exercise that has none (app/demo_requests.py): one per
+    person per exercise, deleted once the demo ships."""
+
+    __tablename__ = "demo_request"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("app_user.id", ondelete="CASCADE"), primary_key=True
+    )
+    exercise_id: Mapped[int] = mapped_column(
+        ForeignKey("exercise.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    requested_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class StripeEvent(Base):
     """Stripe webhook events already handled, so a repeated delivery is ignored."""
 

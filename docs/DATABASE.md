@@ -24,6 +24,8 @@ erDiagram
     app_user ||--o{ push_subscription : "rest alerts (opt-in)"
     app_user ||--o{ demo_flag : "flags (beta)"
     exercise ||--o{ demo_flag : "demo needs review"
+    app_user ||--o{ demo_request : "asks for a demo"
+    exercise ||--o{ demo_request : "demo wanted"
 
     app_user {
         int id PK
@@ -87,6 +89,11 @@ erDiagram
         varchar build "app version they saw"
         timestamptz flagged_at
         timestamptz resolved_at "fix shipped; NULL = open"
+    }
+    demo_request {
+        int user_id PK,FK "cascade delete"
+        int exercise_id PK,FK "cascade delete"
+        timestamptz requested_at
     }
     webauthn_challenge {
         int id PK
@@ -252,6 +259,11 @@ erDiagram
   `python -m app.demo_flags` lists the open ones without saying whose they are, and
   `python -m app.demo_flags resolve "<exercise>"`, once a fix is live, sets `resolved_at`, which
   clears the checkboxes. `build` tells whether a flag is older than a fix.
+- **Demo requests** (migration `0029`; `backend/app/demo_requests.py`): a **demo_request** is one
+  person's "Request a demo" on one catalog exercise without a demo. Whether they asked comes with
+  `GET /api/exercises/{id}` (`demo_requested`); PUT `/api/exercises/{id}/demo-request` asks, and
+  asking twice changes nothing. `python -m app.demo_requests` lists the exercises by how many
+  people asked, never who, and `clear "<exercise>"` deletes the rows once the demo is live.
 - **exercise**: two kinds in one table so log entries point at either the same way.
   - *Catalog* (`user_id` NULL): the shared list, managed from `backend/catalog/exercises.csv` with
     `python -m app.catalog --apply` (see `backend/catalog/README.md`). Removing a row sets

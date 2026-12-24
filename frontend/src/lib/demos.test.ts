@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEMOS, DEMO_BATCHES, STEPS_ONLY, keyframes, poseAt } from "./demos";
+import { DEMOS, DEMO_BATCHES, STEPS_ONLY, canRequestDemo, keyframes, poseAt } from "./demos";
 import { BODY, cross, dot, len, norm, skeleton, standing, sub, type LegAngles, type Pose } from "./pose3d";
 
 // Catalog names, first column of exercises.csv (quoted when it has a comma).
@@ -52,6 +52,18 @@ function outOfLimits(p: Pose): string[] {
   }
   return bad;
 }
+
+describe("canRequestDemo", () => {
+  it("is for exercises without a demo, except those kept to their steps for safety", () => {
+    expect(canRequestDemo("Back Squat")).toBe(false); // has one
+    expect(canRequestDemo("Swimming (Freestyle)")).toBe(true);
+    expect(canRequestDemo("Neck Press")).toBe(false);
+    const refused = Object.keys(STEPS_ONLY).filter((n) => !canRequestDemo(n));
+    expect(new Set(refused.map((n) => STEPS_ONLY[n]!.split(/[:,]| about/)[0]))).toEqual(
+      new Set(["warned", "often advised against", "behind the neck"]),
+    );
+  });
+});
 
 describe("exercise demos", () => {
   it("are in one batch each", () => {

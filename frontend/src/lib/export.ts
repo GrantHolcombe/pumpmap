@@ -46,6 +46,8 @@ export interface AccountExport {
     flagged_at: string;
     resolved_at: string | null;
   }[];
+  /** "Request a demo" on exercises without one. */
+  demo_requests?: { exercise: string; requested_at: string }[];
   custom_exercises: {
     name: string;
     equipment: string;

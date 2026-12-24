@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from app import plans
 from app.auth import DB, CurrentUser
-from app.models import Exercise, LogEntry, LogSet, User, Workout
+from app.models import DemoRequest, Exercise, LogEntry, LogSet, User, Workout
 from app.routers.demos import flag_for
 from app.schemas import (
     AMOUNT_FIELD,
@@ -330,6 +330,8 @@ def get_exercise(exercise_id: int, user: CurrentUser, db: DB) -> ExerciseDetailO
     out.steps = steps_for(exercise.name, custom=exercise.user_id is not None)
     if user.beta and exercise.user_id is None:
         out.demo_flag = flag_for(db, user, exercise.id)
+    if exercise.user_id is None:
+        out.demo_requested = db.get(DemoRequest, (user.id, exercise.id)) is not None
     return out
 
 

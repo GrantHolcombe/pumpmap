@@ -108,6 +108,8 @@ export interface Exercise {
   steps?: string[];
   /** This beta tester's flag on its demo; only api.exercise() sends it, null for everyone else. */
   demo_flag?: DemoFlag | null;
+  /** Whether you asked for a demo of it; only api.exercise() sends it, null for custom exercises. */
+  demo_requested?: boolean | null;
   secondary_muscles?: Muscle[];
   /** Added by the free-exercise-db import; search ranks our own first on the same match. */
   imported?: boolean;
@@ -299,6 +301,9 @@ export const api = {
     request<DemoFlag>(`/api/exercises/${id}/demo-flag`, { method: "PUT", body, keepalive: true, timeoutMs: 8000 }),
   unflagDemo: (id: number) =>
     request<void>(`/api/exercises/${id}/demo-flag`, { method: "DELETE", keepalive: true, timeoutMs: 8000 }),
+  /** Ask for a demo on an exercise without one (DemoRequest.vue); asking again changes nothing. */
+  requestDemo: (id: number) =>
+    request<void>(`/api/exercises/${id}/demo-request`, { method: "PUT", keepalive: true, timeoutMs: 8000 }),
   /** The catalog plus your custom exercises, with your counts (lib/catalog.ts). */
   exercises: async () => {
     const mine = await request<MyExercises>("/api/exercises/mine");

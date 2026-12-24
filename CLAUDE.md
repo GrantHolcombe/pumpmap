@@ -229,6 +229,10 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   prod the same way as the beta script; Grant runs it), with the view, app build and note, never
   who. After a fix is live, `python -m app.demo_flags resolve "<exercise>"` clears them. The
   contact sheet shows only three moments per view, so draw a flagged demo's film strip (`--demo`).
+- **Requested demos** (migration 0029, Grant 2026-12-24): people can tap "Request a demo" on an
+  exercise without one, except those kept to their steps for safety (`canRequestDemo` in
+  `lib/demos.ts`). `python -m app.demo_requests` lists the most asked for; once a demo is live,
+  `python -m app.demo_requests clear "<exercise>"` deletes its requests.
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.
