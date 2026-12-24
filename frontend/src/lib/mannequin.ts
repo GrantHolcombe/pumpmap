@@ -412,8 +412,8 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
       // about the vertical has no answer and the foot would spin. There the top of the foot follows
       // the shin instead.
       const shin = toModel(rig, s.dirs[`shin.${k}`]!).normalize();
-      // (Up on the toes it does all through, or the foot would turn as a sloping body comes down.)
-      const swung = demo.toes ? 1 : MathUtils.smoothstep(shin.y, -Math.cos((50 * Math.PI) / 180), -Math.cos((75 * Math.PI) / 180)); // degrees from hanging
+      // (Up on the toes or hanging it does all through, or the foot would turn on the way.)
+      const swung = demo.toes || demo.hold ? 1 : MathUtils.smoothstep(shin.y, -Math.cos((50 * Math.PI) / 180), -Math.cos((75 * Math.PI) / 180)); // degrees from hanging
       if (swung > 0) foot.slerp(oriented(rig, `foot.${k}`, dir, shin.negate(), Y), swung);
     }
     setWorld(rig.bones.bone(`foot.${k}`), foot);
@@ -1108,13 +1108,15 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
   const kneeBands: { from: Vector3; runs: ReturnType<typeof rod>[] }[] = [];
-  const landmines: { from: Vector3; grip: "v" | "left"; bar: ReturnType<typeof rod>; plate: ReturnType<typeof rod>; handle: ReturnType<typeof rod>[] }[] = [];
+  const wheels: { handle: (a: Vector3, b: Vector3) => void; tyre: (a: Vector3, b: Vector3) => void }[] = [];
+  const landmines: { from: Vector3; grip: "v" | "left" | "end"; bar: ReturnType<typeof rod>; plate: ReturnType<typeof rod>; handle: ReturnType<typeof rod>[] }[] = [];
   const unit = new BoxGeometry(1, 1, 1);
   for (const g of demo.gear ?? []) {
     if (g.kind === "landmine") {
       box(16, 6, 16, [g.at[0], 3, g.at[2]]);
       landmines.push({ from: floorAt(rig, g.at), grip: g.grip, bar: rod(1.6, barMat), plate: rod(14, plateMat), handle: g.grip === "v" ? [1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat)) : [] });
     }
+    if (g.kind === "wheel") wheels.push({ handle: rod(1.4, barMat), tyre: rod(9, plateMat) });
     if (g.kind === "band") bands.push({ from: floorAt(rig, g.at), k: g.hand === "left" ? "L" : "R", around: !!g.around, runs: [0, 1, 2, 3].map(() => rod(0.8, cableMat)), handle: rod(1.4, barMat) });
     if (g.kind === "kneeBand") kneeBands.push({ from: floorAt(rig, g.at), runs: [0, 1, 2].map(() => rod(0.9, cableMat)) });
     if (g.kind === "pad") {
@@ -1334,8 +1336,15 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
       for (const { from, grip, bar, plate, handle } of landmines) {
         const gl = gripPoint(rig, "L");
         // In one fist, or lying in the crook of a V-handle, a little below the two hands.
-        const hold = grip === "left" ? gl : gl.clone().add(gripPoint(rig, "R")).multiplyScalar(0.5).addScaledVector(Y, -7 * u);
+        const middle = gl.clone().add(gripPoint(rig, "R")).multiplyScalar(0.5);
+        const hold = grip === "left" ? gl : grip === "end" ? middle : middle.addScaledVector(Y, -7 * u);
         const along = hold.clone().sub(from).normalize();
+        if (grip === "end") {
+          // Both hands round its end, the plate below them.
+          bar(from, hold.clone().addScaledVector(along, 5 * u));
+          plate(hold.clone().addScaledVector(along, -20 * u), hold.clone().addScaledVector(along, -15 * u));
+          continue;
+        }
         bar(from, hold.clone().addScaledVector(along, 24 * u));
         plate(hold.clone().addScaledVector(along, 13 * u), hold.clone().addScaledVector(along, 18 * u));
         if (grip === "v")
@@ -1345,6 +1354,13 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
             handle[1 + 3 * i]!(hold, a);
             handle[2 + 3 * i]!(hold, b);
           });
+      }
+      for (const { handle, tyre } of wheels) {
+        const [l, r] = [gripPoint(rig, "L"), gripPoint(rig, "R")];
+        const out = l.clone().sub(r).normalize();
+        handle(l.clone().addScaledVector(out, 6 * u), r.clone().addScaledVector(out, -6 * u));
+        const middle = l.add(r).multiplyScalar(0.5);
+        tyre(middle.clone().addScaledVector(out, 2 * u), middle.clone().addScaledVector(out, -2 * u));
       }
       for (const { from, runs } of kneeBands) {
         // Down the outside of each knee, and across under both shins just behind them.
