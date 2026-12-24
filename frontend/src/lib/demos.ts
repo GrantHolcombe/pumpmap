@@ -3627,13 +3627,14 @@ const kickMachinePose = (flex: number, knee: number): Pose => ({
 const gluteKickbackMachine: Demo = (() => {
   const start = kickMachinePose(KICK_MACHINE_LEAN + 10, 95);
   const s = skeleton(start);
-  const map = inFrame(start);
+  const placed = inFrame(start);
+  const map = (v: V) => placed(add(v, [0, 7.3, -2.4])); // held by the hips, the model kneels this much higher than the skeleton
   const right = s.legs[1]!;
   const fore = s.arms[0]!;
   return {
     start,
     end: kickMachinePose(-24, 85),
-    frame: "pose",
+    frame: "hips",
     prop: "none",
     oneSide: true,
     viewFrom: "left",
@@ -3641,7 +3642,14 @@ const gluteKickbackMachine: Demo = (() => {
       { kind: "pad", on: "kneeL" },
       beam(map(add(right.mid, [0, -8, 4])), map(add(lerpV(right.mid, right.end, 0.75), [0, -8, 0])), 22, 5), // the knee pad
       beam(map([0, fore.mid[1] - 7, fore.mid[2] - 6]), map([0, fore.end[1] - 7, fore.end[2] + 6]), 50, 5), // the forearm pad
-      { kind: "block", at: map([0, (fore.mid[1] - 10) / 2, fore.mid[2] + 4]), size: [6, fore.mid[1] - 10, 6] },
+      { kind: "block", at: map([0, (fore.mid[1] - 17.3) / 2, fore.mid[2] + 4]), size: [6, fore.mid[1] - 2.7, 6] },
+      ...[1, -1].flatMap((side): Gear[] => {
+        const x = side * (fore.end[0] - 2.4);
+        return [
+          { kind: "block", at: map([x, fore.end[1] - 2, fore.end[2] + 16]), size: [3, 17, 3] }, // a handle through the fist
+          { kind: "block", at: map([x, fore.end[1] - 9, fore.end[2] + 11.2]), size: [3, 3, 12] },
+        ];
+      }),
     ],
     palm: [
       [-1, 0, 0],
@@ -6495,7 +6503,7 @@ const legPullIn: Demo = {
 // The same sitting on the end of a bench, leaning back on the hands.
 const benchPullInAt = (k: number): Pose => {
   const p: Pose = { torso: -42 + 10 * k, curl: 6 + 16 * k, head: 8, hip: BENCH_LIE_HIP, legs: { flex: 42 + 82 * k, abd: 0, knee: 8 + 107 * k, ankle: 15 }, arms: ARMS_LATER };
-  return { ...p, arms: { hand: intoTorso(p, [17.5, 36.5, -26 + 4 * k]), pole: [0.3, 0.67, -0.74] } };
+  return { ...p, arms: { hand: intoTorso(p, [17.5, 36.5 - 2.7 * k, -26 - 3.2 * k]), pole: [0.3, 0.67, -0.74] } };
 };
 const benchPullIn: Demo = {
   ...fromKeys([0, 0.25, 0.5, 0.75, 1].map(benchPullInAt)),
@@ -6663,6 +6671,7 @@ const captainsChair: Demo = (() => {
     frame: "hips",
     gear: [
       ...[1, -1].flatMap((side) => [block([side * (elbow[0] + 1), pad, elbow[2] + 11], [12, 6, 34]), block([side * (elbow[0] + 1), (pad - 3) / 2, elbow[2] - 4], [5, pad - 3, 5])]),
+      ...[1, -1].map((side) => block([side * (s.arms[0]!.end[0] - 2.2), pad + 8, s.arms[0]!.end[2] + 2.5], [3, 16, 3])), // a handle through each fist
       block([0, s.hip[1] + 26, s.hip[2] - BACK - 5.5], [28, 56, 6]),
       block([0, (s.hip[1] + 26) / 2, s.hip[2] - BACK - 11.5], [6, s.hip[1] + 26, 6]),
     ],
@@ -8899,6 +8908,7 @@ const reverseHyper: Demo = (() => {
   });
   const start = at(6);
   const s = skeleton(start);
+  const grip = add(s.arms[0]!.tip, [0, 5.8, 21.7]); // where the model's fists are, held by the hips
   const front = (k: number): V => [-BODY.hipSpan, s.hip[1] - CHEST + 0.1 + k * 0.05, s.hip[2] + k];
   return {
     ...fromKeys([6, 26, 46, 66, 87].map(at)),
@@ -8908,8 +8918,8 @@ const reverseHyper: Demo = (() => {
       beam(front(22), front(54), 34, 6),
       { kind: "block", at: [-BODY.hipSpan, (s.hip[1] - 20) / 2, 38], size: [8, s.hip[1] - 20, 8] },
       { kind: "block", at: [-BODY.hipSpan, 2, 38], size: [34, 4, 50] },
-      { kind: "block", at: [-BODY.hipSpan, s.arms[0]!.tip[1] - 1, s.arms[0]!.tip[2] - 1], size: [94, 3, 3] }, // the handles
-      { kind: "block", at: [-BODY.hipSpan, s.arms[0]!.tip[1] - 1, 56], size: [6, 4, 2 * (s.arms[0]!.tip[2] - 56)] },
+      { kind: "block", at: [-BODY.hipSpan, grip[1], grip[2]], size: [94, 3, 3] }, // the handles
+      { kind: "block", at: [-BODY.hipSpan, grip[1], (38 + grip[2]) / 2], size: [6, 4, grip[2] - 38] },
       { kind: "pad", on: "heels" },
     ],
     palm: [
@@ -8957,10 +8967,17 @@ const donkeyKick: Demo = {
   ],
 };
 
+const FIST = 6.3;
+/** A bar to hold on to, across two uprights, its middle at `x`. It goes through the fists, which are
+ * `FIST` cm above the wrists a pose places (palms down). */
+const holdOnTo = (map: (v: V) => V, x: number, y: number, z: number): Gear[] => [
+  { kind: "block", at: map([x, y + FIST, z]), size: [52, 3, 3] },
+  ...[26, -26].map((d): Gear => ({ kind: "block", at: map([x + d, (y + FIST) / 2, z]), size: [4, y + FIST, 4] })),
+];
 const cableKickback: Demo = (() => {
   const at = (back: number, lean: number, knee: number): Pose => {
     const p: Pose = { torso: lean, head: -lean / 2, hip: [0, 90.9, -4], legs: { flex: lean - back, abd: 4, knee, ankle: 0 }, legsR: { ankle: [8, BODY.ankle, 0], pole: [0.05, 0, 1] }, arms: ARMS_LATER };
-    return { ...p, arms: { hand: intoTorso(p, [17, 108, 50]), pole: [0.6, -1, 0] } };
+    return { ...p, arms: { hand: intoTorso(p, [17, 108, 50 - 0.26 * (lean - 14)]), pole: [0.6, -1, 0] } };
   };
   const start = at(-22, 14, 40);
   const map = inFrame(start);
@@ -8973,8 +8990,7 @@ const cableKickback: Demo = (() => {
     viewFrom: "left",
     gear: [
       { kind: "cable", pulley: map([9, 12, 72]), grip: "ankle", stack: [0, 0, 1], post: true },
-      { kind: "block", at: map([0, 108, 50]), size: [52, 3, 3] },
-      ...[26, -26].map((x): Gear => ({ kind: "block", at: map([x, 54, 50]), size: [4, 108, 4] })),
+      ...holdOnTo(map, 0, 108, 50),
     ],
     palm: FLAT_PALMS,
     cues: [
@@ -8998,11 +9014,6 @@ const SL_JUMP_SQUAT = SL("Jump Squat", "jump-squat");
 const SL_CLIMBERS = SL("Mountain Climbers", "mountain-climbers");
 
 const STANDING_RIGHT: LegPlant = { ankle: [8, BODY.ankle, 0], pole: [0.05, 0, 1] };
-/** A bar to hold on to, across two uprights, its middle at `x`. */
-const holdOnTo = (map: (v: V) => V, x: number, y: number, z: number): Gear[] => [
-  { kind: "block", at: map([x, y, z]), size: [52, 3, 3] },
-  ...[26, -26].map((d): Gear => ({ kind: "block", at: map([x + d, y / 2, z]), size: [4, y, 4] })),
-];
 const cableAdduction: Demo = (() => {
   const at = (k: number): Pose => {
     const p: Pose = { torso: 3, head: 0, hip: [0, 91, -1], legs: { flex: 6 + 26 * k, abd: 26 - 38 * k, knee: 14, ankle: 5 }, legsR: STANDING_RIGHT, arms: ARMS_LATER, armsR: ON_HIP };
@@ -9017,7 +9028,7 @@ const cableAdduction: Demo = (() => {
     standsRight: true,
     oneSide: true,
     viewFrom: "left",
-    gear: [{ kind: "cable", pulley: map([88, 12, 4]), grip: "ankle", stack: [1, 0, 0] }, ...holdOnTo(map, 27, 104, 44)],
+    gear: [{ kind: "cable", pulley: map([88, 12, 4]), grip: "ankle", stack: [1, 0, 0] }, ...holdOnTo(map, 27, 104, 41.6)],
     palm: FLAT_PALMS,
     palmR: ON_HIP_PALM,
     cues: [
@@ -9031,7 +9042,7 @@ const cableAdduction: Demo = (() => {
 const standingLegCurl: Demo = (() => {
   const at = (knee: number): Pose => {
     const p: Pose = { torso: 8, head: -4, hip: [0, 90.5, -2], legs: { flex: 6, abd: 2, knee, ankle: -8 }, legsR: STANDING_RIGHT, arms: ARMS_LATER };
-    return { ...p, arms: { hand: intoTorso(p, [20, 106, 46]), pole: [0.6, -1, 0] } };
+    return { ...p, arms: { hand: intoTorso(p, [25, 106, 46]), pole: [0.6, -1, 0] } };
   };
   const start = at(28);
   const map = inFrame(start);
@@ -9045,9 +9056,9 @@ const standingLegCurl: Demo = (() => {
     viewFrom: "left",
     gear: [
       { kind: "block", at: map([knee[0] + 2, knee[1] + 13, knee[2] + 14.2]), size: [16, 20, 6] },
-      { kind: "block", at: map([knee[0] + 2, 58, 46]), size: [8, 116, 8] },
+      { kind: "block", at: map([knee[0] + 2, 57, 46]), size: [8, 114, 8] },
       { kind: "block", at: map([knee[0] + 2, knee[1] + 13, 30]), size: [8, 6, 28] },
-      { kind: "block", at: map([0, 106, 46]), size: [56, 3, 3] },
+      { kind: "block", at: map([0, 106 + FIST, 45.3]), size: [68, 3, 3] },
       { kind: "pad", on: "heelL" },
     ],
     palm: FLAT_PALMS,

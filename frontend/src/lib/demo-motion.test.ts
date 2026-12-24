@@ -70,6 +70,18 @@ describe("demo motion", () => {
     }
   });
 
+  // Grant, 2026-12-24: the glute kickback's hands floated 5 cm over the bar they steadied it with.
+  /** Their thin bar is a frame: the hands hold straps, a V-bar over it, or a T-bar's grips. */
+  const HOLD_ELSE = new Set(["V-Bar Pull-Up", "Inverted Row with Straps", "Suspended Row", "Suspended Fallout", "Lying T-Bar Row"]);
+  const thinBars = (demo: Demo) => (demo.gear ?? []).flatMap((g) => (g.kind === "block" && !g.tilt && [...g.size].sort((a, b) => a - b)[1]! <= 4 ? [g] : []));
+  const offBar = (p: readonly number[], g: ReturnType<typeof thinBars>[number]) => Math.hypot(...p.map((v, i) => Math.max(0, Math.abs(v - g.at[i]!) - g.size[i]! / 2)));
+  const holding = entries.filter(([name, d]) => d.prop === "none" && d.hands !== "flat" && thinBars(d).length && !HOLD_ELSE.has(name));
+  it.each(holding)("%s: a fist near a bar or handle is closed round it, all through the rep", (_, demo) => {
+    const near = frames(demo).moments.flatMap((m) => m.grips.map((p) => Math.min(...thinBars(demo).map((g) => offBar(p, g))))).filter((d) => d < 12);
+    expect(near.length).toBeGreaterThanOrEqual(FRAMES + 1);
+    expect(Math.max(...near)).toBeLessThan(1);
+  });
+
   // Rowed on an anchored barbell, the hands swing round its far end; they can't slide along it.
   const anchored = entries.flatMap(([name, demo]) => (demo.gear ?? []).flatMap((g) => (g.kind === "landmine" && g.grip !== "end" ? [{ name, demo, g }] : [])));
   it.each(anchored)("$name: the hands stay as far along the anchored bar", ({ demo, g }) => {
