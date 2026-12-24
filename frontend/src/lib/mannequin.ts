@@ -1815,6 +1815,20 @@ function gapBetween(rig: Rig, a: string, b: string): number {
   return (best * HEIGHT_CM) / rig.height;
 }
 
+/** How high the lowest skin of one part of the posed body is over the floor, in cm (`partOf` names). */
+function lowOf(rig: Rig, name: string): number {
+  const g = rig.mesh.geometry;
+  const [idx, wt] = [g.attributes.skinIndex!, g.attributes.skinWeight!];
+  const p = new Vector3();
+  let low = Infinity;
+  for (let i = 0; i < idx.count; i++) {
+    let top = 0;
+    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, top)) top = k;
+    if (partOf(rig.mesh.skeleton.bones[idx.getComponent(i, top)]!.name) === name) low = Math.min(low, rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld).y);
+  }
+  return ((low - rig.floorY) * HEIGHT_CM) / rig.height;
+}
+
 /** The part of the posed body furthest under the floor. */
 function underFloor(rig: Rig): Overlap | undefined {
   const g = rig.mesh.geometry;
@@ -1839,6 +1853,8 @@ export interface Clashes {
   body(t: number): Overlap | undefined;
   /** How far apart two parts' skin is ("upper_armR", "thighR"), in cm. */
   gap(t: number, a: string, b: string): number;
+  /** How high a part's lowest skin is over the floor, in cm. */
+  low(t: number, part: string): number;
   /** The body under the floor: `depth` cm of `what`. */
   floor(t: number): Overlap | undefined;
 }
@@ -1866,6 +1882,7 @@ export async function clashes(model: ArrayBuffer, shape: BodyShape): Promise<(de
       gear: (t, give) => (pose(t), deepest(rig, solids, give)),
       body: (t) => (pose(t), selfClash(rig)),
       gap: (t, a, b) => (pose(t), gapBetween(rig, a, b)),
+      low: (t, part) => (pose(t), lowOf(rig, part)),
       floor: (t) => (pose(t), underFloor(rig)),
     };
   };
@@ -1935,8 +1952,6 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const floorMat = new MeshBasicMaterial({ color: colors.prop, transparent: true, opacity: 0.6 });
     const floor = new Mesh(new CircleGeometry(rig.height * 0.22, 48), floorMat);
     floor.rotation.x = -Math.PI / 2;
-    // Lying with the feet up, it goes under the body instead.
-    if (demo.ground === "hips" || demo.ground === "chest" || demo.frame === "hips") floor.position.copy(toModel(rig, [0, 0, demo.frame ? -rig.startAnkle![2] - 25 : -30]).multiplyScalar(rig.height / HEIGHT_CM));
     scene.add(floor);
 
     // Frame the whole rep: the posed mesh and the plates (not the bar's long ends), sampled
@@ -1954,6 +1969,21 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
         // The feet stay put, so the floor spot goes under the middle of the stance once.
         const feet = ["L", "R"].map((k) => rig.bones.bone(`foot.${k}`).getWorldPosition(new Vector3()));
         floor.position.copy(feet[0]!.add(feet[1]!).multiplyScalar(0.5)).setY(rig.floorY - 0.002 * rig.height);
+        // Lying, sitting or kneeling, it spreads under whatever is near the floor: under the feet
+        // alone, the rest of the body looks as if it's floating. With nothing near the floor (legs
+        // held off a bench), it goes under the hips.
+        const under = new Box3();
+        const p = new Vector3();
+        for (let i = 0; i < count; i++) if (rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld).y < rig.floorY + 0.08 * rig.height) under.expandByPoint(p);
+        if (under.isEmpty()) {
+          const hips = rig.bones.bone("spine").getWorldPosition(new Vector3());
+          floor.position.setX(hips.x).setZ(hips.z);
+        } else if (demo.ground) {
+          const [mid, across] = [under.getCenter(new Vector3()), under.getSize(new Vector3())];
+          const reach = (d: number) => Math.max(1, (d / 2 + 0.08 * rig.height) / (0.22 * rig.height));
+          floor.position.setX(mid.x).setZ(mid.z);
+          floor.scale.set(reach(across.x), reach(across.z), 1);
+        }
       }
       for (const m of [...props.plates, ...gear.fixed]) {
         const b = new Box3().setFromObject(m);

@@ -139,6 +139,31 @@ describe("the clash checks", () => {
     });
     expect(floating.map(([n]) => n)).toEqual([]);
   });
+  it.each(["shoulders", "hips"] as const)("keep a sitting or lying body on the floor all through the rep (%s)", async (shape) => {
+    // Grant, 2026-12-24: the Russian twist's hips floated 11 cm up, its feet holding it there. The
+    // sit-up's did too, once it left its back.
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
+    const heldUp = ["Plank", "Inverted Row with Straps"]; // low, but by the hands and feet
+    const floating = Object.entries(DEMOS).flatMap(([name, d]) => {
+      if (!d.ground || d.gear?.some((g) => g.kind === "block" || g.kind === "bench") || heldUp.includes(name)) return [];
+      const c = check(d);
+      return [0, 0.5, 1].flatMap((t) => {
+        const torso = c.low(t, "torso");
+        const up = Math.min(torso, c.low(t, "thighL"), c.low(t, "thighR"));
+        return torso < 20 && up > 2.5 ? [`${name} ${up.toFixed(1)} cm up at ${t}`] : [];
+      });
+    });
+    expect(floating).toEqual([]);
+  });
+  it.each(["shoulders", "hips"] as const)("rest the side jackknife's top hand on the head and its lower one on the floor (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const c = (await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape))(DEMOS["Side Jackknife"]!);
+    for (const t of [0, 0.5, 1]) {
+      expect(c.gap(t, "handR", "head"), `at ${t}`).toBeLessThan(1);
+      expect(c.low(t, "handL"), `at ${t}`).toBeLessThan(3.5);
+    }
+  });
   it("catch a thin square bar through the chest, between the skin's points", async () => {
     // Grant, 2026-12-23: the wide incline push-up's bar ran 4.6 cm into the chest and passed, since
     // only round bars were checked along their length.
