@@ -106,7 +106,7 @@ describe("demo motion", () => {
   // the toes up on a box.
   const hanging = entries.filter(([, d]) => d.hold && !d.toes && !d.gear?.some((g) => g.kind === "pad"));
   it("knows which demos hang clear of the floor", () => {
-    expect(offFloor().sort()).toEqual(["Band-Assisted Pull-Up", "Chin-Up", "Dead Hang", "Dip", "Hanging Leg Raise", "Pull-Up", "Scapular Pull-Up", "V-Bar Pull-Up"]);
+    expect(offFloor().sort()).toEqual(["Band-Assisted Pull-Up", "Chin-Up", "Dead Hang", "Dip", "Hanging Leg Raise", "Hanging Pike", "Pull-Up", "Scapular Pull-Up", "V-Bar Pull-Up"]);
   });
   const offFloor = () => hanging.filter(([, d]) => Math.min(...at(d, 0).ankles.map((a) => a[1])) > 20).map(([name]) => name);
   it("keeps the feet together while hanging", () => {

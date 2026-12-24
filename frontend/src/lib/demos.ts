@@ -51,8 +51,10 @@ export type Gear =
   /** A looped band hanging from `at`, passing under both bent knees. */
   | { kind: "kneeBand"; at: V }
   /** A barbell with one end on the floor at `at` and a small plate on the other, held just behind the
-   * plate in the left hand, or by a V-handle hooked under it. */
-  | { kind: "landmine"; at: V; grip: "v" | "left" }
+   * plate in the left hand, by a V-handle hooked under it, or by its very end in both hands. */
+  | { kind: "landmine"; at: V; grip: "v" | "left" | "end" }
+  /** An ab wheel: the handle through both fists, the wheel between them. */
+  | { kind: "wheel" }
   | { kind: "smith" } // a Smith machine's rails at the bar's ends: the bar rides up and down them
   /** A machine's pad (or footplate) that moves with the body, set against it each frame: a
    * roller across the front of the lower shins, behind the heels, or on top of the lower thighs;
@@ -6644,6 +6646,343 @@ const russianTwist: Demo = {
   ],
 };
 
+// --- Core: imported hanging, wheel, cable and weight work -------------------------------------------
+
+const BARBEND_TOES_TO_BAR = "BarBend, Toes-to-Bar: https://barbend.com/toes-to-bar/";
+const SL_CAPTAINS_CHAIR = "StrengthLog, Captain's Chair Knee Raise: https://www.strengthlog.com/captains-chair-knee-raise/";
+const SL_AB_WHEEL = "StrengthLog, Kneeling Ab Wheel Roll-Out: https://www.strengthlog.com/kneeling-ab-wheel-roll-out/";
+const FIT_FATHER_FALLOUT = "Fit Father Project, TRX Fallout: https://fitfatherproject.com/trx-fallout";
+const SL_PALLOF = "StrengthLog, Pallof Press: https://www.strengthlog.com/pallof-press/";
+const SL_CHOP_UP = "StrengthLog, Cable Wood Chop, Low to High: https://www.strengthlog.com/cable-machine-wood-chop-low-to-high/";
+const SL_SIDE_BEND = "StrengthLog, Dumbbell Side Bend: https://www.strengthlog.com/dumbbell-side-bend/";
+const SL_WINDMILL = "StrengthLog, Kettlebell Windmill: https://www.strengthlog.com/kettlebell-windmill/";
+const SL_LANDMINE_ROTATION = "StrengthLog, Landmine Rotation: https://www.strengthlog.com/landmine-rotation/";
+
+/** A hand `reach` from its shoulder along a figure-frame direction, however the spine is bent. */
+const reachWorld = (p: Pose, side: 0 | 1, dir: V, reach: number, pole: V): ArmPlace => {
+  const hand = intoTorso(p, add(skeleton(p).arms[side]!.root, mul(norm(dir), reach)));
+  return { hand: side ? mirrorX(hand) : hand, pole };
+};
+
+// Hanging pike: straight legs all the way up to the bar, the pelvis rolling up under it.
+const pikeAt = (k: number): Pose => {
+  const p: Pose = { torso: -42 * k, curl: 30 * k, head: 0, hip: [0, 0, 0], arms: ARMS_LATER, legs: { flex: 4 + 134 * k, abd: -2.5, knee: 3, ankle: 15 } };
+  return { ...p, arms: reachWorld(p, 0, [0.07, 1, 0], 61.1, [1, 0, -0.3]) };
+};
+const PIKES = [0, 0.2, 0.4, 0.6, 0.8, 1].map(pikeAt);
+const hangingPike: Demo = {
+  ...fromKeys(PIKES),
+  prop: "none",
+  ...pullUpBar(PIKES),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Hang from a bar, hands slightly wider than your shoulders, legs together and toes pointed.", source: BARBEND_TOES_TO_BAR, check: (s) => straightArms(s) ?? (kneeBend(s) > 15 ? "knees bent" : undefined) },
+    { says: "Pull your shoulder blades down and back, and brace your abs.", source: BARBEND_TOES_TO_BAR },
+    {
+      says: "Lean back slightly as you raise your legs, until your feet reach the bar.",
+      source: BARBEND_TOES_TO_BAR,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const d = s.arms[0]!.tip[1] - s.legs[0]!.tip[1];
+        return d > 22 ? `feet ${f1(d)} below the hands` : undefined;
+      },
+    },
+    { says: "Lower slowly without swinging. Bend your knees to make it easier.", source: BARBEND_TOES_TO_BAR },
+  ],
+};
+
+// Captain's chair: the forearms on pads, the back against its own, the legs free.
+const CHAIR_HIP: V = [0, 100, 0];
+const chairAt = (k: number): Pose => ({ torso: 0, head: 0, curl: 6 * k, hip: CHAIR_HIP, legs: { flex: 4 + 111 * k, abd: 0, knee: 8 + 97 * k, ankle: 15 }, arms: ARMS_LATER });
+const chairArms = (p: Pose): Pose => {
+  const sh = skeleton({ ...p, curl: 0 }).arms[0]!.root;
+  return { ...p, arms: { hand: intoTorso(p, [sh[0] + 3, sh[1] - BODY.upperArm + 1, sh[2] + BODY.forearm + 5]), pole: [0.1, -1, -0.5] } };
+};
+const CHAIR_START = chairArms(chairAt(0));
+const captainsChair: Demo = (() => {
+  const at = inFrame(CHAIR_START);
+  const s = skeleton(CHAIR_START);
+  const elbow = s.arms[0]!.mid;
+  const pad = elbow[1] + 5.6; // the model's arms are a little higher than the skeleton's
+  const block = (v: V, size: V): Gear => ({ kind: "block", at: at(v), size });
+  return {
+    ...fromKeys([0, 0.25, 0.5, 0.75, 1].map((k) => chairArms(chairAt(k)))),
+    prop: "none",
+    frame: "hips",
+    gear: [
+      ...[1, -1].flatMap((side) => [block([side * (elbow[0] + 1), pad, elbow[2] + 11], [12, 6, 34]), block([side * (elbow[0] + 1), (pad - 3) / 2, elbow[2] - 4], [5, pad - 3, 5])]),
+      block([0, s.hip[1] + 26, s.hip[2] - BACK - 5.5], [28, 56, 6]),
+      block([0, (s.hip[1] + 26) / 2, s.hip[2] - BACK - 11.5], [6, s.hip[1] + 26, 6]),
+    ],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Rest your forearms on the pads and hold the handles, your back against the support.", source: SL_CAPTAINS_CHAIR, check: (s) => (elbowBend(s) < 65 || elbowBend(s) > 110 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+      { says: "Lift your knees toward your chest.", source: SL_CAPTAINS_CHAIR, check: (s, t) => (t === 1 && s.legs[0]!.mid[1] < s.hip[1] + 8 ? "knees not above the hips" : undefined) },
+      { says: "Pause at the top, then lower your legs with control.", source: SL_CAPTAINS_CHAIR },
+    ],
+  };
+})();
+
+// Ab wheel: on the knees, rolling out until the body is one long line.
+const wheelAt = (k: number): Pose => {
+  const lean = (62 * k * Math.PI) / 180;
+  const p: Pose = {
+    torso: 70 + 5 * k,
+    head: -14,
+    hip: [0, KNEEL_HIP[1] - BODY.thigh * (1 - Math.cos(lean)), KNEEL_HIP[2] + BODY.thigh * Math.sin(lean)],
+    legs: KNEEL_LEGS,
+    arms: ARMS_LATER,
+  };
+  const sh = skeleton(p).arms[0]!.root;
+  const down = sh[1] - 9; // the wheel's axle
+  const across = sh[0] - 11;
+  return { ...p, arms: { hand: intoTorso(p, [11, 9, sh[2] + Math.sqrt(61.1 ** 2 - down ** 2 - across ** 2)]), pole: [1, 0, 0.4] } };
+};
+const abRoller: Demo = {
+  ...fromKeys([0, 0.2, 0.4, 0.6, 0.8, 1].map(wheelAt)),
+  prop: "none",
+  ground: true,
+  gear: [{ kind: "wheel" }],
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Kneel and hold the wheel with both hands on the floor in front of you.", source: SL_AB_WHEEL, check: (s) => (s.arms[0]!.tip[1] > 13 ? "wheel off the floor" : straightArms(s)) },
+    {
+      says: "Roll forward, straightening your body as far as you can.",
+      source: SL_AB_WHEEL,
+      check: (s, t) => (t === 1 && hipBendOff(s) > 60 ? `hips bent ${f1(hipBendOff(s))}°` : undefined),
+    },
+    { says: "Keep your back straight.", source: SL_AB_WHEEL },
+    { says: "Pull yourself back to the start with your abs.", source: SL_AB_WHEEL },
+  ],
+};
+
+// Fallout: a standing plank on straps, the body tipping forward as straight arms go overhead.
+const falloutAt = (k: number): Pose => {
+  const lean = 40 + 20 * k;
+  const r = (lean * Math.PI) / 180;
+  const LEG = BODY.thigh + BODY.shin - 0.3;
+  const ankle: V = [BODY.hipSpan, BODY.ankle + BODY.ball * Math.sin((50 * Math.PI) / 180), 0];
+  const p: Pose = { torso: lean, head: -8, hip: [0, ankle[1] + LEG * Math.cos(r), LEG * Math.sin(r)], legs: { ankle, pole: [0, -0.3, 1], pitch: 50, toeOut: 0 }, arms: ARMS_LATER };
+  const from = (125 - 32 * k) * (Math.PI / 180); // the arms, from straight up
+  return { ...p, arms: reachWorld(p, 0, [0.08, Math.cos(from), Math.sin(from)], 61.1, [1, -0.3, -0.2]) };
+};
+const suspendedFallout: Demo = (() => {
+  const keys = [0, 0.25, 0.5, 0.75, 1].map(falloutAt);
+  const [a, b] = [skeleton(keys[0]!).arms[0]!.tip, skeleton(keys[4]!).arms[0]!.tip];
+  // The straps hang from where both ends of the rep are the same length away.
+  const top = 215;
+  const z = (b[1] ** 2 + b[2] ** 2 - a[1] ** 2 - a[2] ** 2 - 2 * top * (b[1] - a[1])) / (2 * (b[2] - a[2]));
+  const mid = -BODY.hipSpan;
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    ground: true,
+    gear: [
+      { kind: "block", at: [mid, top, z], size: [130, 4, 4] },
+      ...[63, -63].map((x): Gear => ({ kind: "block", at: [mid + x, top / 2, z], size: [5, top, 5] })),
+      ...([1, -1] as const).map((side): Gear => ({ kind: "cable", pulley: [mid + side * 23, top, z], grip: side === 1 ? "left" : "right", hung: true })),
+    ],
+    palm: [
+      [0, -1, 0.2],
+      [0, -1, 0.2],
+    ],
+    cues: [
+      { says: "Set the handles below waist height, grip them and lean into the straps as if for a push-up, arms straight.", source: FIT_FATHER_FALLOUT, check: straightArms },
+      {
+        says: "Lean further forward as you raise your straight arms up past your head.",
+        source: FIT_FATHER_FALLOUT,
+        check: (s, t) => {
+          if (t !== 1) return undefined;
+          const a = deg(sub(s.arms[0]!.tip, s.arms[0]!.root), s.axes.y);
+          return a > 45 ? `arms ${f1(a)}° from overhead` : undefined;
+        },
+      },
+      { says: "Move only at your shoulders: don't let your hips sag or pike.", source: FIT_FATHER_FALLOUT, check: bodyLine },
+      { says: "Pause, then come back slowly, without using momentum.", source: FIT_FATHER_FALLOUT },
+    ],
+  };
+})();
+
+// Pallof press: side-on to the pulley, pressing straight out without being turned.
+const pallofAt = (z: number): Pose => bothHands({ torso: 0, head: 0, hip: [0, 90, 0], legs: { ankle: [12, BODY.ankle, 0], pole: [0.1, 0, 1] }, arms: NO_ARMS }, [0, 37, z]);
+const pallofPress: Demo = {
+  start: pallofAt(24),
+  end: pallofAt(59.1),
+  prop: "none",
+  viewFrom: "left",
+  gear: [{ kind: "cable", pulley: nearHips(pallofAt(24), 127, 34, -95), grip: "right", stack: [-1, 0, 0] }],
+  palm: [
+    [-0.8, 0, 0.6],
+    [-0.8, -0.6, 0],
+  ],
+  cues: [
+    { says: "Set the pulley at chest height and stand side-on to it, feet hip width apart, knees slightly bent.", source: SL_PALLOF },
+    { says: "Hold the handle at your chest with both hands.", source: SL_PALLOF, check: (s, t) => (t === 0 && handAlong(s).out > 30 ? "hands not at the chest" : undefined) },
+    { says: "Press it straight out in front of you until your arms are straight.", source: SL_PALLOF, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+    { says: "Don't let the cable turn you: hold briefly, then bring it back.", source: SL_PALLOF },
+  ],
+};
+
+// Cable lift: the woodchopper the other way up, from a low pulley to high on the far side.
+const liftAt = (k: number): Pose => {
+  const p: Pose = { torso: 16 * (1 - k), twist: -30 + 45 * k, wring: -22 + 40 * k, head: 0, hip: [0, 82 + 6 * k, -4 * (1 - k)], legs: CHOP_LEGS, arms: NO_ARMS };
+  const up = (-48 + 88 * k) * (Math.PI / 180);
+  return bothHands(p, meetAt([0, Math.sin(up), Math.cos(up)], 60.2));
+};
+/** Palms toward each other in front of a chest turned to the left by a at the start, b at the end. */
+const facingTurned = (a: number, b: number): Required<Pick<Demo, "palm" | "palmR">> => {
+  const at = (deg: number, side: 1 | -1): V => [-Math.cos((deg * Math.PI) / 180), 0, side * Math.sin((deg * Math.PI) / 180)];
+  return { palm: [at(a, 1), at((a + b) / 2, 1), at(b, 1)], palmR: [at(a, -1), at((a + b) / 2, -1), at(b, -1)] };
+};
+const cableLift: Demo = {
+  ...fromKeys([0, 0.25, 0.5, 0.75, 1].map(liftAt)),
+  prop: "none",
+  viewFrom: "left",
+  gear: [{ kind: "cable", pulley: nearHips(liftAt(0), 14, 40, -95), grip: "right", stack: [-1, 0, 0] }],
+  ...facingTurned(-52, 33),
+  cues: [
+    { says: "Fasten a handle at the lowest setting, grip it with both hands and stand side-on to the pulley.", source: SL_CHOP_UP, check: (s, t) => (t === 0 && barAt(s)[1] > s.hip[1] + 15 ? "hands not low at the start" : undefined) },
+    { says: "Keep your arms almost straight.", source: SL_CHOP_UP, check: (s) => (elbowBend(s) > 35 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+    {
+      says: "Pull the handle diagonally up across your body, turning as you go.",
+      source: SL_CHOP_UP,
+      check: (s, t) => (t === 1 && (barAt(s)[1] < s.neck[1] || barAt(s)[0] < s.hip[0]) ? "hands not high on the far side" : undefined),
+    },
+    { says: "Return with control, then do the other side.", source: SL_CHOP_UP },
+  ],
+};
+
+// Side bend: the hand without the dumbbell rests on the hip.
+const sideBendAt = (bend: number): Pose => {
+  const p: Pose = { torso: 0, bend, head: 0, hip: [0, 90.2, 0], legs: { ankle: [16, BODY.ankle, 0], pole: [0.1, 0, 1] }, arms: ARMS_LATER };
+  return { ...p, arms: reachWorld(p, 0, [0.09, -1, 0], 60.8, [0.3, 0, -1]), armsR: { hand: mirrorX(intoTorso(p, [-17.5 - (2.7 * bend) / 27, 90.2 + 7, 3])), pole: [1, -0.1, -0.5] } };
+};
+const dumbbellSideBend: Demo = {
+  ...fromKeys([0, 9, 18, 27].map(sideBendAt)),
+  prop: "dumbbell",
+  viewFrom: "left",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  palmR: [-0.8, -0.6, 0],
+  cues: [
+    { says: "Stand with your feet shoulder width apart, a dumbbell in one hand and the other hand on your hip or by your head.", source: SL_SIDE_BEND },
+    {
+      says: "Bend to the side the dumbbell is on, as far as you can.",
+      source: SL_SIDE_BEND,
+      check: (s, t) => (t === 1 && s.chest[0] - s.hip[0] < 8 ? "not bent toward the dumbbell" : undefined),
+    },
+    { says: "Move only to the side: don't lean forward or back.", source: SL_SIDE_BEND, check: (s) => (Math.abs(s.chest[2] - s.hip[2]) > 2 ? "leaning forward or back" : undefined) },
+    { says: "Straighten up again, then switch sides after your set.", source: SL_SIDE_BEND },
+  ],
+};
+
+// Windmill: the kettlebell stays straight overhead while the body folds sideways under it.
+const windmillAt = (k: number): Pose => {
+  const p: Pose = {
+    torso: 14 * k,
+    roll: -42 * k,
+    bend: -30 * k,
+    wring: 22 * k,
+    head: 0,
+    hip: [9 * k, 87 - 5 * k, -5 * k],
+    legs: { ankle: [24, BODY.ankle, 0], pole: [0.1, 0, 1], toeOut: -25 },
+    legsR: { ankle: [24, BODY.ankle, 0], pole: [0.3, 0, 1], toeOut: 40 },
+    arms: ARMS_LATER,
+  };
+  const s = skeleton(p);
+  const foot = s.legs[1]!;
+  const hip = foot.root;
+  // The free hand slides down in front of the leg, then the inside of it.
+  const along = lerpV(hip, foot.end, 0.5 + 0.25 * k);
+  const down = add(along, [7 + 6 * k, 0, 23 - 1.5 * k + 6 * Math.sin(Math.PI * k)]);
+  return { ...p, arms: reachWorld(p, 0, [0.02, 1, 0], 61.1, [1, 0, -0.4]), armsR: { hand: mirrorX(intoTorso(p, down)), pole: [1, -0.2, -0.6] } };
+};
+const kettlebellWindmill: Demo = {
+  ...fromKeys([0, 0.2, 0.4, 0.6, 0.8, 1].map(windmillAt)),
+  prop: "kettlebell-rack",
+  palm: [
+    [-0.4, 0, 1],
+    [-0.4, 0, 1],
+  ],
+  palmR: [0, 0, -1],
+  cues: [
+    { says: "Stand with your feet slightly wider than your shoulders, turned a little away from the kettlebell.", source: SL_WINDMILL, check: (s) => (s.legs[0]!.end[0] - s.legs[1]!.end[0] < 36 ? "feet too close" : undefined) },
+    {
+      says: "Hold the kettlebell straight overhead with your elbow locked, and watch it the whole time.",
+      source: SL_WINDMILL,
+      check: (s) => straightArms(s) ?? (deg(sub(s.arms[0]!.tip, s.arms[0]!.root), [0, 1, 0]) > 8 ? "arm not upright" : undefined),
+    },
+    {
+      says: "Push your hip out under the weight and bend to the other side, your free hand sliding down the inside of that leg.",
+      source: SL_WINDMILL,
+      check: (s, t) => (t === 1 && s.arms[1]!.tip[1] > s.legs[1]!.mid[1] ? "free hand above the knee" : undefined),
+    },
+    { says: "Come back up the same way, the kettlebell still overhead.", source: SL_WINDMILL },
+  ],
+};
+
+// Landmine rotation: straight arms swing the bar's end from one hip, over the top, to the other.
+const LANDMINE_AHEAD = 200;
+/** The left half of the arc: where a 200 cm bar's end is on straight arms, evenly spaced from the top. */
+const LANDMINE_ARC: V[] = (() => {
+  const shoulders = 87 + SHOULDER[1];
+  const path = Array.from({ length: 120 }, (_, i): V => {
+    const y = shoulders + 11 - (55 * i) / 119;
+    const at = (x: number): V => [x, y, LANDMINE_AHEAD - Math.sqrt(200 ** 2 - x * x - (y - 3) ** 2)];
+    let [lo, hi] = [0, 60];
+    for (let n = 0; n < 30; n++) {
+      const x = (lo + hi) / 2;
+      if (len(sub(at(x), [0, shoulders, 0])) > 59.3) hi = x;
+      else lo = x;
+    }
+    return at(i ? lo : 0);
+  });
+  const far = path.map((_, i) => path.slice(0, i).reduce((d, v, j) => d + len(sub(path[j + 1]!, v)), 0));
+  return [0, 1, 2, 3, 4].map((n) => path[far.findIndex((d) => d >= (far.at(-1)! * n) / 4 - 1e-9)]!);
+})();
+/** Quarter n of the arc: 4 is beside the left hip, 0 the top, -4 beside the right. The chest turns to
+ * face the hands, or one arm would have to reach further than the other. */
+const landmineAt = (n: number): Pose => {
+  const side = Math.sign(n);
+  const [x, y, z] = LANDMINE_ARC[Math.abs(n)]!;
+  const turn = (side * Math.atan2(x, z) * 180) / Math.PI;
+  const p: Pose = { torso: 0, twist: 0.35 * turn, wring: 0.65 * turn, head: 0, hip: [0, 87, 0], legs: { ankle: [27, BODY.ankle, 0], pole: [0.25, 0, 1] }, arms: NO_ARMS };
+  return bothHands(p, intoTorso(p, [side * x, y, z]));
+};
+const landmine180: Demo = {
+  ...fromKeys([0, 1, 2, 3, 4, 3, 2, 1, 0, -1, -2, -3, -4, -3, -2, -1, 0].map(landmineAt)),
+  cycle: true,
+  prop: "none",
+  gear: [{ kind: "landmine", at: nearHips(landmineAt(0), 3, LANDMINE_AHEAD), grip: "end" }],
+  palm: [0, 60, 0, -60, 0].map((a) => facingTurned(a, a).palm[0]!) as [V, V, V, V, V],
+  palmR: [0, 60, 0, -60, 0].map((a) => facingTurned(a, a).palmR[0]!) as [V, V, V, V, V],
+  cues: [
+    { says: "Stand with your feet slightly wider than your shoulders, holding the end of the bar in both hands.", source: SL_LANDMINE_ROTATION, check: (s) => (s.legs[0]!.end[0] - s.legs[1]!.end[0] < 40 ? "feet too close" : undefined) },
+    { says: "Keep your arms straight throughout.", source: SL_LANDMINE_ROTATION, check: (s) => (elbowBend(s) > 40 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+    {
+      says: "Turn to lower the bar toward the outside of one hip.",
+      source: SL_LANDMINE_ROTATION,
+      check: (s, t) => (t === 0.3 && (barAt(s)[0] < s.hip[0] + 22 || barAt(s)[1] > s.hip[1] + 15) ? "bar not beside the hip" : undefined),
+    },
+    {
+      says: "Swing it up in an arc and down to the other hip, with control.",
+      source: SL_LANDMINE_ROTATION,
+      check: (s, t) => (t === 0.7 && barAt(s)[0] > s.hip[0] - 22 ? "bar not across" : undefined),
+    },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -6875,6 +7214,17 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Jackknife Sit-Up": jackknife,
     "Side Jackknife": sideJackknife,
     "Russian Twist": russianTwist,
+  },
+  "core-weights": {
+    "Hanging Pike": hangingPike,
+    "Captain's Chair Knee Raise": captainsChair,
+    "Ab Roller": abRoller,
+    "Suspended Fallout": suspendedFallout,
+    "Pallof Press": pallofPress,
+    "Standing Cable Lift": cableLift,
+    "Dumbbell Side Bend": dumbbellSideBend,
+    "Kettlebell Windmill": kettlebellWindmill,
+    "Landmine 180": landmine180,
   },
 };
 
