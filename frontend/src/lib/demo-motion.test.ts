@@ -73,13 +73,30 @@ describe("demo motion", () => {
   // Grant, 2026-12-24: the glute kickback's hands floated 5 cm over the bar they steadied it with.
   /** Their thin bar is a frame: the hands hold straps, a V-bar over it, or a T-bar's grips. */
   const HOLD_ELSE = new Set(["V-Bar Pull-Up", "Inverted Row with Straps", "Suspended Row", "Suspended Fallout", "Lying T-Bar Row"]);
-  const thinBars = (demo: Demo) => (demo.gear ?? []).flatMap((g) => (g.kind === "block" && !g.tilt && [...g.size].sort((a, b) => a - b)[1]! <= 4 ? [g] : []));
-  const offBar = (p: readonly number[], g: ReturnType<typeof thinBars>[number]) => Math.hypot(...p.map((v, i) => Math.max(0, Math.abs(v - g.at[i]!) - g.size[i]! / 2)));
+  const thinBars = (demo: Demo) => (demo.gear ?? []).flatMap((g) => (g.kind === "block" && [...g.size].sort((a, b) => a - b)[1]! <= 4 ? [g] : []));
+  const offBar = (p: readonly number[], g: ReturnType<typeof thinBars>[number]) => {
+    const [x, y, z] = p.map((v, i) => v - g.at[i]!) as [number, number, number];
+    const a = ((g.tilt ?? 0) * Math.PI) / 180;
+    const local = [x, y * Math.cos(a) + z * Math.sin(a), z * Math.cos(a) - y * Math.sin(a)];
+    return Math.hypot(...local.map((v, i) => Math.max(0, Math.abs(v) - g.size[i]! / 2)));
+  };
   const holding = entries.filter(([name, d]) => d.prop === "none" && d.hands !== "flat" && thinBars(d).length && !HOLD_ELSE.has(name));
   it.each(holding)("%s: a fist near a bar or handle is closed round it, all through the rep", (_, demo) => {
     const near = frames(demo).moments.flatMap((m) => m.grips.map((p) => Math.min(...thinBars(demo).map((g) => offBar(p, g))))).filter((d) => d < 12);
     expect(near.length).toBeGreaterThanOrEqual(FRAMES + 1);
     expect(Math.max(...near)).toBeLessThan(1);
+  });
+
+  // Grant, 2026-12-24: on the hip machines the body slid sideways as the legs moved. Sitting, only the
+  // working limbs move, and the body is in the middle of the seat.
+  const seated = entries.filter(([name, d]) => d.gear?.some((g) => g.kind === "bench") && !["Box Squat", "Dumbbell Row"].includes(name)); // one stands up; the other kneels beside it
+  it.each(seated)("%s: the body stays in the middle of the seat", (_, demo) => {
+    const seat = demo.gear!.find((g) => g.kind === "bench")!;
+    if (seat.kind !== "bench") throw new Error("no seat");
+    const hips = frames(demo).moments.map((m) => m.hips);
+    if (Math.abs(hips[0]![2] - seat.top[2]) > 45) return; // the bench is under the hands or feet
+    expect(Math.max(...hips.map((h) => Math.abs(h[0] - seat.top[0]))), "off centre").toBeLessThan(0.7);
+    for (const i of [0, 1, 2] as const) expect(Math.max(...hips.map((h) => h[i])) - Math.min(...hips.map((h) => h[i])), "xyz"[i]).toBeLessThan(1);
   });
 
   // Rowed on an anchored barbell, the hands swing round its far end; they can't slide along it.
