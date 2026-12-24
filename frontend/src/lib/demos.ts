@@ -7950,6 +7950,246 @@ const oneArmCableCurl: Demo = {
   ],
 };
 
+// --- Arms: imported triceps extensions and pushdowns ------------------------------------------------
+
+const SL_ROPE_PUSHDOWN = "StrengthLog, Tricep Pushdown With Rope: https://www.strengthlog.com/tricep-pushdown-with-rope/";
+const CATALYST_REVERSE_PUSHDOWN = "Catalyst Athletics, Reverse-Grip Tricep Pushdown: https://catalystathletics.com/exercise/878/Reverse-Grip-Tricep-Pushdown/";
+const CATALYST_ONE_ARM_PUSHDOWN = "Catalyst Athletics, Single-Arm Tricep Pushdown: https://catalystathletics.com/exercise/900/Single-Arm-Tricep-Pushdown";
+const SL_DB_LYING_EXTENSION = "StrengthLog, Dumbbell Lying Triceps Extension: https://www.strengthlog.com/dumbbell-lying-triceps-extension/";
+const SL_DB_STANDING_EXTENSION = "StrengthLog, Dumbbell Standing Triceps Extension: https://www.strengthlog.com/dumbbell-standing-triceps-extension/";
+const SL_BB_STANDING_EXTENSION = "StrengthLog, Barbell Standing Triceps Extension: https://www.strengthlog.com/barbell-standing-triceps-extension/";
+const TRX_BAND_TRICEPS = "TRX, Tricep Resistance Band Exercises: https://www.trxtraining.com/blogs/news/tricep-resistance-band-exercises";
+const DMOOSE_TRICEPS_MACHINE = "DMoose, Machine Tricep Extension: https://www.dmoose.com/blogs/triceps/machine-tricep-extension";
+const MANUAL_TRICEPS_MACHINE = "The Manual, Tricep Extension Machine: https://themanual.com/fitness/tricep-extension-machine-guide";
+const SL_TATE = "StrengthLog, Tate Press: https://www.strengthlog.com/tate-press/";
+
+const fullyExtended = (s: Skeleton, t: number) => (t === 1 ? straightArms(s) : undefined);
+/** Pushed down from the chest to straight arms, the forearms turned in by `turn` at each end. */
+const pushdownTurned = (elbow: number, turn: number, abd = 5): Pose => ({ ...pushdownPose(elbow), arms: { abd, flex: 13, turn, elbow } });
+const pushdownCable = (grip?: "bar" | "v" | "left", x = 0): Gear => ({ kind: "cable", pulley: nearHips(pushdownPose(128), 205, 34, x), ...(grip ? { grip } : {}), stack: [0, 0, 1], post: true });
+
+const ropePushdown: Demo = {
+  start: pushdownTurned(120, 14, 4),
+  end: pushdownTurned(6, 0, 6),
+  prop: "none",
+  gear: [pushdownCable()],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet shoulder width apart, a step back from a high pulley, holding the rope.", source: SL_ROPE_PUSHDOWN },
+    { says: "Keep your upper arms still, close to your sides.", source: SL_ROPE_PUSHDOWN, check: elbowsAtSides(15) },
+    { says: "Push the rope down until your arms are fully extended. Only your elbows move.", source: SL_ROPE_PUSHDOWN, check: fullyExtended },
+    { says: "Let it back up under control. If you lean, lean from your hips.", source: SL_ROPE_PUSHDOWN },
+  ],
+};
+
+/** Hands close together, swinging round the elbows at the sides from `a` degrees above level. */
+const vBarAt = (a: number): Pose => {
+  const [c, z] = [Math.cos((a * Math.PI) / 180), Math.sin((a * Math.PI) / 180)];
+  const to = sub([10, SHOULDER[1] - 27 + 33 * z, 8 + 33 * c], SHOULDER);
+  return { ...pushdownPose(6), arms: { hand: add(SHOULDER, mul(to, Math.min(1, 61.05 / len(to)))), pole: [0.5, -0.2, -1] } };
+};
+const vBarPushdown: Demo = {
+  ...fromKeys([20, 6, -8, -24, -40, -54, -64, -71].map(vBarAt)),
+  prop: "none",
+  gear: [pushdownCable("v")],
+  palm: [
+    [-0.8, -0.4, 0.3],
+    [-0.8, 0, -0.6],
+  ],
+  cues: [
+    { says: "Face the machine with your feet shoulder width apart, holding the bar at upper-chest height.", source: SL_PUSHDOWN },
+    { says: "Keep your elbows close to your sides.", source: SL_PUSHDOWN, check: elbowsAtSides(32) },
+    { says: "Push the bar down until your arms are fully extended.", source: SL_PUSHDOWN, check: fullyExtended },
+    { says: "Let it back up under control.", source: SL_PUSHDOWN },
+  ],
+};
+
+const reversePushdown: Demo = {
+  start: pushdownPose(112),
+  end: pushdownPose(6),
+  prop: "none",
+  gear: [pushdownCable("bar")],
+  palm: [
+    [0, 0.4, -1],
+    [0, 1, 0],
+    [0, 0.2, 1],
+  ],
+  cues: [
+    { says: "Stand about a foot from the machine, chest up and knees slightly bent.", source: CATALYST_REVERSE_PUSHDOWN },
+    { says: "Hold the bar underhand at shoulder width, elbows tucked at your sides.", source: CATALYST_REVERSE_PUSHDOWN, check: elbowsAtSides(15) },
+    { says: "Push down until your arms are fully extended.", source: CATALYST_REVERSE_PUSHDOWN, check: fullyExtended },
+    { says: "Return with control.", source: CATALYST_REVERSE_PUSHDOWN },
+  ],
+};
+
+const oneArmPushdown: Demo = {
+  start: { ...pushdownPose(124), armsR: ON_HIP },
+  end: { ...pushdownPose(6), armsR: ON_HIP },
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: ON_HIP_PALM,
+  gear: [pushdownCable("left", 20)],
+  palm: [
+    [0, -1, 0.3],
+    [0, -0.3, -1],
+  ],
+  cues: [
+    { says: "Hold a single handle from a high pulley, palm down, elbow close to your side.", source: CATALYST_ONE_ARM_PUSHDOWN, check: elbowsAtSides(15) },
+    { says: "Push it down until your arm is fully extended.", source: CATALYST_ONE_ARM_PUSHDOWN, check: fullyExtended },
+    { says: "Return with control, then switch arms after your reps.", source: CATALYST_ONE_ARM_PUSHDOWN },
+  ],
+};
+
+const lyingDumbbellExtension: Demo = {
+  ...skullCrusher,
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Lie on a bench and hold the dumbbells over you on straight arms.", source: SL_DB_LYING_EXTENSION, check: armsStraightAtStart },
+    { says: "Bend your elbows to lower the dumbbells behind your head.", source: SL_DB_LYING_EXTENSION, check: (s, t) => (t === 1 && elbowBend(s) < 95 ? "not lowered" : undefined) },
+    {
+      says: "Keep the same distance between your elbows the whole way.",
+      source: SL_DB_LYING_EXTENSION,
+      check: (s) => (Math.abs(s.arms[0]!.mid[0] - s.arms[0]!.root[0]) > 8 ? "elbows spreading" : undefined),
+    },
+    { says: "Straighten your arms to lift them back up.", source: SL_DB_LYING_EXTENSION },
+  ],
+};
+
+/** The upper arm straight up beside the head, only the forearm folding down behind it. */
+const overheadSwing = (base: Pose, elbow: V, up: V, back: V): Pose[] => {
+  const sh = skeleton({ ...base, arms: NO_ARMS }).arms[0]!.root;
+  return swing(base, add(sh, mul(norm(elbow), BODY.upperArm)), up, back, 5);
+};
+const upperArmVertical = (s: Skeleton) => {
+  const a = deg(sub(s.arms[0]!.mid, s.arms[0]!.root), [0, 1, 0]);
+  return a > 22 ? `upper arm ${f1(a)}° from vertical` : undefined;
+};
+const behindHead = (s: Skeleton, t: number) => (t === 1 && s.arms[0]!.tip[2] > s.head[2] - 12 ? "not behind the head" : undefined);
+const overheadStand: Pose = { torso: 0, head: 0, arms: ARMS_LATER, legs: CURL_LEGS };
+
+const oneArmOverheadExtension: Demo = {
+  ...fromKeys(overheadSwing({ ...overheadStand, armsR: ON_HIP }, [0.12, 1, 0.1], [0, 1, 0], [-0.25, -0.35, -0.9])),
+  prop: "dumbbell",
+  oneSide: true,
+  viewFrom: "left",
+  palmR: ON_HIP_PALM,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0.28],
+  ],
+  cues: [
+    { says: "Stand and lift the dumbbell to a straight arm overhead.", source: SL_DB_STANDING_EXTENSION, check: armsStraightAtStart },
+    { says: "Bend your elbow to lower it behind your head.", source: SL_DB_STANDING_EXTENSION, check: behindHead },
+    { says: "Keep your upper arm still and vertical.", source: SL_DB_STANDING_EXTENSION, check: upperArmVertical },
+    { says: "Straighten your arm again, then switch arms after your reps.", source: SL_DB_STANDING_EXTENSION },
+  ],
+};
+
+const standingBarbellExtension: Demo = {
+  ...fromKeys(overheadSwing(overheadStand, [-0.12, 1, 0.12], [-0.12, 1, 0], [-0.12, -0.3, -0.95])),
+  prop: "barbell",
+  palm: [
+    [0, 0, 1],
+    [0, 1, -0.3],
+  ],
+  cues: [
+    {
+      says: "Stand with your feet shoulder width apart, the bar overhead on straight arms, hands closer than your shoulders.",
+      source: SL_BB_STANDING_EXTENSION,
+      check: (s, t) => (t === 0 ? (gripHalf(s) > BODY.shoulderSpan ? "grip not close" : straightArms(s)) : undefined),
+    },
+    { says: "Brace so your lower back doesn't arch.", source: SL_BB_STANDING_EXTENSION },
+    { says: "Lower the bar behind your head as far as you comfortably can.", source: SL_BB_STANDING_EXTENSION, check: behindHead },
+    { says: "Keep your upper arms vertical and still; don't let your elbows flare out.", source: SL_BB_STANDING_EXTENSION, check: upperArmVertical },
+    { says: "Straighten your arms to lift it again.", source: SL_BB_STANDING_EXTENSION },
+  ],
+};
+
+// One foot back, standing on the band, which runs up behind the body to both hands.
+const bandOverheadBase: Pose = {
+  torso: 4,
+  head: 0,
+  hip: [0, 88, 22],
+  legs: { ankle: [11, BODY.ankle, 34], pole: [0.1, 0, 1] },
+  legsR: { ankle: [11, BODY.ankle + BODY.ball * Math.sin((32 * Math.PI) / 180), -18], pole: [0.1, 0, 1], pitch: 32 },
+  arms: ARMS_LATER,
+};
+const bandOverheadExtension: Demo = (() => {
+  const keys = reversed(overheadSwing(bandOverheadBase, [-0.1, 1, 0.14], [-0.14, 1, 0.02], [-0.18, -0.2, -0.95]));
+  const foot = skeleton(keys[0]!).legs[1]!;
+  const under: V = inFrame(keys[0]!)([foot.end[0], 2, foot.end[2] - 9]);
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    gear: [
+      { kind: "band", at: under, hand: "left" },
+      { kind: "band", at: under, hand: "right" },
+    ],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Stand on the middle of the band with your back foot and bring its ends behind your head.", source: TRX_BAND_TRICEPS },
+      { says: "Point your elbows forward, close to your ears, and keep your upper arms still.", source: TRX_BAND_TRICEPS, check: upperArmVertical },
+      { says: "Straighten your elbows until your arms are overhead, then pause.", source: TRX_BAND_TRICEPS, check: fullyExtended },
+      { says: "Lower slowly behind your head. Use a lighter band if your elbows flare or your back arches.", source: TRX_BAND_TRICEPS },
+    ],
+  };
+})();
+
+// The preacher-style machine: upper arms on the pad, the handles pushed away and down.
+const tricepsMachineKeys = (() => {
+  const e = machineCurlElbow();
+  const sh = skeleton(MACHINE_CURL_BASE).arms[0]!.root;
+  return reversed(swing(MACHINE_CURL_BASE, e, sub(e, sh), [0, 0.95, 0.3]));
+})();
+const tricepsMachine: Demo = {
+  ...fromKeys(tricepsMachineKeys),
+  prop: "none",
+  // With the palms facing in, the drawn upper arms sit a touch lower than in the curl.
+  gear: preacherCurlMachine.gear!.map((g) => (g.kind === "block" && g.tilt ? { ...g, at: add(g.at, [0, -0.6, 0]) } : g)),
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Sit upright with your feet flat on the floor, holding the handles with your palms facing each other.", source: MANUAL_TRICEPS_MACHINE },
+    { says: "Press the handles away by straightening your elbows.", source: DMOOSE_TRICEPS_MACHINE, check: (s, t) => (t === 1 && elbowBend(s) > 25 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+    { says: "Stop just short of locking your elbows, then return slowly.", source: DMOOSE_TRICEPS_MACHINE },
+    { says: "Don't push with your upper body. If you have to, use less weight.", source: MANUAL_TRICEPS_MACHINE },
+  ],
+};
+
+// Tate press: palms toward the feet, the elbows opening out as the dumbbells fold in to the chest.
+const tateAt = (k: number): Pose => ({ ...FLAT, arms: { hand: lerpV([20, 47, 60.95], [11, 40, 27], k), pole: [1, -0.1, 0.05] } });
+const tatePress: Demo = {
+  ...fromKeys([0, 0.03, 0.1, 0.22, 0.38, 0.56, 0.78, 1].map(tateAt)),
+  prop: "dumbbells",
+  gear: [flatBench(tateAt(0), 0.4)],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Lie on a bench with the dumbbells straight up over your chest, palms facing your feet.", source: SL_TATE, check: armsStraightAtStart },
+    {
+      says: "Lower the dumbbells toward your chest, letting your elbows move out to the sides.",
+      source: SL_TATE,
+      check: (s, t) => (t === 1 && s.arms[0]!.mid[0] < s.arms[0]!.root[0] + 14 ? "elbows not out" : undefined),
+    },
+    { says: "Stop when they nearly touch your chest, then straighten your arms again.", source: SL_TATE },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -8241,6 +8481,18 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "High Cable Curl": highCableCurl,
     "Standing One-Arm Cable Curl": oneArmCableCurl,
     "Machine Biceps Curl": preacherCurlMachine,
+  },
+  "arms-triceps": {
+    "Rope Triceps Pushdown": ropePushdown,
+    "V-Bar Triceps Pushdown": vBarPushdown,
+    "Reverse-Grip Triceps Pushdown": reversePushdown,
+    "One-Arm Cable Triceps Extension": oneArmPushdown,
+    "Lying Dumbbell Triceps Extension": lyingDumbbellExtension,
+    "Dumbbell One-Arm Triceps Extension": oneArmOverheadExtension,
+    "Standing Overhead Barbell Triceps Extension": standingBarbellExtension,
+    "Band Overhead Triceps Extension": bandOverheadExtension,
+    "Machine Triceps Extension": tricepsMachine,
+    "Tate Press": tatePress,
   },
 };
 
