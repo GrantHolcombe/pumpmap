@@ -373,7 +373,7 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
     const pv = k === "R" && palmR ? palmR : palm;
     const p = toModel(rig, [m * pv[0], pv[1], pv[2]]).normalize();
     const restPalm = rig.left.clone().multiplyScalar(-m); // at rest the palms face the thighs
-    if (demo.hands === "flat") {
+    if (demo.hands === "flat" && !(demo.oneHand && k === "R")) {
       // Palm down, fingers forward and open. The wrist only bends back: the forearm's palm side is
       // where the palm would face with the wrist straight (toward the feet, when the forearm is upright).
       const fwd = rig.fwd.clone().setY(0).normalize();
@@ -383,10 +383,12 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
       for (const f of FINGERS) FINGER_FLAT.forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
       THUMB_FLAT.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
     } else {
+      const open = demo.hands === "open";
       orient(rig, `forearm.${k}`, F, p, restPalm);
-      orient(rig, `hand.${k}`, F, p, restPalm);
-      for (const f of FINGERS) FINGER_CURL.forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
-      THUMB_CURL.forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
+      // An open palm faces just where the demo says, the wrist bending to let it.
+      orient(rig, `hand.${k}`, open ? F.clone().addScaledVector(p, -F.dot(p)).normalize() : F, p, restPalm);
+      for (const f of FINGERS) (open ? FINGER_FLAT : FINGER_CURL).forEach((deg, i) => curl(`${f}.0${i + 1}.${k}`, deg));
+      (open ? THUMB_FLAT : THUMB_CURL).forEach((deg, i) => curl(`thumb.0${i + 1}.${k}`, deg));
     }
     rig.bones.bone(`hand.${k}`).updateWorldMatrix(false, true);
   };
@@ -409,7 +411,8 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
       // about the vertical has no answer and the foot would spin. There the top of the foot follows
       // the shin instead.
       const shin = toModel(rig, s.dirs[`shin.${k}`]!).normalize();
-      const swung = MathUtils.smoothstep(shin.y, -Math.cos((50 * Math.PI) / 180), -Math.cos((75 * Math.PI) / 180)); // degrees from hanging
+      // (Up on the toes it does all through, or the foot would turn as a sloping body comes down.)
+      const swung = demo.toes ? 1 : MathUtils.smoothstep(shin.y, -Math.cos((50 * Math.PI) / 180), -Math.cos((75 * Math.PI) / 180)); // degrees from hanging
       if (swung > 0) foot.slerp(oriented(rig, `foot.${k}`, dir, shin.negate(), Y), swung);
     }
     setWorld(rig.bones.bone(`foot.${k}`), foot);
@@ -471,12 +474,15 @@ function poseRig(rig: Rig, { s, palm, palmR }: ReturnType<typeof at>, demo: Demo
     const move = to[0].clone().add(to[1]).sub(l0).sub(r0).multiplyScalar(0.5);
     if (demo.toes) {
       const back = rig.toeRest.clone().sub(rig.bones.bone("toe.L").getWorldPosition(new Vector3()));
-      move.projectOnVector(rig.left).add(back.projectOnPlane(rig.left)); // still centred between the hands
+      back.y += (demo.raise ?? 0) * u; // the toes up on a box
+      // Side to side, the feet stay either side of the middle, wherever the hands take the body.
+      const feet = rig.bones.bone("toe.L").getWorldPosition(new Vector3()).add(rig.bones.bone("toe.R").getWorldPosition(new Vector3())).multiplyScalar(0.5);
+      move.copy(floorAt(rig, [0, 0, 0])).sub(feet).projectOnVector(rig.left).add(back.projectOnPlane(rig.left));
     }
     rig.root.position.add(move);
     rig.root.updateMatrixWorld(true);
     reachFor(rig, "L", to[0], hand, demo.hands === "flat");
-    reachFor(rig, "R", to[1], hand, demo.hands === "flat");
+    if (!demo.oneHand) reachFor(rig, "R", to[1], hand, demo.hands === "flat");
   } else if (rig.grip !== undefined) {
     const mid = l0.clone().add(r0).multiplyScalar(0.5);
     // Along the shoulders, unless the arms do different things: hands that nearly meet don't say.
@@ -609,8 +615,9 @@ function winding(q: Vector3, tris: Triangle[]): number {
 }
 const WINDING = [new Vector3(), new Vector3(), new Vector3()] as const;
 
+const EDGE_GIVE = 2;
 /** The deepest a posed body vertex sits inside a cylinder, box or sphere among `solids`. */
-function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
+function deepest(rig: Rig, solids: Mesh[], give = EDGE_GIVE): Overlap | undefined {
   const u = rig.height / HEIGHT_CM;
   const g = rig.mesh.geometry;
   const idx = g.attributes.skinIndex!;
@@ -668,27 +675,66 @@ function deepest(rig: Rig, solids: Mesh[]): Overlap | undefined {
   const within = (q: Vector3) => winding(q, whole) > 0.5;
   const near = new Vector3();
   const close = new Vector3();
+  /** The skin nearest a point: how far, and which triangle (`near` is the spot on it). */
+  const nearest = (q: Vector3): [number, (typeof tris)[number] | undefined] => {
+    let d = Infinity;
+    let hit: (typeof tris)[number] | undefined;
+    for (const f of tris) {
+      f.t.closestPointToPoint(q, close);
+      const dd = close.distanceToSquared(q);
+      if (dd < d) [d, hit] = [dd, f], near.copy(close);
+    }
+    return [Math.sqrt(d), hit];
+  };
+  const body = new Box3().setFromPoints(pos);
+  /** A pad's or bench's edges can sink between vertices too: walk all twelve. Flesh gives a little
+   * where it rests on one, so only over `give` cm counts. */
+  const edges = (m: Mesh, sc: Vector3) => {
+    for (const i of [0, 1, 2]) {
+      const [a, b] = [(i + 1) % 3, (i + 2) % 3];
+      const steps = Math.ceil(sc.getComponent(i) / u / 2);
+      for (const [sa, sb] of [[-0.5, -0.5], [-0.5, 0.5], [0.5, -0.5], [0.5, 0.5]] as const)
+        for (let k = 0; k <= steps; k++) {
+          p.setComponent(i, k / steps - 0.5).setComponent(a, sa).setComponent(b, sb).applyMatrix4(m.matrixWorld);
+          if (!body.containsPoint(p)) continue;
+          const [d, hit] = nearest(p);
+          if (!hit || hit.held || d / u <= Math.max(give, best?.depth ?? 0) || p.clone().sub(near).dot(hit.normal) >= 0 || !within(p)) continue;
+          best = { depth: d / u, what: m.userData.what as string, into: hit.bone };
+        }
+    }
+  };
   solids.forEach((m, j) => {
     const geo = m.geometry;
-    if (!(geo instanceof CylinderGeometry)) return;
     const sc = scales[j]!;
-    const r = geo.parameters.radiusTop * sc.x;
-    if (r / u > 4) return; // plates and bells: the vertex test above covers them
-    const h = geo.parameters.height * sc.y;
-    const axis = new Vector3(0, 1, 0).applyQuaternion(m.getWorldQuaternion(new Quaternion()));
+    let [r, h] = [0, 0];
+    const axis = new Vector3(0, 1, 0);
+    if (geo instanceof CylinderGeometry) [r, h] = [geo.parameters.radiusTop * sc.x, geo.parameters.height * sc.y];
+    else if (geo instanceof BoxGeometry) {
+      // A square bar or post is as thin (Grant, 2026-12-23: one ran through the chest unseen).
+      const long = [0, 1, 2].reduce((a, b) => (sc.getComponent(b) > sc.getComponent(a) ? b : a));
+      h = sc.getComponent(long);
+      r = Math.max(...[0, 1, 2].filter((i) => i !== long).map((i) => sc.getComponent(i))) / 2;
+      axis.set(0, 0, 0).setComponent(long, 1);
+    } else return;
+    if (r / u > 4) {
+      if (geo instanceof BoxGeometry) edges(m, sc);
+      return; // plates and bells: the vertex test above covers them
+    }
+    axis.applyQuaternion(m.getWorldQuaternion(new Quaternion()));
     const centre = m.getWorldPosition(new Vector3());
     const steps = Math.ceil(h / u);
     for (let k = 0; k <= steps; k++) {
       p.copy(centre).addScaledVector(axis, h * (k / steps - 0.5));
-      let d = Infinity;
-      let hit: (typeof tris)[number] | undefined;
-      for (const f of tris) {
-        f.t.closestPointToPoint(p, close);
-        const dd = close.distanceToSquared(p);
-        if (dd < d) [d, hit] = [dd, f], near.copy(close);
+      const [d, hit] = nearest(p);
+      if (!hit || hit.held) continue;
+      if (p.clone().sub(near).dot(hit.normal) >= 0) {
+        // Its middle is outside the skin, but its side may still be in (beside it, not past its end).
+        const graze = (r - d) / u;
+        const beside = Math.abs(near.clone().sub(centre).dot(axis)) < h / 2;
+        if (beside && graze > (best?.depth ?? 0)) best = { depth: graze, what: m.userData.what as string, into: hit.bone };
+        continue;
       }
-      if (!hit || hit.held || p.clone().sub(near).dot(hit.normal) >= 0) continue;
-      const depth = (Math.sqrt(d) + r) / u;
+      const depth = (d + r) / u;
       if (depth < 15 && depth > (best?.depth ?? 0) && within(p)) best = { depth, what: m.userData.what as string, into: hit.bone };
     }
   });
@@ -1483,8 +1529,8 @@ function underFloor(rig: Rig): Overlap | undefined {
 
 /** What goes through what in a demo, without drawing it (demo-motion.test.ts). */
 export interface Clashes {
-  /** Equipment into the body, hands aside. */
-  gear(t: number): Overlap | undefined;
+  /** Equipment into the body, hands aside; `give` is how far a broad pad's edge may sink in. */
+  gear(t: number, give?: number): Overlap | undefined;
   /** One part of the body into another. */
   body(t: number): Overlap | undefined;
   /** The body under the floor: `depth` cm of `what`. */
@@ -1511,7 +1557,7 @@ export async function clashes(model: ArrayBuffer, shape: BodyShape): Promise<(de
       for (const o of [rig.root, props.group, gear.group]) o.updateMatrixWorld(true);
     };
     return {
-      gear: (t) => (pose(t), deepest(rig, solids)),
+      gear: (t, give) => (pose(t), deepest(rig, solids, give)),
       body: (t) => (pose(t), selfClash(rig)),
       floor: (t) => (pose(t), underFloor(rig)),
     };

@@ -60,6 +60,7 @@ describe("demo motion", () => {
   it.each(entries.filter(([, d]) => d.hold))("%s: neither hand slides on what it holds", (_, demo) => {
     const { moments } = frames(demo);
     for (const hand of [0, 1] as const) {
+      if (hand && demo.oneHand) continue; // free
       const slide = Math.max(...moments.map((m) => len(sub(m.grips[hand], moments[0]!.grips[hand]))));
       expect(slide, hand ? "right hand" : "left hand").toBeLessThan(MAX_SLIDE);
     }
@@ -98,8 +99,9 @@ describe("demo motion", () => {
     for (const m of frames(demo).moments) expect(Math.max(...m.leverCrossings)).toBeLessThan(MAX_CROSSING);
   });
 
-  // Kneeling on a pad is the exception: the knees rest where the pad holds them.
-  const hanging = entries.filter(([, d]) => d.hold && !d.gear?.some((g) => g.kind === "pad"));
+  // Kneeling on a pad is the exception: the knees rest where the pad holds them. So is a push-up with
+  // the toes up on a box.
+  const hanging = entries.filter(([, d]) => d.hold && !d.toes && !d.gear?.some((g) => g.kind === "pad"));
   it("knows which demos hang clear of the floor", () => {
     expect(offFloor().sort()).toEqual(["Chin-Up", "Dead Hang", "Dip", "Hanging Leg Raise", "Pull-Up"]);
   });
