@@ -3818,7 +3818,7 @@ const shoulderPressMachine: Demo = {
 /** A pad in front of the chest on an arm and post, for machines you sit facing. */
 function chestPad(p: Pose): Gear[] {
   const s = bodyOf(p);
-  const pad = add(add(s.hip, mul(s.axes.y, BODY.torso * 0.62)), mul(s.axes.z, CHEST + 9));
+  const pad = add(add(s.hip, mul(s.axes.y, BODY.torso * 0.62)), mul(s.axes.z, CHEST + 6.7));
   return [
     { kind: "block", at: pad, size: [20, 36, 6], tilt: p.torso },
     { kind: "block", at: [pad[0], pad[1] - 16, pad[2] + 10], size: [6, 6, 20] },
@@ -6104,6 +6104,121 @@ const slam: Demo = {
   ],
 };
 
+// --- Back: imported machines ---------------------------------------------------------------------
+
+const SETFORSET_HIGH_ROW = "SET FOR SET, Machine High Row: https://www.setforset.com/blogs/news/machine-high-row";
+const PLANFIT_ISO_ROW = "Planfit, Hammer Strength Iso-Lateral Row: https://planfit.ai/en/exercise/hammer-strength-iso-lateral-row";
+const FV_CHEST_T_BAR = "Fitness Volt, Chest-Supported T-Bar Row: https://fitnessvolt.com/chest-supported-t-bar-row-guide/";
+const REP_SMITH_ROW = "REP Fitness, Smith Machine Row: https://repfitness.com/blogs/training/smith-machine-row";
+
+// High row: the chest on a pad and the thighs under one, the handles pulled from above and in front.
+const HIGH_ROW = { ...SEATED, torso: 6, head: -4, arms: ARMS_LATER };
+const HIGH_ROW_REACH = reachAlong([0.2, 0.72, 0.66], [1, -0.5, -0.2], 61.1);
+const highRowKeys = evenArms(HIGH_ROW, HIGH_ROW_REACH, { hand: [27, 42, 17], pole: [0.8, -1, -0.5] });
+const highRow: Demo = {
+  ...fromKeys(highRowKeys),
+  prop: "none",
+  gear: [seat(highRowKeys[0]!), ...chestPad(highRowKeys[0]!), { kind: "pad", on: "thighs" }, sideLevers(highRowKeys[0]!, 175, 95, 34)],
+  palm: [
+    [-0.4, -0.5, 0.8],
+    [-0.4, 0, 1],
+  ],
+  cues: [
+    { says: "Sit with your chest against the pad, feet flat and the thigh pad snug on your legs.", source: SETFORSET_HIGH_ROW },
+    { says: "Take the handles overhand with your arms straight.", source: SETFORSET_HIGH_ROW, check: armsStraightAtStart },
+    { says: "Pull your shoulder blades back first, then drive your elbows down and back.", source: SETFORSET_HIGH_ROW, check: (s, t) => (t === 1 && s.arms[0]!.mid[1] > s.arms[0]!.root[1] ? "elbows not driven down" : undefined) },
+    {
+      says: "Pull until the handles reach chest height, squeeze briefly, and return slowly.",
+      source: SETFORSET_HIGH_ROW,
+      check: (s, t) => (t === 1 && (handAlong(s).up < 28 || handAlong(s).up > 48) ? `hands ${f1(handAlong(s).up)} up from the hips` : undefined),
+    },
+  ],
+};
+
+// Iso-lateral row: the arms of the machine swing from above, each on its own.
+const isoRowKeys = evenArms({ ...MACHINE_ROW, arms: ARMS_LATER }, reachAlong([0.1, -0.16, 1], [1, -0.5, -0.3], 61), { hand: [22, 31, 15], pole: [0.5, -0.5, -1] });
+const isoRow: Demo = {
+  ...fromKeys(isoRowKeys),
+  prop: "none",
+  gear: [seat(isoRowKeys[0]!), ...chestPad(isoRowKeys[0]!), sideLevers(isoRowKeys[0]!, 170, 50, 32)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Sit with your chest against the pad and your back straight.", source: PLANFIT_ISO_ROW },
+    { says: "Hold the handles with your arms stretched out in front of you.", source: PLANFIT_ISO_ROW, check: armsStraightAtStart },
+    { says: "Pull the handles toward your body by drawing your elbows back, and squeeze your shoulder blades together.", source: PLANFIT_ISO_ROW, check: elbowsBack },
+    { says: "Straighten your arms slowly. Don't lift or twist your upper body.", source: PLANFIT_ISO_ROW },
+    { says: "Each side moves on its own, so you can also row one arm at a time.", source: PLANFIT_ISO_ROW },
+  ],
+};
+
+// Machine shrug: standing between two handles, one at each side.
+const LEVER_SHRUG_ARMS = { abd: 12, flex: 2, turn: 0, elbow: 6 };
+const leverShrugStart: Pose = { torso: 0, head: 0, arms: LEVER_SHRUG_ARMS, legs: CURL_LEGS, shrug: 0 };
+const leverShrug: Demo = {
+  start: leverShrugStart,
+  end: { ...leverShrugStart, shrug: SHRUG },
+  prop: "none",
+  gear: [sideLevers(leverShrugStart, 62, 95, 34)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    ...shrugCues(SL_DB_SHRUG, "Hold the handles at your sides on straight arms, as you would dumbbells."),
+    { says: "Your shoulders go straight up and down, not forward or back.", source: SL_DB_SHRUG },
+  ],
+};
+
+// Lying T-bar row: chest on a sloping pad, feet on the machine's platform.
+const lyingTBar = bentRow(CHEST_ROW_LEAN, 22, [26, 21, 12], [0.6, -0.3, -1], [0, 86, 8]);
+const lyingTBarRow: Demo = {
+  ...lyingTBar,
+  prop: "none",
+  raise: 3,
+  gear: [...inclineUnder(lyingTBar.start), { kind: "block", at: nearHips(lyingTBar.start, 1.5, -6), size: [60, 3, 40] }, sideLevers(lyingTBar.start, 10, 120, 24)],
+  palm: [
+    [0, 0, -1],
+    [0, -0.3, -1],
+  ],
+  cues: [
+    { says: "Stand on the platform with your feet hip width apart and your chest against the pad.", source: FV_CHEST_T_BAR, check: leaning(30, 60) },
+    { says: "Take the handles overhand, your arms fully straight.", source: FV_CHEST_T_BAR, check: armsHang },
+    { says: "Pull your elbows up behind your body, close to your sides.", source: FV_CHEST_T_BAR, check: elbowsBack },
+    { says: "Hold for a second, then lower slowly.", source: FV_CHEST_T_BAR },
+    { says: "Keep your head and neck in line with your back.", source: FV_CHEST_T_BAR },
+  ],
+};
+
+// Smith machine row: the bar goes straight up its rails, from a hang a little behind the shoulders to
+// the lower chest.
+const SMITH_ROW_LEAN = 66;
+const smithRowAt = (down: number): V => {
+  const back = 13;
+  const v = inTorso([21 - BODY.shoulderSpan, -down, -back], SMITH_ROW_LEAN);
+  return add([BODY.shoulderSpan, BODY.torso - BODY.shoulderDrop, 0], v);
+};
+const SMITH_ROW_POLE: V = [0.45, -0.1, -1];
+const smithRowKeys = evenArms({ torso: SMITH_ROW_LEAN, head: -40, hip: ROW_HIP, legs: ROW_LEGS, arms: ARMS_LATER }, { hand: smithRowAt(59.65), pole: SMITH_ROW_POLE }, { hand: smithRowAt(24.5), pole: SMITH_ROW_POLE });
+const smithRow: Demo = {
+  ...fromKeys(smithRowKeys),
+  prop: "barbell",
+  gear: [{ kind: "smith" }],
+  palm: [
+    [0, 0, -1],
+    [0, -0.3, -1],
+  ],
+  cues: [
+    { says: "Stand with the bar over the middle of your feet, feet shoulder width apart.", source: REP_SMITH_ROW },
+    { says: "Unhook the bar standing up, then hinge at your hips until your torso is 15 to 30° above level.", source: REP_SMITH_ROW, check: leaning(58, 76) },
+    { says: "Hold the bar overhand, about shoulder width, with your arms hanging straight.", source: REP_SMITH_ROW, check: (s, t) => armsHang(s, t) ?? (gripHalf(s) > 27 ? `hands ${f1(gripHalf(s))} from the middle` : undefined) },
+    { says: "Lead with your elbows and row until your upper arms are level with your torso.", source: REP_SMITH_ROW, check: (s, t) => (t === 1 && dot(sub(s.arms[0]!.mid, s.arms[0]!.root), s.axes.z) > 6 ? "upper arms still below the torso" : undefined) },
+    { says: "Keep your chest up and your lower back flat.", source: REP_SMITH_ROW },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -6311,6 +6426,13 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Deficit Deadlift": deficitDeadlift,
     "Behind-the-Back Barbell Shrug": behindShrug,
     "Medicine Ball Slam": slam,
+  },
+  "back-machines": {
+    "Leverage High Row": highRow,
+    "Leverage Iso Row": isoRow,
+    "Leverage Shrug": leverShrug,
+    "Lying T-Bar Row": lyingTBarRow,
+    "Smith Machine Bent-Over Row": smithRow,
   },
 };
 
