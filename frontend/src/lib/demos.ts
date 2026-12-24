@@ -76,7 +76,7 @@ export type Gear =
    * left hand first). The same pivot twice makes a T-bar. `bare`: the handles alone, where an arm
    * would cut through the body (a curl machine's, folded against the upper arm). */
   | { kind: "lever"; pivots: [V, V]; bare?: true };
-export type PadOn = "shins" | "heels" | "thighs" | "kneesOut" | "kneesIn" | "shoulders" | "knees" | "kneeL" | "back" | "soles";
+export type PadOn = "shins" | "heels" | "thighs" | "kneesOut" | "kneesIn" | "shoulders" | "knees" | "kneeL" | "shinL" | "heelL" | "back" | "soles" | "balls";
 
 export interface Cue {
   /** The cue, in our words. */
@@ -8974,6 +8974,303 @@ const cableKickback: Demo = (() => {
   };
 })();
 
+// --- Legs: imported machines, calves and jumps ----------------------------------------------------
+
+const SL_CABLE_ADDUCTION = SL("Cable Machine Hip Adduction", "cable-machine-hip-adduction");
+const SL_STANDING_CURL = SL("Standing Leg Curl", "standing-leg-curl");
+const SL_ONE_LEG_EXTENSION = SL("One-Legged Leg Extension", "one-legged-leg-extension");
+const SL_PRESS_CALF = SL("Calf Raise in Leg Press", "calf-raise-in-leg-press");
+const SL_BB_CALF = SL("Barbell Standing Calf Raise", "barbell-standing-calf-raise");
+const REP_DB_CALF = "REP Fitness, Dumbbell Calf Raises: https://repfitness.com/blogs/training/dumbbell-calf-raises";
+const SL_BOX_JUMP = SL("Box Jump", "box-jump");
+const SL_JUMP_SQUAT = SL("Jump Squat", "jump-squat");
+const SL_CLIMBERS = SL("Mountain Climbers", "mountain-climbers");
+
+const STANDING_RIGHT: LegPlant = { ankle: [8, BODY.ankle, 0], pole: [0.05, 0, 1] };
+/** A bar to hold on to, across two uprights, its middle at `x`. */
+const holdOnTo = (map: (v: V) => V, x: number, y: number, z: number): Gear[] => [
+  { kind: "block", at: map([x, y, z]), size: [52, 3, 3] },
+  ...[26, -26].map((d): Gear => ({ kind: "block", at: map([x + d, y / 2, z]), size: [4, y, 4] })),
+];
+const cableAdduction: Demo = (() => {
+  const at = (k: number): Pose => {
+    const p: Pose = { torso: 3, head: 0, hip: [0, 91, -1], legs: { flex: 6 + 26 * k, abd: 26 - 38 * k, knee: 14, ankle: 5 }, legsR: STANDING_RIGHT, arms: ARMS_LATER, armsR: ON_HIP };
+    return { ...p, arms: { hand: intoTorso(p, [27, 104, 44]), pole: [0.7, -1, 0] } };
+  };
+  const start = at(0);
+  const map = inFrame(start);
+  return {
+    ...fromKeys([0, 0.25, 0.5, 0.75, 1].map(at)),
+    frame: "pose",
+    prop: "none",
+    standsRight: true,
+    oneSide: true,
+    viewFrom: "left",
+    gear: [{ kind: "cable", pulley: map([88, 12, 4]), grip: "ankle", stack: [1, 0, 0] }, ...holdOnTo(map, 27, 104, 44)],
+    palm: FLAT_PALMS,
+    palmR: ON_HIP_PALM,
+    cues: [
+      { says: "Stand side-on to a low pulley with the strap round your near ankle, and hold on to the machine.", source: SL_CABLE_ADDUCTION },
+      { says: "Keep a slight bend in the free leg and pull it across your body.", source: SL_CABLE_ADDUCTION, check: (s, t) => (t === 1 && s.legs[0]!.end[0] > s.legs[1]!.end[0] ? "leg not across the body" : undefined) },
+      { says: "Let it return with control. Do your reps, then switch sides.", source: SL_CABLE_ADDUCTION },
+    ],
+  };
+})();
+
+const standingLegCurl: Demo = (() => {
+  const at = (knee: number): Pose => {
+    const p: Pose = { torso: 8, head: -4, hip: [0, 90.5, -2], legs: { flex: 6, abd: 2, knee, ankle: -8 }, legsR: STANDING_RIGHT, arms: ARMS_LATER };
+    return { ...p, arms: { hand: intoTorso(p, [20, 106, 46]), pole: [0.6, -1, 0] } };
+  };
+  const start = at(28);
+  const map = inFrame(start);
+  const knee = skeleton(start).legs[0]!.mid;
+  return {
+    ...fromKeys([28, 55, 82, 110].map(at)),
+    frame: "pose",
+    prop: "none",
+    standsRight: true,
+    oneSide: true,
+    viewFrom: "left",
+    gear: [
+      { kind: "block", at: map([knee[0] + 2, knee[1] + 13, knee[2] + 14.2]), size: [16, 20, 6] },
+      { kind: "block", at: map([knee[0] + 2, 58, 46]), size: [8, 116, 8] },
+      { kind: "block", at: map([knee[0] + 2, knee[1] + 13, 30]), size: [8, 6, 28] },
+      { kind: "block", at: map([0, 106, 46]), size: [56, 3, 3] },
+      { kind: "pad", on: "heelL" },
+    ],
+    palm: FLAT_PALMS,
+    cues: [
+      { says: "Stand upright holding the handles, your thigh against the pad and the roller just above your heel.", source: SL_STANDING_CURL, check: upright(20) },
+      { says: "Curl your heel up toward your glutes and pause.", source: SL_STANDING_CURL, check: (s, t) => (t === 1 && kneeBendOf(s, 0) < 95 ? `knee bent only ${f1(kneeBendOf(s, 0))}°` : undefined) },
+      { says: "Lower it slowly. Do your reps, then switch legs.", source: SL_STANDING_CURL },
+    ],
+  };
+})();
+
+const singleLegExtension: Demo = (() => {
+  const start = extPose(88);
+  const rest = start.legs;
+  return {
+    start: { ...start, legsR: rest },
+    end: { ...extPose(4), legsR: rest },
+    frame: "pose",
+    prop: "none",
+    oneSide: true,
+    viewFrom: "left",
+    gear: [...machineSeat(start, inFrame(start)), { kind: "pad", on: "shinL" }],
+    palm: legExtension.palm,
+    cues: [
+      { says: "Sit with your knee in line with the machine's pivot, the pad on one shin and the other leg relaxed.", source: SL_ONE_LEG_EXTENSION },
+      { says: "Extend the leg until it's straight.", source: SL_ONE_LEG_EXTENSION, check: (s, t) => (t === 1 && kneeBendOf(s, 0) > 10 ? `knee still bent ${f1(kneeBendOf(s, 0))}°` : undefined) },
+      { says: "Lower the weight slowly. Do your reps, then switch legs.", source: SL_ONE_LEG_EXTENSION },
+    ],
+  };
+})();
+
+const pressCalf: Demo = (() => {
+  const at = (point: number): Pose => ({ ...pressPose(82), legs: { ...pressFeet(82), pitch: -135 + point } });
+  const start = at(-16);
+  const map = inFrame(start);
+  const rail = (x: number): Gear => beam(map(add(PRESS_HIP, [x, -30, 10])), map(add(add(PRESS_HIP, [x, -30, 10]), mul(SLED, 118))), 5, 5);
+  const pointed = (s: Skeleton) => {
+    const l = s.legs[0]!;
+    return deg(sub(l.tip, l.end), sub(l.end, l.mid));
+  };
+  return {
+    ...fromKeys([-16, 0, 16, 32].map(at)),
+    frame: "pose",
+    prop: "none",
+    gear: [...machineSeat(start, map), { kind: "pad", on: "balls" }, rail(34), rail(-34)],
+    palm: legPress.palm,
+    cues: [
+      { says: "Sit in the leg press with the balls of your feet on the platform's lower edge.", source: SL_PRESS_CALF },
+      { says: "Keep your legs extended but not locked.", source: SL_PRESS_CALF, check: (s) => (kneeBend(s) < 5 || kneeBend(s) > 35 ? `knees bent ${f1(kneeBend(s))}°` : undefined) },
+      { says: "Lower your heels as far as you can, then push up as high as you can.", source: SL_PRESS_CALF, check: (s, t) => (t === 1 && pointed(s) > 75 ? `feet still ${f1(pointed(s))}° from the shins' line` : undefined) },
+    ],
+  };
+})();
+
+const freeCalfRaise = (lean: number, arms: (p: Pose) => Pose): Pick<Demo, "start" | "via" | "end" | "frame"> => {
+  const at = (pitch: number): Pose => {
+    const l = onStep(pitch);
+    return arms({ torso: lean, head: -lean / 2, hip: [0, l.ankle[1] + 83.4, -2], legs: l, arms: NO_ARMS });
+  };
+  return { ...fromKeys([-20, 0, 20, 40].map(at)), frame: "pose" };
+};
+const barbellCalf = freeCalfRaise(6, placedArms(SQUAT_GRIP));
+const barbellCalfRaise: Demo = {
+  ...barbellCalf,
+  prop: "barbell-back",
+  gear: [stepGear(inFrame(barbellCalf.start))],
+  palm: backSquat.palm,
+  cues: [{ says: "Stand with the bar on your shoulders and your knees straight.", source: SL_BB_CALF }, ...calfCues(SL_BB_CALF)],
+};
+const smithCalfRaise: Demo = {
+  ...barbellCalf,
+  prop: "barbell-back",
+  gear: [stepGear(inFrame(barbellCalf.start)), { kind: "smith" }],
+  palm: backSquat.palm,
+  cues: [{ says: "Set a step under the bar and stand on it with the bar on your shoulders.", source: SL_BB_CALF }, ...calfCues(SL_BB_CALF)],
+};
+const dumbbellCalf = freeCalfRaise(2, armsHanging(28));
+const dumbbellCalfRaise: Demo = {
+  ...dumbbellCalf,
+  prop: "dumbbells",
+  gear: [stepGear(inFrame(dumbbellCalf.start))],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet hip width apart, a dumbbell in each hand at your sides.", source: REP_DB_CALF, check: straightArms },
+    { says: "Use a step or a plate under your toes for more range.", source: REP_DB_CALF },
+    { says: "Keep your knees straight and rise onto your toes.", source: REP_DB_CALF, check: (s, t) => (kneeBend(s) > 25 ? `knees bent ${f1(kneeBend(s))}°` : t === 1 && s.legs[0]!.heel![1] < s.legs[0]!.tip[1] + 8 ? "heels not up" : undefined) },
+    { says: "Hold, then lower slowly for 2 to 3 seconds.", source: REP_DB_CALF },
+  ],
+};
+
+/** A number through the loop: eased from each [moment, value] to the next. */
+const through = (keys: [number, number][]) => (t: number) => keys.reduce((v, [at, to], i) => (i ? v + (to - keys[i - 1]![1]) * easeOver(t, keys[i - 1]![0], at) : to), 0);
+/** Feet `y` off the ground and `z` ahead, on their toes by `pitch`. */
+const jumpFeet = (x: number, y: number, z: number, pitch: number): LegPlant => {
+  const a = (pitch * Math.PI) / 180;
+  return { ankle: [x, BODY.ankle + y + BODY.ball * Math.sin(a), z + BODY.ball * (1 - Math.cos(a))], pole: [0.18, 0, 1], pitch };
+};
+/** How far through a flight from `a` to `b`, as a height from 0 up to 1 and back. */
+const flightAt = (t: number, a: number, b: number) => {
+  const k = (t - a) / (b - a);
+  return k <= 0 || k >= 1 ? 0 : 4 * k * (1 - k);
+};
+
+const JUMP_AIR: [number, number] = [0.26, 0.44];
+const jumpSquat: Demo = (() => {
+  const squat = through([[0, 1], [0.06, 1], [0.26, 0], [0.42, 0.12], [0.7, 1], [1, 1]]);
+  const toes = through([[0, 0], [0.15, 0], [0.26, 45], [0.35, 52], [0.44, 28], [0.52, 0], [1, 0]]);
+  return {
+    ...timeline(50, (t) => {
+      const k = squat(t);
+      const feet = jumpFeet(16, 24 * flightAt(t, ...JUMP_AIR), 0, toes(t));
+      return { torso: 4 + 28 * k, head: -4 - 16 * k, hip: [0, feet.ankle[1] + 82.7 - 45 * k, 1 - 18 * k], legs: feet, arms: CROSSED, armsR: CROSSED_OVER };
+    }),
+    cycle: true,
+    frame: "pose",
+    prop: "none",
+    palm: [
+      [0, 0, -1],
+      [0, 0, -1],
+    ],
+    cues: [
+      { says: "Squat down with your back straight.", source: SL_JUMP_SQUAT, check: (s, t) => (t === 0 && kneeBend(s) < 90 ? `knees bent only ${f1(kneeBend(s))}°` : undefined) },
+      { says: "Drive up and jump.", source: SL_JUMP_SQUAT },
+      { says: "Land softly on the balls of your feet and go straight into the next squat.", source: SL_JUMP_SQUAT, check: (s, t) => (t === 0.5 && kneeBend(s) < 15 ? "knees straight on landing" : undefined) },
+    ],
+  };
+})();
+
+const JUMP_TRAVEL = 46;
+/** Stepping back down, right foot then left: each foot's height over the box, distance back and tip, then the hips' height, distance back and the lean. */
+const DOWN_RIGHT = [
+  [0, 0, 0, 89.5, 1, 3],
+  [1.5, -2, 3, 87.6, -1, 3.5],
+  [4, -6, 7, 85, -2, 4.5],
+  [6, -13, 12, 82, -3, 6],
+  [6, -22, 18, 79, -4, 8],
+  [0, -34, 30, 72, -8, 11],
+  [-10, -42, 38, 65, -13, 14],
+  [-24, -46, 38, 58.5, -18, 17],
+  [-35.5, -46, 22, 53.4, -22.5, 17],
+  [-37.6, -46, 9, 51.6, -24.6, 15.3],
+  [-STEP_BOX, -46, 0, 50.5, -26, 14],
+];
+const DOWN_LEFT = [
+  [0, 0, 0, 50.5, -26, 14],
+  [6, -8, 10, 51, -31, 13],
+  [4, -24, 30, 51.5, -36, 11],
+  [-12, -38, 35, 52, -40, 8],
+  [-28, -45, 22, 51.6, -43, 5],
+  [-STEP_BOX, -46, 0, 51.5, -45, 3],
+];
+const along = (rows: number[][], k: number): number[] => {
+  const f = Math.min(1, Math.max(0, k)) * (rows.length - 1);
+  const i = Math.min(rows.length - 2, Math.floor(f));
+  return rows[i]!.map((v, j) => v + (rows[i + 1]![j]! - v) * (f - i));
+};
+const boxJump: Demo = (() => {
+  const squat = through([[0, 0], [0.09, 0.5], [0.11, 0.5], [0.23, 0.08], [0.3, 0.45], [0.35, 0.4], [0.38, 0.42], [0.48, 0], [1, 0]]);
+  const toes = through([[0, 0], [0.09, 0], [0.22, 36], [0.33, 14], [0.36, 10], [0.42, 0], [1, 0]]);
+  const swing = through([[0, 0], [0.09, -34], [0.11, -34], [0.28, 72], [0.36, 62], [0.56, 0], [1, 0]]);
+  const at = (t: number): Pose => {
+    const arms = { abd: 11, flex: swing(t), turn: 0, elbow: 14 };
+    if (t < 0.48) {
+      const k = squat(t);
+      const y = STEP_BOX * easeOver(t, 0.21, 0.3) + 9 * flightAt(t, 0.22, 0.37);
+      const z = JUMP_TRAVEL * easeOver(t, 0.22, 0.37);
+      const feet = jumpFeet(13, y, z, toes(t));
+      return { torso: 3 + 34 * k, head: -3 - 18 * k, hip: [0, feet.ankle[1] + 82.5 - 45 * k, z + 1 - 20 * k], legs: feet, legsR: feet, arms };
+    }
+    const onBox = jumpFeet(13, STEP_BOX, JUMP_TRAVEL, 0);
+    const right = t < 0.73;
+    const [y, z, pitch, hy, hz, torso] = right ? along(DOWN_RIGHT, (t - 0.48) / 0.25) : along(DOWN_LEFT, (t - 0.73) / 0.26);
+    const moving = { ...jumpFeet(13, STEP_BOX + y!, 0, pitch!) };
+    moving.ankle = [13, moving.ankle[1], JUMP_TRAVEL + z!];
+    return { torso: torso!, head: -torso! / 2, hip: [0, STEP_BOX + hy!, JUMP_TRAVEL + hz!], legs: right ? onBox : moving, legsR: right ? moving : jumpFeet(13, 0, 0, 0), arms };
+  };
+  return {
+    ...timeline(60, at),
+    cycle: true,
+    frame: "pose",
+    prop: "none",
+    gear: [{ kind: "block", at: [-13, STEP_BOX / 2, JUMP_TRAVEL + 9], size: [56, STEP_BOX, 40] }],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Stand in front of the box with your feet about shoulder width apart.", source: SL_BOX_JUMP },
+      { says: "Drop into a half squat with your arms back, then swing them forward and jump.", source: SL_BOX_JUMP, check: (s, t) => (t === 0.1 && s.arms[0]!.tip[2] > s.arms[0]!.root[2] - 10 ? "arms not back" : undefined) },
+      { says: "Land softly on the box with your knees slightly bent, then stand up.", source: SL_BOX_JUMP, check: (s, t) => (t === 0.4 && kneeBend(s) < 20 ? "knees straight on landing" : undefined) },
+      { says: "Step back down, don't jump.", source: SL_BOX_JUMP },
+    ],
+  };
+})();
+
+const CLIMB_LEAN = 84;
+/** A leg from tucked under the chest (0) to straight behind (1): the thigh's angle from hanging, the knee and the ankle. */
+const CLIMB_LEG = [
+  [55, 128, 40],
+  [28, 116, 45],
+  [0, 104, 50],
+  [-32, 70, 30],
+  [-55, 34, 12],
+  [-69.5, 3, 6],
+];
+const mountainClimber: Demo = (() => {
+  const leg = (k: number) => {
+    const [thigh, knee, ankle] = along(CLIMB_LEG, k);
+    return { flex: CLIMB_LEAN + thigh!, abd: 2, knee: knee!, ankle: ankle! };
+  };
+  const left = through([[0, 0], [0.06, 0], [0.44, 1], [0.56, 1], [0.94, 0], [1, 0]]);
+  const at = (t: number): Pose => {
+    const p: Pose = { torso: CLIMB_LEAN, head: -12, hip: [0, 49.6, 0], legs: leg(left(t)), legsR: leg(1 - left(t)), arms: ARMS_LATER };
+    const root = skeleton(p).arms[0]!.root;
+    return { ...p, arms: { hand: intoTorso(p, [root[0], root[1] - 61, root[2]]), pole: [0.4, 0, -1] } };
+  };
+  return {
+    ...timeline(40, at),
+    cycle: true,
+    frame: "hips",
+    prop: "none",
+    hands: "flat",
+    palm: FLAT_PALMS,
+    cues: [
+      { says: "Start in a push-up position, hands about shoulder width apart and your back flat.", source: SL_CLIMBERS, check: (s) => (Math.abs(s.arms[0]!.tip[2] - s.arms[0]!.root[2]) > 6 ? "hands not under the shoulders" : undefined) },
+      { says: "Drive one knee toward your chest, then switch legs, one after the other.", source: SL_CLIMBERS, check: (s, t) => (t === 0 && s.legs[0]!.mid[2] < s.hip[2] + 20 ? "knee not under the chest" : undefined) },
+      { says: "Keep your hips down.", source: SL_CLIMBERS, check: (s) => (s.hip[1] > s.arms[0]!.root[1] ? "hips above the shoulders" : undefined) },
+    ],
+  };
+})();
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -9317,6 +9614,18 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Reverse Hyperextension": reverseHyper,
     "Glute Kickback": donkeyKick,
     "Cable Glute Kickback": cableKickback,
+  },
+  "legs-machines": {
+    "Cable Hip Adduction": cableAdduction,
+    "Standing Leg Curl": standingLegCurl,
+    "Single-Leg Leg Extension": singleLegExtension,
+    "Leg Press Calf Raise": pressCalf,
+    "Smith Machine Calf Raise": smithCalfRaise,
+    "Standing Barbell Calf Raise": barbellCalfRaise,
+    "Standing Dumbbell Calf Raise": dumbbellCalfRaise,
+    "Front Box Jump": boxJump,
+    "Freehand Jump Squat": jumpSquat,
+    "Mountain Climber": mountainClimber,
   },
 };
 
