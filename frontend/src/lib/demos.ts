@@ -6983,6 +6983,273 @@ const landmine180: Demo = {
   ],
 };
 
+// --- Shoulders: imported presses ---------------------------------------------------------------------
+
+const SL_SEATED_OHP = "StrengthLog, Seated Barbell Overhead Press: https://www.strengthlog.com/seated-barbell-overhead-press/";
+const SL_DB_PRESS = "StrengthLog, Dumbbell Shoulder Press: https://www.strengthlog.com/dumbbell-shoulder-press/";
+const PUREGYM_PRESS = "PureGym, Shoulder Press: https://www.puregym.com/exercises/arms-and-shoulders/shoulder-press/";
+const COACH_NEUTRAL_PRESS = "Coach, Neutral-Grip Shoulder Press: https://coachweb.com/exercises/shoulder-exercises/3190/1-neutral-grip-shoulder-press";
+const SWEAT_ONE_ARM_PRESS = "Sweat, Single-Arm Dumbbell Shoulder Press: https://sweat.com/exercises/single-arm-dumbbell-shoulder-press";
+const SL_KB_PRESSES = "StrengthLog, Kettlebell Press: https://www.strengthlog.com/kettlebell-press/";
+const SL_KB_PUSH_PRESS = "StrengthLog, Kettlebell Push Press: https://www.strengthlog.com/kettlebell-push-press/";
+const SL_LANDMINE_PRESS = "StrengthLog, Landmine Press: https://www.strengthlog.com/landmine-press/";
+const FV_CABLE_PRESS = "Fitness Volt, Cable Shoulder Press: https://fitnessvolt.com/cable-shoulder-press/";
+const SWEAT_BAND_PRESS = "Sweat, Resistance Band Shoulder Press: https://sweat.com/exercises/resistance-band-shoulder-press";
+const SL_SMITH_SHOULDER = "StrengthLog, Seated Smith Machine Shoulder Press: https://www.strengthlog.com/seated-smith-machine-shoulder-press/";
+
+/** Standing to press, feet shoulder width apart. */
+const PRESS_STAND = { torso: 0, head: 0, hip: [0, 90.6, 4] as V, legs: { ankle: [17, BODY.ankle, 0], pole: [0.15, 0, 1], toeOut: 10 } as LegPlant };
+/** A hand resting on the hip on its own side, elbow out. */
+const ON_HIP: ArmPlace = { hand: [17.5, 7, 3], pole: [1, -0.1, -0.5] };
+const ON_HIP_PALM: V = [-0.8, -0.6, 0];
+
+const atShoulders =
+  (low = 36, high = 60) =>
+  (s: Skeleton, t: number) => {
+    if (t !== 0) return undefined;
+    const h = handAlong(s);
+    return h.up < low || h.up > high ? `hands ${f1(h.up)} up the torso` : undefined;
+  };
+const straightOverhead = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  return s.arms[0]!.tip[1] < s.head[1] ? "hands below the top of the head" : straightArms(s);
+};
+
+const UPRIGHT_SEAT = { ...SEATED, torso: -8 };
+const seatedMilitaryStart: Pose = { ...UPRIGHT_SEAT, arms: { hand: [25, 45, 13], pole: [0.4, -1, 0.7] } };
+const seatedBarbellPress: Demo = {
+  start: seatedMilitaryStart,
+  end: { ...UPRIGHT_SEAT, arms: overShoulder(-6, 25, [0.8, -0.3, 0.2]) },
+  prop: "barbell",
+  gear: [seat(seatedMilitaryStart), ...backPad(seatedMilitaryStart, 0.1, 0.85)],
+  palm: [
+    [0, 0.6, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Sit on a bench with the backrest raised.", source: SL_SEATED_OHP },
+    {
+      says: "Hold the bar at your shoulders with an overhand grip, hands just outside them.",
+      source: SL_SEATED_OHP,
+      check: (s, t) => (gripHalf(s) < BODY.shoulderSpan + 2 || gripHalf(s) > 34 ? `hands ${f1(gripHalf(s))} from the middle` : atShoulders(38, 52)(s, t)),
+    },
+    { says: "Press it up until your arms are straight.", source: SL_SEATED_OHP, check: straightOverhead },
+    { says: "Lower it back to your shoulders with control.", source: SL_SEATED_OHP },
+  ],
+};
+
+const DB_LOW: ArmPlace = { hand: [35, 50, 7], pole: [1, -0.7, 0.2] };
+const DB_HIGH = overShoulder(0, 21, [1, -0.3, 0]);
+const standingDumbbellPress: Demo = {
+  start: { ...PRESS_STAND, arms: DB_LOW },
+  end: { ...PRESS_STAND, arms: DB_HIGH },
+  prop: "dumbbells",
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Stand with your knees slightly bent and the dumbbells at your shoulders, palms facing forward.", source: PUREGYM_PRESS, check: atShoulders(42, 58) },
+    { says: "Press them up until your arms are straight.", source: SL_DB_PRESS, check: straightOverhead },
+    { says: "Keep your wrists straight, in line with your forearms.", source: PUREGYM_PRESS },
+    { says: "Lower them back to your shoulders with control.", source: SL_DB_PRESS },
+  ],
+};
+
+const alternatingAt = (l: ArmPlace, r: ArmPlace): Pose => ({ ...PRESS_STAND, arms: l, armsR: r });
+/** Overhead, a touch short of dead straight, so a loop without a hold doesn't snap the elbow. */
+const nearlyLocked = (a: ArmPlace): ArmPlace => ({ ...a, hand: add(a.hand, [0, -0.25, 0]) });
+/** The arm's way up and back down, evenly turned but slowing into the lockout. */
+const PRESS_TURNS = evenArms(PRESS_STAND as Pose, DB_LOW, nearlyLocked(DB_HIGH), 16).map((p) => p.arms as ArmPlace);
+const PRESS_UP = [0, 2, 4, 6, 8, 10, 12, 14, 15, 16].map((i) => PRESS_TURNS[i]!);
+const PRESS_DOWN = PRESS_UP.slice(0, -1).reverse();
+const alternatingDumbbellPress: Demo = {
+  ...fromKeys([...PRESS_UP, ...PRESS_DOWN].map((a) => alternatingAt(a, DB_LOW)).concat([...PRESS_UP.slice(1), ...PRESS_DOWN].map((a) => alternatingAt(DB_LOW, a)))),
+  cycle: true,
+  prop: "dumbbells",
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Stand with both dumbbells at your shoulders, palms facing forward.", source: SL_DB_PRESS, check: atShoulders(42, 58) },
+    {
+      says: "Press one up until that arm is straight, the other staying at your shoulder.",
+      source: SL_DB_PRESS,
+      check: (s, t) => {
+        if (t !== 0.3 && t !== 0.7) return undefined;
+        const [up, low] = t === 0.3 ? s.arms : [s.arms[1]!, s.arms[0]!];
+        return up!.tip[1] < low!.tip[1] + 25 ? "not one arm at a time" : undefined;
+      },
+    },
+    { says: "Lower it, then press the other.", source: SL_DB_PRESS },
+  ],
+};
+
+const palmsInPress: Demo = {
+  start: { ...PRESS_STAND, arms: { hand: [24, 47, 14], pole: [0.6, -1, 0.3] } },
+  end: { ...PRESS_STAND, arms: overShoulder(0, 20, [0.8, -0.2, 0.4]) },
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand tall with the dumbbells at your shoulders, palms facing each other.", source: COACH_NEUTRAL_PRESS, check: atShoulders(38, 56) },
+    { says: "Press them straight up until your arms are straight, palms still facing in.", source: COACH_NEUTRAL_PRESS, check: straightOverhead },
+    { says: "Lower them slowly back to the start.", source: COACH_NEUTRAL_PRESS },
+  ],
+};
+
+const oneArmShoulderPress: Demo = {
+  start: { ...PRESS_STAND, arms: DB_LOW, armsR: ON_HIP },
+  end: { ...PRESS_STAND, arms: DB_HIGH, armsR: ON_HIP },
+  prop: "dumbbell",
+  oneSide: true,
+  palmR: ON_HIP_PALM,
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Stand with one dumbbell at your shoulder, palm facing forward, and your other hand on your hip.", source: SWEAT_ONE_ARM_PRESS, check: atShoulders(42, 58) },
+    { says: "Press it up until your arm is straight, in line with your ear.", source: SWEAT_ONE_ARM_PRESS, check: straightOverhead },
+    { says: "Lower it to your shoulder with control. Finish your reps, then switch arms.", source: SWEAT_ONE_ARM_PRESS },
+  ],
+};
+
+const KB_RACK_LOW: ArmPlace = { hand: [12, 42, 15], pole: [0.4, -1, 0.3] };
+const KB_HIGH = overShoulder(0, 20, [0.8, -0.2, 0.2]);
+const twoKettlebellPress: Demo = {
+  start: { torso: 0, head: 0, hip: KB_HIP, arms: KB_RACK_LOW, legs: KB_FEET },
+  via: [{ torso: 0, head: 0, hip: KB_HIP, arms: { hand: [26, 66, 10], pole: [0.8, -0.8, 0.3] }, legs: KB_FEET }],
+  end: { torso: 0, head: 0, hip: KB_HIP, arms: KB_HIGH, legs: KB_FEET },
+  prop: "kettlebell-racks",
+  palm: [
+    [-1, 0, 0],
+    [-0.5, 0, 1],
+  ],
+  cues: [
+    { says: "Stand with your feet slightly wider than shoulder width, a kettlebell racked at each shoulder.", source: SL_KB_PRESSES, check: atShoulders(34, 50) },
+    { says: "Press them up until your arms are straight, your upper arms next to your ears.", source: SL_KB_PRESSES, check: straightOverhead },
+    { says: "Lower them back to your shoulders with control.", source: SL_KB_PRESSES },
+  ],
+};
+
+const KB_UP = evenArms({ torso: 0, head: 0, hip: KB_HIP, arms: KB_RACK_LOW, legs: KB_FEET }, KB_RACK_LOW, { ...KB_HIGH, hand: add(KB_HIGH.hand, [0, -0.16, 0]) }, 12).map((p) => p.arms as ArmPlace);
+/** Standing `hipY` tall, the kettlebell k twelfths of the way from the rack to overhead. */
+const pushPressAt = (hipY: number, k: number): Pose => ({ torso: 0, head: 0, hip: [0, hipY, 5 - (90.4 - hipY) * 0.4], arms: { hand: lerpV(KB_UP[Math.floor(k)]!.hand, KB_UP[Math.ceil(k)]!.hand, k % 1), pole: lerpV(KB_UP[Math.floor(k)]!.pole, KB_UP[Math.ceil(k)]!.pole, k % 1) }, armsR: HANG_AT_SIDES, legs: { ankle: [17, BODY.ankle, 0], pole: [0.2, 0, 1] } });
+const kettlebellPushPress: Demo = {
+  // Dip, drive and press, then straight back down.
+  ...fromKeys([
+    ...[90.4, 86.5, 81.5].map((y) => pushPressAt(y, 0)),
+    pushPressAt(82, 1.5),
+    pushPressAt(86, 4),
+    pushPressAt(89.5, 6.5),
+    ...[8.9, 11, 12, 11, 9.3, 7.5, 5.7, 4, 2.3, 0.8, 0].map((k) => pushPressAt(90.4, k)),
+  ]),
+  cycle: true,
+  prop: "kettlebell-rack",
+  oneSide: true,
+  palmR: [-1, 0, 0],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+    [-0.5, 0, 1],
+    [-0.8, 0, 0.4],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet shoulder width apart and the kettlebell racked at your shoulder.", source: SL_KB_PUSH_PRESS, check: atShoulders(34, 50) },
+    { says: "Dip by bending your knees, your chest upright.", source: SL_KB_PUSH_PRESS, check: (s, t) => (t === 0.2 && kneeBend(s) < 35 ? "no dip" : undefined) },
+    { says: "Drive up through your legs and press until your arm is straight.", source: SL_KB_PUSH_PRESS, check: (s, t) => (t !== 0.5 ? undefined : kneeBend(s) > 15 ? "knees bent at the top" : straightOverhead(s, 1)) },
+    { says: "Lower it back to your shoulder.", source: SL_KB_PUSH_PRESS },
+  ],
+};
+
+// Landmine press: the bar's end in both hands, from the chest up and forward.
+const landminePressAt = (torso: number, at: V): Pose => bothHands({ torso, head: 0, hip: [0, 89.5, -torso * 0.4], legs: PRESS_STAND.legs, arms: NO_ARMS }, at);
+const landminePress: Demo = {
+  start: landminePressAt(8, [0, 39, 22]),
+  end: landminePressAt(12, meetAt([0, 0.62, 0.8], 62.1)),
+  prop: "none",
+  gear: [{ kind: "landmine", at: nearHips(landminePressAt(8, [0, 39, 22]), 3, 165), grip: "end" }],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet about shoulder width apart, holding the end of the bar at your chest in both hands.", source: SL_LANDMINE_PRESS, check: (s, t) => (t === 0 && (handAlong(s).out > 28 || handAlong(s).up < 32) ? "bar not at the chest" : undefined) },
+    { says: "Press it up and away from you until your arms are straight.", source: SL_LANDMINE_PRESS, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+    { says: "Lower it slowly back to your chest.", source: SL_LANDMINE_PRESS },
+  ],
+};
+
+// Cable press: a pulley low down behind each side.
+const CABLE_PRESS_STAND = { ...PRESS_STAND, torso: 5, hip: [0, 90.4, 2] as V };
+const cableShoulderPress: Demo = {
+  start: { ...CABLE_PRESS_STAND, arms: { hand: [34, 49, 9], pole: [1, -0.8, 0.7] } },
+  end: { ...CABLE_PRESS_STAND, arms: overShoulder(5, 21, [1, -0.3, 0]) },
+  prop: "none",
+  gear: ([1, -1] as const).map((side): Gear => ({ kind: "cable", pulley: nearHips({ ...CABLE_PRESS_STAND, arms: NO_ARMS }, 16, -55, side * 60), grip: side === 1 ? "left" : "right" })),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Set two handles low, face away from the machine, and stand close to it.", source: FV_CABLE_PRESS },
+    { says: "Hold the handles at shoulder height, leaning forward slightly.", source: FV_CABLE_PRESS, check: atShoulders(42, 58) },
+    { says: "Press them overhead, stopping just short of locking your elbows.", source: FV_CABLE_PRESS, check: (s, t) => (t === 1 && s.arms[0]!.tip[1] < s.head[1] ? "hands below the top of the head" : undefined) },
+    { says: "Lower them back to shoulder height with control.", source: FV_CABLE_PRESS },
+  ],
+};
+
+// The band comes up in front of the arms, from under the balls of the feet.
+const bandShoulderPress: Demo = {
+  start: { ...PRESS_STAND, arms: { ...DB_LOW, hand: [34, 49, 11] } },
+  end: { ...PRESS_STAND, arms: { ...DB_HIGH, hand: add(DB_HIGH.hand, [2, -0.9, 9]) } },
+  prop: "none",
+  gear: ([1, -1] as const).map((side): Gear => ({ kind: "band", at: side === 1 ? [9, 1, 9] : [-43, 1, 9], hand: side === 1 ? "left" : "right" })),
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Stand on the band with your feet a little wider than your shoulders, and hold it at shoulder height, palms facing forward.", source: SWEAT_BAND_PRESS, check: atShoulders(42, 58) },
+    { says: "Press up until your arms are straight overhead.", source: SWEAT_BAND_PRESS, check: straightOverhead },
+    { says: "Don't shrug: keep your shoulder blades down and back.", source: SWEAT_BAND_PRESS },
+    { says: "Lower with control.", source: SWEAT_BAND_PRESS },
+  ],
+};
+
+/** Poses that push a bar straight up from where p holds it, until the arms reach `reach`. */
+function onRails(p: Pose, x: number, reach: number, steps = 4): Pose[] {
+  const s = skeleton(p);
+  const from = s.arms[0]!.tip;
+  const sh = s.arms[0]!.root;
+  const top = sh[1] + Math.sqrt(reach ** 2 - (from[2] - sh[2]) ** 2 - (x - sh[0]) ** 2);
+  return Array.from({ length: steps + 1 }, (_, i): Pose => {
+    const k = i / steps;
+    return { ...p, arms: { hand: intoTorso(p, [x, from[1] + (top - from[1]) * k, from[2]]), pole: lerpV((p.arms as ArmPlace).pole, [0.9, -0.4, 0.3], k) } };
+  });
+}
+const smithShoulderStart: Pose = { ...UPRIGHT_SEAT, arms: { hand: [28, 45, 15], pole: [0.6, -1, 0.5] } };
+/** Where the bar is overhead: straight above its place at the chest, on rails. */
+const smithShoulderPress: Demo = {
+  ...fromKeys(onRails(smithShoulderStart, 28, 61.1)),
+  prop: "barbell",
+  gear: [seat(smithShoulderStart), ...backPad(smithShoulderStart, 0.1, 0.85), { kind: "smith" }],
+  palm: [
+    [0, 0.6, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Sit with the bar in front of you, level with the top of your chest, hands a little wider than your shoulders.", source: SL_SMITH_SHOULDER, check: atShoulders(38, 52) },
+    { says: "Press the bar up until your arms are straight.", source: SL_SMITH_SHOULDER, check: straightOverhead },
+    { says: "Lower it to the top of your chest with control.", source: SL_SMITH_SHOULDER },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -7226,6 +7493,19 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Kettlebell Windmill": kettlebellWindmill,
     "Landmine 180": landmine180,
   },
+  "shoulders-presses": {
+    "Seated Barbell Military Press": seatedBarbellPress,
+    "Standing Dumbbell Press": standingDumbbellPress,
+    "Standing Alternating Dumbbell Press": alternatingDumbbellPress,
+    "Standing Palms-In Dumbbell Press": palmsInPress,
+    "Dumbbell One-Arm Shoulder Press": oneArmShoulderPress,
+    "Two-Arm Kettlebell Military Press": twoKettlebellPress,
+    "One-Arm Kettlebell Push Press": kettlebellPushPress,
+    "Landmine Linear Jammer": landminePress,
+    "Cable Shoulder Press": cableShoulderPress,
+    "Band Shoulder Press": bandShoulderPress,
+    "Smith Machine Overhead Shoulder Press": smithShoulderPress,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -7385,4 +7665,68 @@ export const STEPS_ONLY: Record<string, string> = {
   "Sledgehammer Swing": "compound, explosive or travelling",
   "Supine One-Arm Overhead Throw": "compound, explosive or travelling",
   "Supine Two-Arm Overhead Throw": "compound, explosive or travelling",
+  // Shoulders: common moves first (Grant, 2026-12-23).
+  "Alternating Cable Shoulder Press": "obscure, or close to one with a demo",
+  "Alternating Deltoid Raise": "obscure, or close to one with a demo",
+  "Alternating Kettlebell Press": "obscure, or close to one with a demo",
+  "Anti-Gravity Press": "obscure, or close to one with a demo",
+  "Band Back Fly": "obscure, or close to one with a demo",
+  "Band Internal Rotation": "obscure, or close to one with a demo",
+  "Barbell Incline Shoulder Raise": "obscure, or close to one with a demo",
+  "Bent-Over Dumbbell Rear Delt Raise with Head on Bench": "obscure, or close to one with a demo",
+  "Bradford Press": "obscure, or close to one with a demo",
+  "Cable Rope Rear Delt Row": "obscure, or close to one with a demo",
+  "Cable Seated Lateral Raise": "obscure, or close to one with a demo",
+  "Double Kettlebell Push Press": "obscure, or close to one with a demo",
+  "Dumbbell Incline Shoulder Raise": "obscure, or close to one with a demo",
+  "Dumbbell Lying One-Arm Rear Lateral Raise": "obscure, or close to one with a demo",
+  "Dumbbell Lying Rear Lateral Raise": "obscure, or close to one with a demo",
+  "Dumbbell One-Arm Upright Row": "obscure, or close to one with a demo",
+  "Dumbbell Power Partial": "obscure, or close to one with a demo",
+  "Dumbbell Raise": "obscure, or close to one with a demo",
+  "Dumbbell See-Saw Press": "obscure, or close to one with a demo",
+  "Front Incline Dumbbell Raise": "obscure, or close to one with a demo",
+  "Iron Cross": "obscure, or close to one with a demo",
+  "Kettlebell Arnold Press": "obscure, or close to one with a demo",
+  "Kettlebell Pirate Ship": "obscure, or close to one with a demo",
+  "Kettlebell Seated Press": "obscure, or close to one with a demo",
+  "Kettlebell Seesaw Press": "obscure, or close to one with a demo",
+  "Low Pulley Row to Neck": "obscure, or close to one with a demo",
+  "Lying One-Arm Lateral Raise": "obscure, or close to one with a demo",
+  "One-Arm Incline Lateral Raise": "obscure, or close to one with a demo",
+  "One-Arm Kettlebell Military Press to the Side": "obscure, or close to one with a demo",
+  "One-Arm Kettlebell Para Press": "obscure, or close to one with a demo",
+  "Plate Car Driver": "obscure, or close to one with a demo",
+  "Seated Cable Shoulder Press": "obscure, or close to one with a demo",
+  "Single Dumbbell Raise": "obscure, or close to one with a demo",
+  "Single-Arm Linear Jammer": "obscure, or close to one with a demo",
+  "Smith Machine Incline Shoulder Raise": "obscure, or close to one with a demo",
+  "Smith Machine One-Arm Upright Row": "obscure, or close to one with a demo",
+  "Standing Bradford Press": "obscure, or close to one with a demo",
+  "Standing Palm-In One-Arm Dumbbell Press": "obscure, or close to one with a demo",
+  "Straight Raise on Incline Bench": "obscure, or close to one with a demo",
+  "Two-Dumbbell Front Raise": "obscure, or close to one with a demo",
+  "Backward Medicine Ball Throw": "compound, explosive or travelling",
+  "Barbell Front Raise to Overhead": "compound, explosive or travelling",
+  "Battling Ropes": "compound, explosive or travelling",
+  "Cuban Press": "compound, explosive or travelling",
+  "Double Kettlebell Jerk": "compound, explosive or travelling",
+  "Double Kettlebell Snatch": "compound, explosive or travelling",
+  "Dumbbell Front Raise to Overhead": "compound, explosive or travelling",
+  "Kettlebell Halo with Overhead Extension": "compound, explosive or travelling",
+  "Kettlebell Thruster": "compound, explosive or travelling",
+  "Lateral to Front Raise": "compound, explosive or travelling",
+  "Medicine Ball Return Push": "compound, explosive or travelling",
+  "Medicine Ball Scoop Throw": "compound, explosive or travelling",
+  "One-Arm Kettlebell Clean and Jerk": "compound, explosive or travelling",
+  "One-Arm Kettlebell Jerk": "compound, explosive or travelling",
+  "One-Arm Kettlebell Snatch": "compound, explosive or travelling",
+  "One-Arm Kettlebell Split Jerk": "compound, explosive or travelling",
+  "One-Arm Kettlebell Split Snatch": "compound, explosive or travelling",
+  "Reverse Fly with External Rotation": "compound, explosive or travelling",
+  "Standing Two-Arm Overhead Throw": "compound, explosive or travelling",
+  "Turkish Get-Up (Squat Style)": "compound, explosive or travelling",
+  "Two-Arm Kettlebell Clean": "compound, explosive or travelling",
+  "Two-Arm Kettlebell Jerk": "compound, explosive or travelling",
+  "Behind-the-Neck Press": "behind the neck",
 };
