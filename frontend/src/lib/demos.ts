@@ -1343,10 +1343,11 @@ const straightArms = (s: Skeleton) => {
 };
 
 // Benches, from where the body lies on them.
-/** A flat bench under a lying figure, from just past the hips to past the head. */
-function flatBench(p: Pose): Gear {
+/** A flat bench under a lying figure, from just past the hips to past the head; `drop` lowers it for
+ * a rep that pushes the shoulder blades down into it. */
+function flatBench(p: Pose, drop = 0): Gear {
   const s = bodyOf(p);
-  return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK - 1, s.hip[2] - 52], size: [28, 120] };
+  return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK - 1 - drop, s.hip[2] - 52], size: [28, 120] };
 }
 /** A seat under the hips. */
 function seat(p: Pose): Gear {
@@ -1912,8 +1913,6 @@ const kettlebellPress: Demo = {
   ],
 };
 
-/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
- * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 // --- Arms with free weights -------------------------------------------------------------------
 
 const SL_BB_CURL = "StrengthLog, Barbell Curl: https://www.strengthlog.com/barbell-curl/";
@@ -4079,6 +4078,429 @@ const abCrunchMachine: Demo = {
   ],
 };
 
+// --- Chest: imported barbell and dumbbell presses, flys and pullovers -------------------------
+
+const BARBEND_GUILLOTINE = "BarBend, Guillotine Press: https://barbend.com/guillotine-press/";
+const BARBEND_NEUTRAL = "BarBend, Neutral-Grip Dumbbell Bench Press: https://barbend.com/neutral-grip-dumbbell-bench-press/";
+const BARBEND_ONE_ARM = "BarBend, Single-Arm Dumbbell Bench Press: https://barbend.com/single-arm-dumbbell-bench-press/";
+const BARBEND_PULLOVER = "BarBend, Dumbbell Pullover: https://barbend.com/dumbbell-pullover/";
+const BM_PULLOVER = "Breaking Muscle, Dumbbell Pullover: https://breakingmuscle.com/dumbbell-pullover/";
+const SL_WIDE_GRIP =
+  "StrengthLog, Wide vs Close-Grip Bench Press: https://www.strengthlog.com/wide-vs-close-grip-bench-press-strength-ratio-muscles-worked/";
+const PG_DECLINE_PRESS =
+  "PureGym, Decline Dumbbell Bench Press: https://www.puregym.com/exercises/chest/bench-press/decline-dumbbell-bench-press/";
+const PG_DECLINE_FLY = "PureGym, Decline Dumbbell Fly: https://www.puregym.com/exercises/chest/chest-fly/decline-dumbbell-fly/";
+const PG_INCLINE_FLY = "PureGym, Incline Dumbbell Fly: https://www.puregym.com/exercises/chest/chest-fly/incline-dumbbell-chest-fly/";
+const FV_AROUND = "Fitness Volt, Dumbbell Around the World: https://fitnessvolt.com/dumbbell-around-the-world-exercise/";
+const JEFIT_RAISE_PULLOVER = "JEFIT, Barbell Front Raise Pullover: https://www.jefit.com/exercises/162/barbell-front-raise-pullover";
+const JEFIT_DECLINE_PULLOVER =
+  "JEFIT, Barbell Decline Pullover (Wide Grip): https://www.jefit.com/exercises/168/barbell-decline-pullover-wide-grip";
+
+/** The palms of an overhand grip on a bar over a lying figure: toward the feet. */
+const TO_FEET: Demo["palm"] = [
+  [0, 0, 1],
+  [0, 0, 1],
+];
+const FACING: V = [-1, 0, 0];
+/** No arms yet: `sweep` puts them in. */
+const ARMS_LATER: ArmPlace = { hand: [0, 0, 0], pole: [0, 0, 1] };
+const gripBetween = (lo: number, hi: number) => (s: Skeleton) => {
+  const w = gripHalf(s);
+  return w < lo || w > hi ? `hands ${f1(w)} from the middle` : undefined;
+};
+const headLow = (s: Skeleton) => (s.axes.y[1] > -0.1 ? "the head isn't below the hips" : undefined);
+/** At the bottom of a fly the arms are about level with the floor, the hands near shoulder height. */
+const armsLevel = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const h = s.arms[0]!.tip[1] - s.arms[0]!.root[1];
+  return Math.abs(h) > 8 ? `hands ${f1(h)} from shoulder height at the bottom` : undefined;
+};
+/** Keyframes of a weight pressed on a straight line, so the hands stay as wide on a bar all the way (a
+ * blend swings them about the shoulders, and a wide grip bows out). The elbow bends evenly. */
+function lowerBar(base: Pose, from: ArmPlace, to: ArmPlace, steps = 6): Pose[] {
+  const at = (k: number): Pose => ({ ...base, arms: { hand: lerpV(from.hand, to.hand, k), pole: lerpV(from.pole, to.pole, k) } });
+  const bend = (k: number) => elbowBend(skeleton(at(k)));
+  const [b0, b1] = [bend(0), bend(1)];
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    let [lo, hi] = [0, 1];
+    for (let n = 0; n < 30; n++) {
+      const k = (lo + hi) / 2;
+      if (bend(k) < b0 + ((b1 - b0) * i) / steps) lo = k;
+      else hi = k;
+    }
+    return at(i === 0 ? 0 : i === steps ? 1 : hi);
+  });
+}
+/** Keyframes of both hands swinging in an arc straight over the head, as wide apart all the way:
+ * `from` and `to` are degrees up from the line of the spine past the head (90: in front of the
+ * chest). `out`: how far the arm slants outward; `pole`: where the elbow points at 0 (it turns with the arm). */
+function overhead(base: Pose, from: number, to: number, out: number, reach: number, pole: V, steps = 4): Pose[] {
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const turn = (v: V) => rot(v, [1, 0, 0], from + ((to - from) * i) / steps);
+    return { ...base, arms: { hand: add(SHOULDER, mul(norm(turn([out, 1, 0])), reach)), pole: turn(pole) } };
+  });
+}
+const handOver = (s: Skeleton, t: number) => {
+  if (t !== 0) return undefined;
+  const a = s.arms[0]!;
+  const d = len(flat(sub(a.tip, a.root)));
+  return d > 5 ? `dumbbell ${f1(d)} off the shoulder` : straightArms(s);
+};
+
+// Wide grip: 1.5 to 2 times the shoulders' width, hand to hand.
+const WIDE_GRIP = 35;
+const FLAT_BASE: Pose = { ...FLAT, arms: ARMS_LATER };
+const WIDE_POLE: V = [0.8, -0.45, -1];
+const wideCues = (k: number, where: string): Cue[] => [
+  { says: "Grip the bar wide: about one and a half to two times your shoulder width between your hands.", source: SL_WIDE_GRIP, check: gripBetween(27, 37) },
+  { says: "Pull your shoulder blades together and down before you start.", source: SL_WIDE_GRIP },
+  { says: `Lower the bar until it touches your ${where}, then press it back up.`, source: k > 0.6 ? SL_WIDE_GRIP : SL_DECLINE, check: touches(k, 1, where) },
+];
+const wideStart: Pose = { ...FLAT, arms: overShoulder(-90, WIDE_GRIP, WIDE_POLE) };
+const wideGripBenchPress: Demo = {
+  ...fromKeys(lowerBar(FLAT_BASE, overShoulder(-90, WIDE_GRIP, WIDE_POLE), onChest(0.66, WIDE_GRIP, WIDE_POLE))),
+  prop: "barbell",
+  gear: [flatBench(wideStart)],
+  palm: TO_FEET,
+  cues: wideCues(0.66, "mid-chest"),
+};
+const DECLINE_GEAR = declineBenchPress.gear;
+const wideGripDeclineBenchPress: Demo = {
+  ...fromKeys(lowerBar(declineStart, overShoulder(-105, WIDE_GRIP, WIDE_POLE), onChest(0.55, WIDE_GRIP, WIDE_POLE))),
+  prop: "barbell",
+  raise: DECLINE_RAISE,
+  gear: DECLINE_GEAR,
+  palm: TO_FEET,
+  cues: [{ says: "Set the bench in a decline and hook your legs under the pads.", source: SL_DECLINE, check: headLow }, ...wideCues(0.55, "lower chest")],
+};
+
+// Guillotine and neck presses: a wide grip, the elbows flared, the bar to the collarbones. The
+// guillotine press stops just above them; the neck press touches. Never the throat.
+const GUILLOTINE_GRIP = 33;
+const FLARED: V = [1, 0, -0.9];
+/** The collarbones: how far up the spine, and how far in front of it. */
+const COLLARBONES = 0.93;
+const COLLAR_FRONT = 11;
+const collarbonePress = (gap: number): Demo => {
+  const start: Pose = { ...FLAT, arms: overShoulder(-90, GUILLOTINE_GRIP, FLARED) };
+  return {
+    ...fromKeys(lowerBar(start, overShoulder(-90, GUILLOTINE_GRIP, FLARED), { hand: [GUILLOTINE_GRIP, BODY.torso * COLLARBONES, COLLAR_FRONT + gap], pole: FLARED })),
+    prop: "barbell",
+    gear: [flatBench(start, 0.5)],
+    palm: TO_FEET,
+    cues: [
+      { says: "Lie on a flat bench, feet planted, and take a grip wider than you would for a bench press.", source: BARBEND_GUILLOTINE, check: gripBetween(BENCH_GRIP + 2, 40) },
+      {
+        says: "Keep your elbows flared straight out to the sides.",
+        source: BARBEND_GUILLOTINE,
+        check: (s, t) => (t === 1 && elbowOut(s) < 75 ? `elbows only ${f1(elbowOut(s))}° out from the sides` : undefined),
+      },
+      {
+        says: "Lower the bar slowly to your collarbones, never onto your throat, then press it back up with your elbows still flared.",
+        source: BARBEND_GUILLOTINE,
+        check: (s, t) => {
+          if (t !== 1) return undefined;
+          const d = len(sub(barAt(s), onTorso(s, COLLARBONES, COLLAR_FRONT + gap)));
+          return d > 2 ? `bar ${f1(d)} from where it should stop` : undefined;
+        },
+      },
+      { says: "Keep the weight light, use a spotter, and stop if the front of your shoulder hurts.", source: BARBEND_GUILLOTINE },
+    ],
+  };
+};
+const guillotinePress = collarbonePress(2.5); // an inch above
+const neckPress = collarbonePress(0);
+
+// Front raise and pullover: the bar goes from the thighs right over to behind the head.
+const LONG_ARMS = 61.1;
+const raisePulloverKeys = overhead(FLAT_BASE, 165, 4, 0.02, LONG_ARMS, [1, 0, 0], 6);
+const frontRaiseAndPullover: Demo = {
+  ...fromKeys(raisePulloverKeys),
+  prop: "barbell",
+  gear: [flatBench(FLAT_BASE, 2)],
+  palm: [
+    [0, -1, 0],
+    [0, 0, 1],
+    [0, 1, 0],
+  ],
+  cues: [
+    {
+      says: "Lie on a flat bench with the bar on your upper thighs, a medium grip and your arms straight.",
+      source: JEFIT_RAISE_PULLOVER,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const h = handAlong(s);
+        return h.up > -5 || h.out > 22 ? "the bar isn't on the thighs" : gripBetween(15, 24)(s);
+      },
+    },
+    { says: "Keep your arms straight the whole way.", source: JEFIT_RAISE_PULLOVER, check: straightArms },
+    {
+      says: "Raise the bar slowly up and over in one arc until it's behind your head, then bring it back the same way.",
+      source: JEFIT_RAISE_PULLOVER,
+      check: (s, t) => (t === 1 && dot(sub(barAt(s), s.head), s.axes.y) < 10 ? "the bar isn't behind the head" : undefined),
+    },
+  ],
+};
+
+const wideDeclinePullover: Demo = {
+  ...fromKeys(overhead(declineStart, 105, 15, 0.32, LONG_ARMS, [1, 0, 0])),
+  prop: "barbell",
+  raise: DECLINE_RAISE,
+  gear: DECLINE_GEAR,
+  palm: [
+    [0, 0, 1],
+    [0, 1, 0],
+  ],
+  cues: [
+    { says: "Lie on a decline bench with your feet higher than your head.", source: JEFIT_DECLINE_PULLOVER, check: headLow },
+    { says: "Take a wide grip on the bar.", source: JEFIT_DECLINE_PULLOVER, check: gripBetween(30, 45) },
+    {
+      says: "Lower the bar in an arc over your head toward the floor until you feel a stretch in your chest, then bring it back.",
+      source: JEFIT_DECLINE_PULLOVER,
+      check: (s, t) => {
+        if (t !== 1) return straightArms(s);
+        const drop = Math.abs(barAt(s)[1] - s.arms[0]!.root[1]);
+        return drop > 6 ? `arms ${f1(drop)} off level at the bottom` : straightArms(s);
+      },
+    },
+  ],
+};
+
+// Pullover across the bench: only the shoulders on it, the hips a little lower, elbows bent.
+const ACROSS_LEAN = -84;
+const ACROSS_BENCH = 45;
+const ACROSS_K = 0.68; // how far up the spine the bench's near edge meets the back
+const ACROSS_BASE: Pose = {
+  torso: ACROSS_LEAN,
+  head: 0,
+  hip: sub([0, ACROSS_BENCH, -76], rot([0, BODY.torso * ACROSS_K, -BACK + 1], [1, 0, 0], ACROSS_LEAN)),
+  legs: BENCH_FEET,
+  arms: ARMS_LATER,
+};
+const ACROSS_REACH = 56.8; // shoulder to grip: elbows bent about 45°
+const bentArmPullover: Demo = {
+  // The elbows point toward the feet over the chest and up at the ceiling behind the head.
+  ...fromKeys(overhead(ACROSS_BASE, 80, 20, -0.24, ACROSS_REACH, [0.6, 0, 1])),
+  prop: "goblet-dumbbell",
+  gear: [{ kind: "bench", top: [-20, ACROSS_BENCH, -76 - 13], size: [110, 26] }],
+  palm: [
+    [-0.6, 0.8, 0.3],
+    [-0.8, 0.2, -0.6],
+  ],
+  cues: [
+    {
+      says: "Lie across the bench with only your shoulders on it, holding your hips up in a bridge.",
+      source: BM_PULLOVER,
+      check: (s) => (leanOf(s) < 75 || leanOf(s) > 95 ? `torso ${f1(leanOf(s))}° from upright` : undefined),
+    },
+    { says: "Plant your feet and hold one dumbbell by its end over your chest, in both hands.", source: BARBEND_PULLOVER },
+    { says: "Keep your elbows bent by the same amount the whole way.", source: BARBEND_PULLOVER, check: softElbows(35, 55) },
+    {
+      says: "Lower the dumbbell back behind your head until you feel a stretch, as far as is comfortable, then pull it back over your chest.",
+      source: BARBEND_PULLOVER,
+      check: (s, t) => (t === 1 && dot(sub(barAt(s), s.head), s.axes.y) < 0 ? "the dumbbell isn't behind the head" : undefined),
+    },
+  ],
+};
+
+// Around the worlds: the arms sweep level with the floor from beside the thighs to overhead.
+const aroundTheWorlds: Demo = {
+  ...fromKeys(sweep(FLAT_BASE, [0.35, -1, 0], [0.05, 1, 0], FLY_REACH, [0, 0, -1], 6)),
+  prop: "dumbbells",
+  gear: [flatBench(FLAT_BASE)],
+  palm: [
+    [0, 1, 0],
+    [0, 1, 0],
+  ],
+  cues: [
+    { says: "Lie on a flat bench with a light dumbbell in each hand, palms facing up.", source: FV_AROUND },
+    { says: "Keep your elbows slightly bent, the same bend the whole way.", source: FV_AROUND, check: softElbows(10, 40) },
+    {
+      says: "Sweep the dumbbells round from your hips until they meet above your head, then back, keeping them level with the floor.",
+      source: FV_AROUND,
+      check: (s, t) => {
+        const h = s.arms[0]!.tip[1] - s.arms[0]!.root[1];
+        if (Math.abs(h) > 8) return `hands ${f1(h)} from shoulder height`;
+        return t === 1 && gripHalf(s) > 24 ? `hands ${f1(gripHalf(s))} from the middle overhead` : undefined;
+      },
+    },
+  ],
+};
+
+// Dumbbell presses.
+/** Keyframes of a dumbbell press with the forearms near upright: the upper arm swings from straight
+ * up to `bottom` (which way it points at the bottom, figure frame) and the dumbbell stays over the elbow. */
+function pressOver(base: Pose, bottom: V, steps = 6): Pose[] {
+  const up: V = [0, 1, 0];
+  const b = norm(bottom);
+  const axis = norm(cross(up, b));
+  const total = deg(up, b);
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const u = i / steps;
+    const upper = rot(up, axis, 6 + (total - 6) * u);
+    // On the way the hands stay nearer the line over the shoulders than the elbows do.
+    const fore = rot(up, axis, -6 * (1 - u) - 16 * Math.sin(Math.PI * u));
+    const [e, f] = [mul(inTorso(upper, base.torso), BODY.upperArm), mul(inTorso(fore, base.torso), FORE_GRIP)];
+    const reachTo = add(e, f);
+    const line = norm(reachTo);
+    return { ...base, arms: { hand: add(SHOULDER, reachTo), pole: sub(e, mul(line, dot(e, line))) } };
+  });
+}
+const declineDumbbellPress: Demo = {
+  ...fromKeys(pressOver(declineStart, [0.6, -0.6, 0.53])),
+  prop: "dumbbells",
+  raise: DECLINE_RAISE,
+  gear: DECLINE_GEAR,
+  palm: TO_FEET,
+  cues: [
+    { says: "Lie back on a decline bench and hold the dumbbells above you on straight arms.", source: PG_DECLINE_PRESS, check: (s, t) => headLow(s) ?? handOver(s, t) },
+    {
+      says: "Lower them to either side of your mid-chest, elbows tucked in rather than flared, like an arrow with your head as the point.",
+      source: PG_DECLINE_PRESS,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const [h, e] = [handAlong(s), elbowOut(s)];
+        if (h.up < 25 || h.up > 40) return `dumbbells ${f1(h.up)} up the torso`;
+        return e > 70 ? `elbows ${f1(e)}° out from the sides` : undefined;
+      },
+    },
+    { says: "Press them back up above your chest.", source: PG_DECLINE_PRESS },
+  ],
+};
+
+const TUCKED: V = [0.34, -0.67, 0.66]; // the upper arms at the bottom: down, toward the feet, a little out
+const neutralCues: Cue[] = [
+  { says: "Hold the dumbbells with your palms facing each other and press them up to straight arms over your shoulders.", source: BARBEND_NEUTRAL, check: handOver },
+  {
+    says: "Lower them until they just touch the sides of your lower chest, elbows tucked toward your body and under your wrists.",
+    source: BARBEND_NEUTRAL,
+    check: (s, t) => {
+      if (t !== 1) return undefined;
+      const [h, e] = [handAlong(s), elbowOut(s)];
+      if (h.up < 22 || h.up > 38) return `dumbbells ${f1(h.up)} up the torso`;
+      return e > 50 ? `elbows ${f1(e)}° out from the sides` : undefined;
+    },
+  },
+  { says: "Press back up, keeping your shoulders on the bench.", source: BARBEND_NEUTRAL },
+];
+const neutralGripPress: Demo = {
+  ...fromKeys(pressOver(FLAT_BASE, TUCKED)),
+  prop: "dumbbells",
+  gear: [flatBench(FLAT_BASE)],
+  palm: [FACING, FACING],
+  cues: neutralCues,
+};
+const NEUTRAL_INCLINE: Pose = { ...INCLINE, arms: ARMS_LATER };
+const neutralGripInclinePress: Demo = {
+  ...fromKeys(pressOver(NEUTRAL_INCLINE, TUCKED)),
+  prop: "dumbbells",
+  gear: [seat(NEUTRAL_INCLINE), ...backPad(NEUTRAL_INCLINE, 0.05, 1.3)],
+  palm: [FACING, FACING],
+  cues: [{ says: "Set the bench to 30–45°.", source: SL_DB_INCLINE, check: benchAngle }, ...neutralCues],
+};
+
+const oneArmStart: Pose = { ...FLAT, arms: overShoulder(-90, BODY.shoulderSpan, DB_BENCH_POLE), armsR: HANG_AT_SIDES };
+const oneArmDumbbellPress: Demo = {
+  start: oneArmStart,
+  end: { ...oneArmStart, arms: { hand: [42, 31, 28], pole: DB_BENCH_POLE } },
+  prop: "dumbbell",
+  oneSide: true,
+  viewFrom: "left",
+  gear: [flatBench(oneArmStart)],
+  palmR: FACING,
+  palm: TO_FEET,
+  cues: [
+    { says: "Lie on a flat bench with both feet flat on the floor and your head, shoulder blades and butt on the bench.", source: BARBEND_ONE_ARM },
+    { says: "Keep your free arm straight for the whole set.", source: BARBEND_ONE_ARM },
+    { says: "Press the dumbbell to a straight arm.", source: BARBEND_ONE_ARM, check: handOver },
+    {
+      says: "Lower it until your upper arm is about level with the floor, without letting your body turn toward the weight.",
+      source: BARBEND_ONE_ARM,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        const off = Math.abs(90 - deg(sub(a.mid, a.root), [0, 1, 0]));
+        return off > 25 ? `upper arm ${f1(off)}° off level` : undefined;
+      },
+    },
+  ],
+};
+
+// Flys.
+const flyKeys = (base: Pose) => fromKeys(sweep(base, add([-0.1, 0, 0], inTorso([0, 1, 0], base.torso)), [1, 0, -0.02], FLY_REACH, [0.6, -0.2, -0.8]));
+const FLY_PALM: Demo["palm"] = [FACING, [0, 1, 0]];
+const flyCues = (source: string): Cue[] => [
+  {
+    says: "Start with the dumbbells above your chest, palms facing each other.",
+    source,
+    check: (s, t) => (t === 0 ? gripBetween(6, 18)(s) : undefined),
+  },
+  { says: "Keep a soft bend in your elbows, the same bend the whole way.", source, check: softElbows(10, 40) },
+  { says: "Lower the dumbbells in an arc until your arms are almost level with the floor and no further, then bring them back together.", source, check: armsLevel },
+];
+const declineDumbbellFly: Demo = {
+  ...flyKeys({ ...declineStart, arms: ARMS_LATER }),
+  prop: "dumbbells",
+  raise: DECLINE_RAISE,
+  gear: DECLINE_GEAR,
+  palm: FLY_PALM,
+  cues: [{ says: "Lie back on a decline bench with your feet secured and your head and back on the bench.", source: PG_DECLINE_FLY, check: headLow }, ...flyCues(PG_DECLINE_FLY)],
+};
+const FLY_INCLINE: Pose = { ...lying(-62, [0, BODY.ankle + 47, -40]), arms: ARMS_LATER };
+const flyBench: Cue = {
+  says: "Set the bench to 15–30°, with your head and back on it and your feet flat on the floor.",
+  source: PG_INCLINE_FLY,
+  check: (s) => {
+    const a = 90 - leanOf(s);
+    return a < 15 || a > 30 ? `bench at ${f1(a)}°` : undefined;
+  },
+};
+const inclineDumbbellFly: Demo = {
+  ...flyKeys(FLY_INCLINE),
+  prop: "dumbbells",
+  gear: [seat(FLY_INCLINE), ...backPad(FLY_INCLINE, 0.05, 1.3)],
+  palm: FLY_PALM,
+  cues: [flyBench, ...flyCues(PG_INCLINE_FLY)],
+};
+// The twist: at the top the palms turn to face the head, little fingers together.
+const inclineTwistFly: Demo = {
+  ...inclineDumbbellFly,
+  // The whole arm turns with the palms: the elbows point toward the feet at the top, then out and down.
+  ...fromKeys(
+    keyframes(inclineDumbbellFly).map((p, i, all) => ({
+      ...p,
+      arms: { ...(p.arms as ArmPlace), pole: lerpV([0.4, -0.9, 0.1], [0.6, -0.2, -0.8], i / (all.length - 1)) },
+    })),
+  ),
+  palm: [
+    [-0.6, 0, -0.8],
+    [-0.8, 0.5, -0.4],
+    [0, 1, 0],
+  ],
+  cues: [
+    flyBench,
+    ...flyCues(PG_INCLINE_FLY).slice(1),
+  ],
+};
+const oneArmFlyBase: Pose = { ...FLAT, arms: ARMS_LATER, armsR: { hand: [21, -5, -13], pole: [0.6, 0, -1] } };
+const oneArmDumbbellFly: Demo = {
+  ...flyKeys(oneArmFlyBase),
+  prop: "dumbbell",
+  oneSide: true,
+  viewFrom: "left",
+  gear: [flatBench(oneArmFlyBase, 1.2)],
+  palmR: FACING,
+  palm: FLY_PALM,
+  cues: [
+    { says: "Lie flat on the bench with your whole feet on the ground.", source: SL_FLY },
+    { says: "Keep your elbow slightly bent, the same bend the whole way.", source: SL_FLY, check: softElbows(10, 40) },
+    { says: "Lower the dumbbell out to your side in a wide arc, as deep as is comfortable.", source: SL_FLY, check: armsLevel },
+    { says: "Tuck your shoulder blades and keep your chest up.", source: SL_FLY },
+  ],
+};
+
+/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
+ * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -4193,6 +4615,26 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Preacher Curl Machine": preacherCurlMachine,
     "Triceps Dip Machine": tricepsDipMachine,
     "Ab Crunch Machine": abCrunchMachine,
+  },
+  chest: {
+    "Barbell Guillotine Bench Press": guillotinePress,
+    "Neck Press": neckPress,
+    "Wide-Grip Barbell Bench Press": wideGripBenchPress,
+    "Wide-Grip Decline Barbell Bench Press": wideGripDeclineBenchPress,
+    "Front Raise and Pullover": frontRaiseAndPullover,
+    "Wide-Grip Decline Barbell Pullover": wideDeclinePullover,
+    "Bent-Arm Dumbbell Pullover": bentArmPullover,
+    "Around the Worlds": aroundTheWorlds,
+  },
+  "chest-dumbbells": {
+    "Decline Dumbbell Bench Press": declineDumbbellPress,
+    "Neutral-Grip Dumbbell Bench Press": neutralGripPress,
+    "Neutral-Grip Incline Dumbbell Press": neutralGripInclinePress,
+    "One-Arm Dumbbell Bench Press": oneArmDumbbellPress,
+    "Decline Dumbbell Fly": declineDumbbellFly,
+    "Incline Dumbbell Fly": inclineDumbbellFly,
+    "Incline Dumbbell Twist Fly": inclineTwistFly,
+    "One-Arm Flat Bench Dumbbell Fly": oneArmDumbbellFly,
   },
 };
 
