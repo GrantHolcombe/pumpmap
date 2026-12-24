@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEMOS, type Demo, type Gear } from "./demos";
 import { clashes, type Clashes, type Overlap } from "./mannequin";
+import { skeleton } from "./pose3d";
 
 const MOMENTS = Array.from({ length: 11 }, (_, i) => i / 10);
 /** Skin that touches gives a little: an arm resting on a thigh, a hand on the chest. */
@@ -69,6 +70,20 @@ describe("the clash checks", () => {
     expect(check(demo).gear(0, 0)?.depth ?? 0).toBeLessThan(1);
     expect(into(18, 14, up!)).toMatch(/^upper_arm/);
     expect(into(0, 22, back!)).toMatch(/^spine/);
+  });
+  it.each(["shoulders", "hips"] as const)("rest a lying body's back on the floor (%s)", async (shape) => {
+    // 2026-12-23: with the feet planted, the floor presses and the sit-up floated 7 cm up. A slab 4 cm
+    // high under the hips reaches them.
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
+    const lying = Object.entries(DEMOS).filter(([, d]) => d.ground && !d.gear && d.start.torso < -80);
+    expect(lying.length).toBeGreaterThan(4);
+    const floating = lying.filter(([, d]) => {
+      const s = skeleton(d.start);
+      const z = s.hip[2] - s.legs[0]!.end[2]; // the left ankle stands at 0
+      return !/^(spine|thigh)/.test(check({ ...d, prop: "none", gear: [{ kind: "block", at: [0, -6, z - 10], size: [40, 20, 30] }] }).gear(0, 0)?.into ?? "");
+    });
+    expect(floating.map(([n]) => n)).toEqual([]);
   });
   it("catch a thin square bar through the chest, between the skin's points", async () => {
     // Grant, 2026-12-23: the wide incline push-up's bar ran 4.6 cm into the chest and passed, since
