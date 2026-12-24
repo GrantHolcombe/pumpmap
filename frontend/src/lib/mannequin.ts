@@ -1673,6 +1673,8 @@ export interface Moment {
   joints: Record<string, Quaternion>;
   /** Left then right, in the floor frame, in centimetres. */
   grips: [V, V];
+  /** Midway between the hip joints, in the floor frame. */
+  hips: V;
   ankles: [V, V];
   /** Where the feet bend, at the base of the toes. */
   toes: [V, V];
@@ -1717,6 +1719,7 @@ export async function poser(model: ArrayBuffer): Promise<(demo: Demo, t: number)
     return {
       joints,
       grips: [cm(gripPoint(rig, "L")), cm(gripPoint(rig, "R"))],
+      hips: [0, 1, 2].map((i) => (joint("thigh.L")[i]! + joint("thigh.R")[i]!) / 2) as V,
       ankles: [joint("foot.L"), joint("foot.R")],
       toes: [joint("toe.L"), joint("toe.R")],
       palms: (["L", "R"] as const).map((k) => {

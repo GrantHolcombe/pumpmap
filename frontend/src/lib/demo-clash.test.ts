@@ -55,6 +55,20 @@ describe("the clash checks", () => {
     const back: Demo = { ...demo, gear: [{ kind: "block", at: [-17, 110, 0], size: [20, 20, 20] }] };
     expect(worst(check(back).gear, MAX_GEAR)).toMatch(/^gear/);
   });
+  // Grant, 2026-12-24: pulling yourself into the seat is part of good form, so the hips are in it.
+  // Raised 1.5 cm, the seat reaches the body; brought 2.5 cm forward, so does the back pad.
+  it.each(["shoulders", "hips"] as const)("sit the body in a machine's seat, its back on the pad (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
+    for (const name of ["Leg Extension", "Single-Leg Leg Extension", "Leg Press", "Leg Press Calf Raise", "Hip Abductor", "Hip Adductor", "Seated Leg Curl"]) {
+      const demo = DEMOS[name]!;
+      const [seat, back] = demo.gear!;
+      if (seat?.kind !== "bench" || back?.kind !== "block") throw new Error(`${name}: no seat and back pad`);
+      const a = (back.tilt! * Math.PI) / 180;
+      expect(check({ ...demo, gear: [{ ...seat, top: [seat.top[0], seat.top[1] + 1.5, seat.top[2]] }] }).gear(0, 0), `${name}: seat`).toBeDefined();
+      expect(check({ ...demo, gear: [{ ...back, at: [back.at[0], back.at[1] + 2.5 * Math.cos(a), back.at[2] + 2.5 * Math.sin(a)] }] }).gear(0, 0), `${name}: back pad`).toBeDefined();
+    }
+  });
   it.each(["shoulders", "hips"] as const)("rest the upper arms and chest on the preacher machine's pad (%s)", async (shape) => {
     // Grant, 2026-12-23: they should touch it, not go through it. Moved 1.5 cm nearer, it
     // reaches both.
