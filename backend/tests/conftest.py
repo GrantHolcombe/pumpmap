@@ -78,7 +78,8 @@ def outbox(monkeypatch):
     """Captures sign-in codes instead of emailing them."""
     sent: dict[str, str] = {}
     monkeypatch.setattr(
-        "app.routers.auth.send_code", lambda email, code, minutes: sent.__setitem__(email, code)
+        "app.routers.auth.send_code",
+        lambda email, code, minutes, key: sent.__setitem__(email, code),
     )
     return sent
 

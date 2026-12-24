@@ -6,8 +6,8 @@ served by a Cloudflare Worker from an S3 bucket. Four CloudFormation stacks:
 
 | Stack | Template | Creates | Deployed by |
 | --- | --- | --- | --- |
-| `pumpmap-registry` | `registry.yaml` | ECR repo `pumpmap-api` (immutable tags, scan on push, keeps 10 images) and **every IAM role**: `pumpmap-github-deploy` (GitHub Actions on `main`), `pumpmap-cfn-deploy` (what CloudFormation uses for those deploys), `pumpmap-api-exec` (the running API: its own logs and its rest-alert queue, nothing else) | Grant, as root |
-| `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 5, kill switch), log group (30 days), public Function URL, SQS queue `pumpmap-rest-alerts` | Grant once (secrets), then **GitHub Actions on every deploy** |
+| `pumpmap-registry` | `registry.yaml` | ECR repo `pumpmap-api` (immutable tags, scan on push, keeps 10 images) and **every IAM role**: `pumpmap-github-deploy` (GitHub Actions on `main`), `pumpmap-cfn-deploy` (what CloudFormation uses for those deploys), `pumpmap-api-exec` (the running API: its own logs and its two queues, nothing else) | Grant, as root |
+| `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 5, kill switch), log group (30 days), public Function URL, SQS queues `pumpmap-rest-alerts`, `pumpmap-jobs` and `pumpmap-jobs-failed` | Grant once (secrets), then **GitHub Actions on every deploy** |
 | `pumpmap-web` | `web.yaml` | S3 bucket for the PWA (readable only from Cloudflare) + upload rights for the deploy role | Grant, as root |
 | `pumpmap-alerts` | `alerts.yaml` | Error emails: two metric filters on the API's log group, three alarms, SNS topic `pumpmap-alerts` | Grant, as root |
 
@@ -20,7 +20,7 @@ can also be started by hand (Actions → Run workflow). Claude asks Grant before
 
 Why the split: GitHub's role can push images and start api-stack updates but has no IAM or
 Lambda write access itself. CloudFormation applies the update as `pumpmap-cfn-deploy`, which
-can manage only that function, its URL and log group, and can only hand the function the fixed
+can manage only that function, its URL, log group and queues, and can only hand the function the fixed
 `pumpmap-api-exec` role. What the API may do is set in the registry stack, which only Grant
 deploys.
 
@@ -333,6 +333,25 @@ rules**:
 Stripe's webhook is left out so a burst of payments is never refused. This is the one rate limiting rule
 the free plan includes. Limits that need exact counts over hours stay in Postgres: sign-in codes
 (`app/auth.py`), passkey sign-ins (`app/passkeys.py`) and share links (`app/routers/shares.py`).
+
+### 18. 🧑 Job queue (emails and Stripe events)
+
+Sign-in emails, Stripe's webhook events and the Pro welcome go through the SQS queue `pumpmap-jobs`
+(`backend/app/jobs.py`), so nobody waits for them and a failure is retried.
+
+1. **Before merging the PR that adds it**, update `pumpmap-registry` as in step 15.1. Without it the
+   deploy fails (and rolls back) on the queues.
+2. Merge. The deploy creates both queues and connects the first to the function.
+3. Check: sign out and in with an emailed code. SQS → `pumpmap-jobs` → Monitoring shows the message
+   sent and deleted, and `pumpmap-jobs-failed` stays empty.
+
+**When a job gives up** (about 75 minutes of retries; a sign-in code only while it still works), the
+`pumpmap-api-crash` email arrives and the message goes to `pumpmap-jobs-failed`, except an outdated
+sign-in code, which is dropped. Messages are encrypted, so the reason is in the log
+([What broke](../docs/PERFORMANCE.md#what-broke)), not the queue. Fix the cause, then SQS →
+`pumpmap-jobs-failed` → **Start DLQ redrive** within 14 days: every job is safe to repeat (emails for 24
+hours; after that a welcome that did arrive would be sent again). Changing JwtSecret makes waiting
+messages unreadable, so do it when both queues are empty.
 
 ## Day to day
 

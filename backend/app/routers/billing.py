@@ -3,8 +3,10 @@ the webhook that keeps app_user's plan in step (ported from Setups.Bike's billin
 
 The webhook, not Checkout's return, is what turns Pro on or off. Its safety rules:
 - Every event's Stripe-Signature is checked against the raw body; anything else gets a 400.
+- A checked event goes on the job queue (app/jobs.py), which retries it. If it can't be queued it's
+  handled at once, and a failure is a 500, so Stripe retries it.
 - Each event id goes into stripe_event in the same transaction as the plan change, so a repeated
-  delivery does nothing and a failed one (500) is retried by Stripe.
+  delivery does nothing and a failed one can be tried again.
 - The subscription is always re-read from Stripe rather than trusting the event's copy, so
   events arriving out of order can't leave a stale plan behind.
 - Comped accounts are never changed.
@@ -23,6 +25,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app import jobs
 from app.auth import DB, CurrentUser
 from app.config import get_settings
 from app.email import send_pro_welcome
@@ -193,31 +196,35 @@ def sync_subscription(
     return user, sub
 
 
-def welcome_details(user: User, sub: dict) -> tuple:
+def welcome_details(user: User, sub: dict, event_id: str) -> dict:
     """What the Pro welcome email needs, read before the session closes."""
     price = _first_item(sub).get("price") or {}
-    return (
-        user.email,
-        user.plan_interval,
-        price.get("unit_amount"),
-        price.get("currency"),
-        user.plan_renews_at,
+    return {
+        "email": user.email,
+        "interval": user.plan_interval,
+        "cents": price.get("unit_amount"),
+        "currency": price.get("currency"),
+        "renews_at": user.plan_renews_at.timestamp() if user.plan_renews_at else None,
+        "key": f"pro-welcome-{event_id}",
+    }
+
+
+@jobs.handler("pro_welcome")
+def pro_welcome_job(db: Session, data: dict) -> None:
+    send_pro_welcome(
+        data["email"],
+        data["interval"],
+        data["cents"],
+        data["currency"],
+        _stamp(data["renews_at"]),
+        key=data["key"],
     )
-
-
-def send_welcome(details: tuple) -> None:
-    """The Pro welcome. A failure is logged, never raised: the plan change is already saved,
-    and a webhook retry wouldn't resend it (the event is recorded as handled)."""
-    try:
-        send_pro_welcome(*details)
-    except Exception:
-        log.exception("couldn't send the Pro welcome email")
 
 
 @router.post("/webhook", include_in_schema=False)
 async def webhook(request: Request, db: DB) -> dict:
     """Called by Stripe, not the app. Async only to read the raw body (the signature covers
-    the exact bytes); the database work runs in the thread pool like the other routes."""
+    the exact bytes); the rest runs in the thread pool like the other routes."""
     settings = get_settings()
     if not settings.stripe_secret_key or not settings.stripe_webhook_secret:
         log.error("Stripe keys are not set")
@@ -237,38 +244,58 @@ async def webhook(request: Request, db: DB) -> dict:
 
     if event["type"] not in HANDLED:
         return {"ignored": event["type"]}
-    return await run_in_threadpool(handle_event, event, db)
+    return await run_in_threadpool(accept_event, event, db)
 
 
-def handle_event(event: dict, db: Session) -> dict:
+def accept_event(event: dict, db: Session) -> dict:
+    """Queues a verified event, or applies it now if it can't be queued."""
+    completed = event["type"] == "checkout.session.completed"
+    # Only what's needed goes on the queue, not Stripe's copy of the customer's details.
+    data = {
+        "id": event["id"],
+        "type": event["type"],
+        "subscription": subscription_id_from(event),
+        "hint": event["data"]["object"].get("client_reference_id") if completed else None,
+    }
+    if jobs.enqueue("stripe_event", data):
+        return {"queued": event["id"]}
     try:
-        first = db.execute(
-            insert(StripeEvent)
-            .values(event_id=event["id"], event_type=event["type"])
-            .on_conflict_do_nothing()
-            .returning(StripeEvent.event_id)
-        ).one_or_none()
-        if first is None:
-            db.rollback()
-            return {"duplicate": event["id"]}
-        subscription_id = subscription_id_from(event)
-        welcome = None
-        if subscription_id:
-            hint = None
-            completed = event["type"] == "checkout.session.completed"
-            if completed:
-                hint = event["data"]["object"].get("client_reference_id")
-            synced = sync_subscription(get_stripe(), db, subscription_id, hint)
-            # A new subscriber gets the acknowledgment with the renewal terms and how to
-            # cancel, once: only for the completed checkout, and a repeat is a duplicate.
-            if completed and synced and synced[0].plan == "pro":
-                welcome = welcome_details(*synced)
-        db.commit()
+        first = apply_event(db, data)
     except Exception:
         db.rollback()
         log.exception("webhook failed, Stripe will retry: %s %s", event["type"], event["id"])
         raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, "Processing failed") from None
-    log.info("handled %s %s", event["type"], event["id"])
-    if welcome:
-        send_welcome(welcome)
-    return {"received": True}
+    return {"received": True} if first else {"duplicate": event["id"]}
+
+
+@jobs.handler("stripe_event")
+def apply_event(db: Session, data: dict) -> bool:
+    """Applies one event. False if it already was. Raises, with nothing saved, to be retried."""
+    first = db.execute(
+        insert(StripeEvent)
+        .values(event_id=data["id"], event_type=data["type"])
+        .on_conflict_do_nothing()
+        .returning(StripeEvent.event_id)
+    ).one_or_none()
+    if first is None:
+        db.rollback()
+        return False
+    welcome = None
+    if data["subscription"]:
+        synced = sync_subscription(get_stripe(), db, data["subscription"], data["hint"])
+        # A new subscriber gets the acknowledgment with the renewal terms and how to cancel,
+        # once: only for the completed checkout, and a repeat is a duplicate.
+        if data["type"] == "checkout.session.completed" and synced and synced[0].plan == "pro":
+            welcome = welcome_details(*synced, data["id"])
+    # Queued before the commit: if the commit then fails, the retry queues it again and Resend
+    # drops the second. After it, a crash in between would lose the email for good.
+    queued = welcome is not None and jobs.enqueue("pro_welcome", welcome)
+    db.commit()
+    log.info("handled %s %s", data["type"], data["id"])
+    if welcome and not queued:
+        try:
+            pro_welcome_job(db, welcome)
+        except Exception:
+            # Not raised: the plan change is saved, and a retry would be a duplicate.
+            log.exception("couldn't send the Pro welcome email")
+    return True

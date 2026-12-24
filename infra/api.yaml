@@ -27,7 +27,7 @@ Parameters:
     Type: String
     NoEcho: true
     Default: ""
-    Description: Resend API key. Empty means sign-in emails can't be sent yet (requests get a 502).
+    Description: Resend API key. Empty means sign-in emails can't be sent yet.
   SigninEmailFrom:
     Type: String
     Default: "PumpMap <signin@example.com>"
@@ -138,6 +138,43 @@ Resources:
         # The minimum. Leaves the rest of ReservedConcurrency for people using the app.
         MaximumConcurrency: 2
 
+  # Sign-in emails, Stripe events and the Pro welcome (backend/app/jobs.py). The app does its own
+  # retries, by putting a failed job back with a longer delay.
+  JobQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: pumpmap-jobs
+      MessageRetentionPeriod: 345600 # 4 days
+      # At least 6 times the function's timeout, as AWS advises.
+      VisibilityTimeout: 90
+      ReceiveMessageWaitTimeSeconds: 20
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt FailedJobQueue.Arn
+        # For what the app couldn't put back itself: out of retries, crashed or timed out.
+        maxReceiveCount: 3
+
+  # Jobs that never worked. Nothing reads it: look, fix the cause, then "Start DLQ redrive" in the
+  # SQS console (infra/README.md step 18).
+  FailedJobQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: pumpmap-jobs-failed
+      MessageRetentionPeriod: 1209600 # 14 days, the most SQS allows
+      SqsManagedSseEnabled: true
+
+  JobQueueToFunction:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt JobQueue.Arn
+      FunctionName: !GetAtt Function.Arn
+      # One job at a time and no batching window: someone may be waiting for a sign-in code.
+      BatchSize: 1
+      MaximumBatchingWindowInSeconds: 0
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        MaximumConcurrency: 2
+
   Function:
     Type: AWS::Lambda::Function
     Properties:
@@ -172,6 +209,7 @@ Resources:
           BILLING_ENABLED_FOR: !Ref BillingEnabledFor
           VAPID_PRIVATE_KEY: !Ref VapidPrivateKey
           REST_QUEUE_URL: !Ref RestQueue
+          JOB_QUEUE_URL: !Ref JobQueue
 
   FunctionUrl:
     Type: AWS::Lambda::Url

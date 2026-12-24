@@ -89,7 +89,8 @@ def fake(monkeypatch):
     api = FakeStripe()
     monkeypatch.setattr("app.routers.billing.get_stripe", lambda: api)
     monkeypatch.setattr(
-        "app.routers.billing.send_pro_welcome", lambda *details: api.welcomes.append(details)
+        "app.routers.billing.send_pro_welcome",
+        lambda *details, key: api.welcomes.append(details),
     )
     return api
 
@@ -438,7 +439,7 @@ def test_no_welcome_for_a_comped_account(client, signed_in, fake):
 
 
 def test_a_failed_welcome_still_turns_pro_on(client, signed_in, fake, monkeypatch):
-    def broken(*details):
+    def broken(*details, key):
         raise RuntimeError("Resend is down")
 
     monkeypatch.setattr("app.routers.billing.send_pro_welcome", broken)

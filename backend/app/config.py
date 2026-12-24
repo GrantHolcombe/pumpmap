@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     vapid_private_key: str | None = None
     rest_queue_url: str | None = None
 
+    # Emails and webhook events wait on this SQS queue (app/jobs.py). Without it they're handled
+    # inside the request, which is what dev and tests do.
+    job_queue_url: str | None = None
+
     @property
     def passkey_rp(self) -> str:
         if self.passkey_rp_id:

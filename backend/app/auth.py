@@ -99,6 +99,18 @@ def create_code(db: Session, email: str, ip: str | None) -> str:
     return code
 
 
+def code_is_live(db: Session, email: str, code: str) -> bool:
+    """Whether this code would still sign someone in: not used, expired, or replaced by a newer."""
+    c = EmailLoginCode
+    live = select(c.id).where(
+        c.email == email,
+        c.code_hash == _hash(email, code),
+        c.consumed_at.is_(None),
+        c.expires_at > datetime.now(UTC),
+    )
+    return db.scalar(live.limit(1)) is not None
+
+
 def check_code(db: Session, email: str, code: str) -> bool:
     """Counts the guess first (atomically), then compares in constant time."""
     code = "".join(code.split())
