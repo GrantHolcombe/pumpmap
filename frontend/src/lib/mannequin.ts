@@ -323,9 +323,9 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
   rig.root.position.set(0, 0, 0);
   rig.root.updateMatrixWorld(true);
   const wq = new Quaternion();
-  for (const [bone, key] of AIM) {
+  for (const [i, [bone, key]] of AIM.entries()) {
     const b = rig.bones.get(bone);
-    const d = s.dirs[key];
+    const d = key === "spine" && s.spine ? s.spine[i]!.y : s.dirs[key];
     if (!b || !d) continue;
     b.updateWorldMatrix(true, false);
     b.getWorldQuaternion(wq);
@@ -351,7 +351,7 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
     if (bend && bend.length() > 0.05) orient(rig, bone, along, bend.normalize(), rig.fwd);
     else if (bone.startsWith("spine")) {
       // The spine and head keep the chest's facing, so a twist or roll of the torso shows.
-      const fwd = toModel(rig, s.axes.z).normalize();
+      const fwd = toModel(rig, key === "spine" && s.spine ? s.spine[i]!.z : s.axes.z).normalize();
       orient(rig, bone, along, fwd.addScaledVector(along, -fwd.dot(along)).normalize(), rig.fwd);
     } else if (/^(thigh|shin)/.test(bone) && s.legs[bone.endsWith("L") ? 0 : 1]!.planted) {
       // A planted leg faces the way its toes point, knee and all (up, on a level thigh). The shortest
@@ -435,8 +435,14 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
   rig.root.updateMatrixWorld(true);
   if (demo.ground) {
     // On the floor (lying, kneeling, walking): the lowest point of the body rests on it.
-    if (demo.cycle) {
-      // Walking in place: the hips keep their place over the floor, not a foot.
+    if (demo.ground === "chest") {
+      // The hips rolling up: the shoulders keep their place, a torso's length behind it.
+      const chest = rig.bones.bone("spine.004").getWorldPosition(new Vector3());
+      const at = rig.hipRest.clone().add(toModel(rig, [0, 0, -BODY.torso]).multiplyScalar(u));
+      rig.root.position.x -= chest.x - at.x;
+      rig.root.position.z -= chest.z - at.z;
+    } else if (demo.cycle || demo.ground === "hips") {
+      // Walking in place, or the feet up: the hips keep their place over the floor, not a foot.
       const hip = rig.bones.bone("spine").getWorldPosition(new Vector3());
       rig.root.position.x -= hip.x - rig.hipRest.x;
       rig.root.position.z -= hip.z - rig.hipRest.z;
@@ -450,6 +456,13 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
     const a = s.legs[0]!.end;
     const o = rig.startAnkle;
     rig.root.position.add(toModel(rig, [a[0] - o[0], a[1] - BODY.ankle, a[2] - o[2]]).multiplyScalar(u));
+    rig.root.updateMatrixWorld(true);
+  }
+  if (demo.frame === "hips" && rig.startAnkle) {
+    // The same frame, held by the hips: legs in the air would carry the body about with them.
+    const root = s.legs[0]!.root;
+    const joint = (k: string) => rig.bones.bone(`thigh.${k}`).getWorldPosition(new Vector3());
+    rig.root.position.add(floorAt(rig, [s.hip[0] - rig.startAnkle[0], root[1], root[2] - rig.startAnkle[2]]).sub(joint("L").add(joint("R")).multiplyScalar(0.5)));
     rig.root.updateMatrixWorld(true);
   }
   // Both feet stay where they're planted: the model's legs aren't quite the skeleton's, so with only
@@ -580,12 +593,12 @@ function fitTo(rig: Rig, demo: Demo) {
   rig.grip = (Math.min(...widths) + Math.max(...widths)) / 2;
 }
 
-/** The lowest point of the posed body: every 4th vertex is close enough to rest it on the floor. */
+/** The lowest point of the posed body: what rests on the floor. */
 function lowest(rig: Rig): number {
   const g = rig.mesh.geometry;
   const p = new Vector3();
   let y = Infinity;
-  for (let i = 0; i < g.attributes.position!.count; i += 4) y = Math.min(y, rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld).y);
+  for (let i = 0; i < g.attributes.position!.count; i++) y = Math.min(y, rig.mesh.getVertexPosition(i, p).applyMatrix4(rig.mesh.matrixWorld).y);
   return y;
 }
 
@@ -1776,6 +1789,8 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const floorMat = new MeshBasicMaterial({ color: colors.prop, transparent: true, opacity: 0.6 });
     const floor = new Mesh(new CircleGeometry(rig.height * 0.22, 48), floorMat);
     floor.rotation.x = -Math.PI / 2;
+    // Lying with the feet up, it goes under the body instead.
+    if (demo.ground === "hips" || demo.ground === "chest" || demo.frame === "hips") floor.position.copy(toModel(rig, [0, 0, demo.frame ? -rig.startAnkle![2] - 25 : -30]).multiplyScalar(rig.height / HEIGHT_CM));
     scene.add(floor);
 
     // Frame the whole rep: the posed mesh and the plates (not the bar's long ends), sampled

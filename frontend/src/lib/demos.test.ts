@@ -30,8 +30,13 @@ function outOfLimits(p: Pose): string[] {
   const within = (what: string, v: number, lo: number, hi: number) => {
     if (!(v >= lo && v <= hi)) bad.push(`${what} ${v}`);
   };
-  within("torso", p.torso, -110, 105); // past 90 either way: head down, on a decline bench or with the feet up
+  // Past 90 either way: head down, on a decline bench or with the feet up. A pelvis rolled up off the
+  // floor goes further, the curled spine bringing the chest back.
+  within("torso", p.torso < -90 ? p.torso + (p.curl ?? 0) : p.torso, -110, 105);
   within("head", p.head, -50, 45);
+  within("spine curl", p.curl ?? 0, -20, 60);
+  within("side bend", p.bend ?? 0, -40, 40);
+  within("spine turn", p.wring ?? 0, -50, 50);
   if (!Array.isArray(p.legs.ankle)) {
     const l = p.legs as LegAngles;
     within("hip flex", l.flex, -30, 140);
