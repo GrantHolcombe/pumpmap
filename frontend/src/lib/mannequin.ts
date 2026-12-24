@@ -793,6 +793,7 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       c.scale.set(1, d.length(), 1);
     };
   };
+  const mid = () => gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
   if (demo.prop === "trap-bar") {
     // Handles at the grips, running front to back; a frame around them; sleeves out to the sides.
     const handles = [rod(1.4 * u, barMat), rod(1.4 * u, barMat)];
@@ -822,26 +823,44 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  if (demo.prop === "kettlebell-rack") {
-    // In the left hand, the bell resting on the back of the forearm, just below the wrist.
-    const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
-    const horn = new Mesh(new TorusGeometry(6 * u, 1.2 * u, 12, 32), barMat);
-    group.add(bell, horn);
+  if (demo.prop === "kettlebell-rack" || demo.prop === "kettlebell-racks") {
+    // In the left hand (or each), the bell resting on the back of the forearm, just below the wrist.
+    const bells = (demo.prop === "kettlebell-rack" ? (["L"] as const) : (["L", "R"] as const)).map((k) => {
+      const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
+      const horn = new Mesh(new TorusGeometry(6 * u, 1.2 * u, 12, 32), barMat);
+      group.add(bell, horn);
+      return { k, bell, horn };
+    });
     return {
       group,
-      plates: [bell, horn],
-      place(rig, s, palm) {
-        const c = gripPoint(rig, "L");
-        const F = toModel(rig, s.dirs["forearm.L"]!).normalize();
-        // The back of the hand, square to the forearm.
-        const back = toModel(rig, palm).negate();
-        back.addScaledVector(F, -back.dot(F)).normalize();
-        const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
-        const across = at("f_index.01.L").sub(at("f_pinky.01.L")).normalize();
-        bell.position.copy(c).addScaledVector(F, -9 * u).addScaledVector(back, 12 * u);
-        const toBell = bell.position.clone().sub(c);
-        horn.position.copy(c).addScaledVector(toBell, 0.45);
-        horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, toBell).normalize());
+      plates: bells.flatMap((b) => [b.bell, b.horn]),
+      place(rig, s, palm, t = 0) {
+        for (const { k, bell, horn } of bells) {
+          const c = gripPoint(rig, k);
+          const F = toModel(rig, s.dirs[`forearm.${k}`]!).normalize();
+          // The back of the hand, square to the forearm.
+          const faces = k === "R" && demo.palmR ? palmAt(demo.palmR, t) : palm;
+          const back = toModel(rig, [k === "R" ? -faces[0] : faces[0], faces[1], faces[2]]).negate();
+          back.addScaledVector(F, -back.dot(F)).normalize();
+          const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
+          const across = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
+          bell.position.copy(c).addScaledVector(F, -9 * u).addScaledVector(back, 12 * u);
+          const toBell = bell.position.clone().sub(c);
+          horn.position.copy(c).addScaledVector(toBell, 0.45);
+          horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, toBell).normalize());
+        }
+      },
+    };
+  }
+  if (demo.prop === "plates") {
+    // Face to face between the palms.
+    const plates = [cyl(10 * u, 2.2 * u, plateMat), cyl(10 * u, 2.2 * u, plateMat)];
+    return {
+      group,
+      plates,
+      place(rig, s) {
+        const across = toModel(rig, s.axes.x).normalize();
+        plates.forEach((p, i) => put(p, mid().addScaledVector(across, (i ? -1.2 : 1.2) * u), across));
       },
     };
   }
@@ -863,7 +882,6 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  const mid = () => gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
   if (demo.prop === "goblet-dumbbell") {
     // Upright, the top plate resting on the cupped hands.
     const handle = cyl(1.6 * u, 18 * u, barMat);
@@ -1005,6 +1023,37 @@ export function hidesFromBehind(demo: Pick<Demo, "gear">): boolean {
   });
 }
 
+/** A band's way from behind the figure to a hand: straight, or along the outside of the shoulder,
+ * elbow and wrist when they're in its way (seen from above). Its height changes evenly along the way. */
+function roundArm(rig: Rig, k: "L" | "R", from: Vector3, to: Vector3): Vector3[] {
+  const u = rig.height / HEIGHT_CM;
+  const at = (n: string) => rig.bones.bone(`${n}.${k}`).getWorldPosition(new Vector3());
+  const out = rig.left.clone().multiplyScalar(k === "L" ? 1 : -1);
+  const flat = (v: Vector3) => [v.dot(out), v.dot(rig.fwd)] as const;
+  const path = [from];
+  // Square to the forearm: behind it when it points sideways, outside it when it points ahead.
+  const fore = flat(at("hand").sub(at("forearm")));
+  const beside = (v: Vector3, cm: number) =>
+    v.addScaledVector(out, (cm * u * fore[1]) / Math.hypot(...fore)).addScaledVector(rig.fwd, (-cm * u * fore[0]) / Math.hypot(...fore));
+  for (const v of [at("upper_arm").addScaledVector(out, 8.5 * u), beside(at("forearm"), 7), beside(at("hand"), 5), beside(to.clone(), 4)]) {
+    // Keep only the outermost line: drop a corner the next stretch passes outside of.
+    while (path.length > 1) {
+      const [a, b, c] = [flat(path.at(-2)!), flat(path.at(-1)!), flat(v)];
+      const outside = a[0] + ((c[0] - a[0]) * (b[1] - a[1])) / (c[1] - a[1]);
+      if (outside < b[0] && c[1] > b[1]) break;
+      path.pop();
+    }
+    path.push(v);
+  }
+  const runs = path.slice(1).map((p, i) => Math.hypot(flat(p)[0] - flat(path[i]!)[0], flat(p)[1] - flat(path[i]!)[1]));
+  const whole = runs.reduce((a, b) => a + b, 0);
+  let gone = 0;
+  return path.map((p, i) => {
+    if (i) gone += runs[i - 1]!;
+    return p.clone().setY(from.y + ((to.y - from.y) * gone) / whole);
+  });
+}
+
 /** The demo's fixed equipment. Bench and wall are placed once; a Smith machine's rails follow
  * the bar across, staying upright. */
 function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMat: Material): { group: Group; fixed: Mesh[]; place(rig: Rig): void } {
@@ -1032,8 +1081,10 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   const cables: { pulley: Vector3; grip: "rope" | "bar" | "left" | "right"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const pads: { on: PadOn; meshes: Mesh[] }[] = [];
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
+  const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
   const unit = new BoxGeometry(1, 1, 1);
   for (const g of demo.gear ?? []) {
+    if (g.kind === "band") bands.push({ from: floorAt(rig, g.at), k: g.hand === "left" ? "L" : "R", around: !!g.around, runs: [0, 1, 2, 3].map(() => rod(0.8, cableMat)), handle: rod(1.4, barMat) });
     if (g.kind === "pad") {
       const n = g.on === "kneesOut" || g.on === "kneesIn" || g.on === "shoulders" ? 2 : 1;
       const round = g.on === "shins" || g.on === "heels" || g.on === "thighs";
@@ -1230,10 +1281,22 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           rods[1]!(g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u));
         }
       }
+      /** A handle across the fist, along the knuckles. */
+      const across = (k: "L" | "R", g: Vector3) => {
+        const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
+        return [g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u)] as const;
+      };
+      for (const b of bands) {
+        const g = gripPoint(rig, b.k);
+        b.handle(...across(b.k, g));
+        const path = b.around ? roundArm(rig, b.k, b.from, g) : [b.from, g];
+        // Unused runs lie along the last one.
+        b.runs.forEach((run, i) => run(path[Math.min(i, path.length - 2)]!, path[Math.min(i + 1, path.length - 1)]!));
+      }
       if (!rails.length) return;
       const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
-      const across = gripPoint(rig, "L").sub(gripPoint(rig, "R")).setY(0).normalize();
-      rails.forEach((r, i) => r.position.copy(c).addScaledVector(across, (i ? -62 : 62) * u).setY(rig.floorY + 100 * u));
+      const bar = gripPoint(rig, "L").sub(gripPoint(rig, "R")).setY(0).normalize();
+      rails.forEach((r, i) => r.position.copy(c).addScaledVector(bar, (i ? -62 : 62) * u).setY(rig.floorY + 100 * u));
     },
   };
 }

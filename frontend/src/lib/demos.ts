@@ -5,7 +5,7 @@
 // Each demo lists the coaching cues its poses follow, with a source, and every cue that a
 // skeleton can show is a check: demos.test.ts runs it on every frame of the rep. Every demo is
 // still looked at on the contact sheet (`npm run poses:sheet`) before it ships.
-import { BODY, add, cross, dot, len, lerpV, mix, mul, norm, rot, skeleton, standing, sub, type ArmPlace, type LegAngles, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
+import { BODY, add, cross, dot, len, lerpV, mix, mul, norm, rot, skeleton, standing, sub, type ArmAngles, type ArmPlace, type LegAngles, type LegPlant, type Pose, type Skeleton, type V } from "./pose3d.ts";
 
 export type Prop =
   | "barbell-back" // a barbell across the upper back, in both hands
@@ -16,6 +16,8 @@ export type Prop =
   | "trap-bar" // a hexagonal bar around the body, a handle at each side
   | "kettlebell-swing" // one kettlebell by its handle in both hands, the bell along the arms
   | "kettlebell-rack" // one kettlebell in the left hand, the bell resting on the back of the forearm
+  | "kettlebell-racks" // one like that in each hand
+  | "plates" // two small plates squeezed together between open palms
   | "goblet-dumbbell" // one dumbbell held upright at the chest, both hands under its top plate
   | "kettlebell" // one kettlebell held by its horns at the chest
   | "kettlebell-carry" // one kettlebell carried at the side in the left hand
@@ -40,6 +42,9 @@ export type Gear =
   /** A wall, its face at z, `height` tall (default 190). `from`: drawn only above that height
    * (a target high on a wall in front, so the front view still sees the body). */
   | { kind: "wall"; z: number; height?: number; from?: number }
+  /** A stretch band from `at` to a handle in one hand. `around`: it's fixed behind the figure, so it
+   * bends round the outside of the arm as that comes forward, instead of passing through the body. */
+  | { kind: "band"; at: V; hand: "left" | "right"; around?: true }
   | { kind: "smith" } // a Smith machine's rails at the bar's ends: the bar rides up and down them
   /** A machine's pad (or footplate) that moves with the body, set against it each frame: a
    * roller across the front of the lower shins, behind the heels, or on top of the lower thighs;
@@ -111,7 +116,7 @@ export interface Demo {
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
    * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. A palm that
    * turns right round needs a middle one too, saying which way round it goes. */
-  palm: [V, V] | [V, V, V];
+  palm: [V, V] | [V, V, V] | [V, V, V, V, V];
   cues: Cue[];
 }
 
@@ -3119,7 +3124,7 @@ const sidePlank: Demo = {
 // the torso curls up and forward as far as it goes.
 const SIT_UP_LEGS: LegPlant = { ankle: [11, BODY.ankle, 52], pole: [0.1, 1, 0.3] };
 const SIT_UP_HANDS: ArmPlace = { hand: [6, 30, 20], pole: [1, -0.4, -0.2] };
-const sitUpPose = (torso: number, head: number): Pose => ({ torso, head, hip: [0, 11, 0], legs: SIT_UP_LEGS, arms: SIT_UP_HANDS });
+const sitUpPose = (torso: number, head: number): Pose => ({ torso, head, hip: [0, 4.5, 0], legs: SIT_UP_LEGS, arms: SIT_UP_HANDS });
 const sitUp: Demo = {
   start: sitUpPose(-86, 4),
   via: [sitUpPose(-40, -18)],
@@ -5127,6 +5132,229 @@ const isometricSqueeze: Demo = {
   ],
 };
 
+// --- Chest: imported kettlebell floor presses, bands and the Svend press ------------------------
+
+const SL_KB_FLOOR = "StrengthLog, Kettlebell Floor Press: https://www.strengthlog.com/kettlebell-floor-press/";
+const LYFTA_EXTENDED = "Lyfta, Kettlebell Extended Range One Arm Press on Floor: https://www.lyfta.app/exercise/kettlebell-extended-range-one-arm-press-on-floor-6o7";
+const FV_FLOOR_PRESSES = "Fitness Volt, Leg-Over Floor Press and its alternatives: https://fitnessvolt.com/substitute-exercises/leg-over-floor-press-alternatives/";
+const BREAKING_KB_WRIST = "Breaking Muscle, The Proper Wrist Position for the Kettlebell Press: https://breakingmuscle.com/the-proper-wrist-position-for-the-kettlebell-press/";
+const LIFTOSAUR_BAND_BENCH = "Liftosaur, Band Bench Press: https://www.liftosaur.com/exercises/band-bench-press";
+const SWEAT_BAND_BENCH = "Sweat, Resistance Band Bench Press: https://sweat.com/exercises/resistance-band-bench-press";
+const SL_BAND_FLY = "StrengthLog, Standing Resistance Band Chest Fly: https://www.strengthlog.com/?p=19728";
+const CENTR_BAND_FLY = "Centr, Standing Banded Chest Fly: https://shop.hyroxequipment.centr.com/blogs/thewarmup/cpah-tutorial-standing-banded-chest-fly";
+const BARBEND_SVEND = "BarBend, Svend Press: https://barbend.com/svend-press/";
+const GGR_SVEND = "Garage Gym Reviews, Svend Press: https://www.garagegymreviews.com/svend-press";
+
+/** Keyframes of a press from the floor: the upper arm resting on it `out` degrees from the side, the
+ * forearm upright, then up to a straight arm over the shoulder. */
+function floorPress(base: Pose, out = 45, steps = 6): Pose[] {
+  const s = skeleton(base);
+  const root = s.arms[0]!.root;
+  const local = (v: V): V => [dot(v, s.axes.x), dot(v, s.axes.y), dot(v, s.axes.z)];
+  const up: V = [0, 1, 0];
+  const drop = (root[1] - s.hip[1] + ELBOW_UNDER) / BODY.upperArm;
+  const across = Math.sqrt(1 - drop * drop);
+  const a = (out * Math.PI) / 180;
+  const low: V = [across * Math.sin(a), -drop, across * Math.cos(a)];
+  const axis = norm(cross(up, low));
+  const total = deg(up, low);
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const u = 1 - i / steps; // 1 on the floor, 0 pressed out
+    const upper = rot(up, axis, 6 + (total - 6) * u);
+    const fore = rot(up, axis, -6 * (1 - u) - 12 * Math.sin(Math.PI * u));
+    return { ...base, arms: armAlong(local(upper), local(fore)) };
+  });
+}
+const ELBOW_UNDER = 5; // how far below the hips' joints a resting elbow is
+/** The hips' height, lying with the feet planted: the model's back rests on the floor here
+ * (demo-clash.test.ts), its legs being a little longer than the skeleton's. */
+const ON_BACK = 4.5;
+const FLOOR_LEGS: LegPlant = { ankle: [14, BODY.ankle, 0], pole: [0.1, 1, 0.2] };
+/** The free arm on the floor beside the body, or out to the side. */
+const restingArm = (abd: number): ArmAngles => ({ abd, flex: 0, turn: 0, elbow: 5 });
+const PALM_DOWN: V = [0, -1, 0];
+const KB_TURN: Demo["palm"] = [FACING, [-0.5, 0, 1]];
+const upperArmDown = (i: 0 | 1, when: number) => (s: Skeleton, t: number) => {
+  if (t !== when) return undefined;
+  const h = s.arms[i]!.mid[1] - s.hip[1];
+  return h > -2 ? `elbow ${f1(h)} above the line of the back` : undefined;
+};
+const bellOverElbow = (s: Skeleton, t: number) => {
+  if (t !== 0) return undefined;
+  const d = len(flat(sub(s.arms[0]!.end, s.arms[0]!.mid)));
+  return d > 5 ? `wrist ${f1(d)} off the elbow` : undefined;
+};
+const pressedOut = (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const d = len(flat(sub(s.arms[0]!.tip, s.arms[0]!.root)));
+  return d > 8 ? `hand ${f1(d)} off the shoulder` : straightArms(s);
+};
+const straightWrist: Cue = { says: "Keep your wrist straight, in line with your forearm.", source: BREAKING_KB_WRIST };
+
+const floorBase: Pose = { torso: -90, head: 0, hip: [0, ON_BACK, -50], legs: FLOOR_LEGS, arms: ARMS_LATER, armsR: restingArm(20) };
+const oneArm = { prop: "kettlebell-rack", ground: true, oneSide: true, viewFrom: "left", palm: KB_TURN, palmR: PALM_DOWN } as const;
+const oneArmFloorPress: Demo = {
+  ...fromKeys(floorPress(floorBase)),
+  ...oneArm,
+  cues: [
+    { says: "Lie on your back with your knees bent and your feet flat on the floor.", source: SL_KB_FLOOR },
+    { says: "Start with your upper arm on the floor, about 45° out from your side, palm facing in.", source: FV_FLOOR_PRESSES, check: (s, t) => upperArmDown(0, 0)(s, t) ?? elbowsBetween(0, 30, 60)(s, t) },
+    straightWrist,
+    { says: "Press straight up to a straight arm, turning your wrist as you go.", source: FV_FLOOR_PRESSES, check: pressedOut },
+    { says: "Lower slowly until your upper arm touches the floor.", source: SL_KB_FLOOR, check: bellOverElbow },
+  ],
+};
+
+// The bent leg crosses over, rolling the body so the working shoulder lifts and the arm has further to go.
+const extendedBase: Pose = {
+  ...floorBase,
+  hip: [0, ON_BACK + 1, -50],
+  roll: -14,
+  armsR: { ...restingArm(20), flex: 3 }, // that shoulder is the lower one
+  legs: { ankle: [-27, BODY.ankle, -4], pole: [-0.5, 1, 0.2] },
+  legsR: { ankle: [8, -0.5, 33], pole: [0, 1, 0.1], pitch: -72 },
+};
+const extendedFloorPress: Demo = {
+  ...fromKeys(floorPress(extendedBase)),
+  ...oneArm,
+  cues: [
+    {
+      says: "Bend the leg on your working side and let that knee cross over your body; keep the other leg straight.",
+      source: FV_FLOOR_PRESSES,
+      check: (s) => (s.legs[0]!.mid[0] > s.hip[0] ? "knee not across the middle" : undefined),
+    },
+    { says: "Rest your free arm on the floor beside you to stay steady.", source: LYFTA_EXTENDED },
+    { says: "Press straight up toward the ceiling.", source: LYFTA_EXTENDED, check: pressedOut },
+    straightWrist,
+    { says: "Lower all the way until your upper arm rests on the floor.", source: LYFTA_EXTENDED, check: (s, t) => upperArmDown(0, 0)(s, t) ?? bellOverElbow(s, t) },
+  ],
+};
+
+const legOverBase: Pose = {
+  ...floorBase,
+  legs: { flex: 5.5, abd: -8, knee: 4, ankle: 0 },
+  legsR: { flex: -3.5, abd: -2, knee: 0, ankle: 0 },
+  armsR: restingArm(75),
+};
+const legOverFloorPress: Demo = {
+  ...fromKeys(floorPress(legOverBase)),
+  ...oneArm,
+  cues: [
+    {
+      says: "Lie on the floor with the leg on your working side stretched out over the other leg.",
+      source: FV_FLOOR_PRESSES,
+      check: (s) => (s.legs[0]!.end[0] > s.hip[0] || s.legs[0]!.end[1] < s.legs[1]!.end[1] + 5 ? "the leg isn't over the other" : undefined),
+    },
+    { says: "Put your free arm out to the side for support.", source: FV_FLOOR_PRESSES },
+    { says: "Press the kettlebell until your arm is straight.", source: FV_FLOOR_PRESSES, check: pressedOut },
+    { says: "Lower until your elbow touches the floor, keeping the kettlebell above it.", source: FV_FLOOR_PRESSES, check: (s, t) => upperArmDown(0, 0)(s, t) ?? bellOverElbow(s, t) },
+    straightWrist,
+  ],
+};
+
+// One arm locked out while the other goes: left up, right down, right up, left down, and round again,
+// slowing at each end.
+const alternatingKeys = (() => {
+  const press = fromKeys(floorPress({ ...floorBase, armsR: undefined }));
+  const up = Array.from({ length: 9 }, (_, i) => poseAt(press as Demo, (1 - Math.cos((Math.PI * i) / 8)) / 2));
+  const out = up.at(-1)!.arms;
+  const left = up.map((k) => ({ ...k, armsR: out }));
+  const right = up.map((k) => ({ ...k, arms: out, armsR: k.arms }));
+  return [...left, ...reversed(right).slice(1), ...right.slice(1), ...reversed(left).slice(1)];
+})();
+const alternatingFloorPress: Demo = {
+  ...fromKeys(alternatingKeys),
+  prop: "kettlebell-racks",
+  ground: true,
+  cycle: true,
+  palm: [FACING, KB_TURN[1]!, KB_TURN[1]!, KB_TURN[1]!, FACING],
+  palmR: [KB_TURN[1]!, KB_TURN[1]!, FACING, KB_TURN[1]!, KB_TURN[1]!],
+  cues: [
+    { says: "Lie on your back, knees bent and feet flat, and press both kettlebells to straight arms.", source: SL_KB_FLOOR, check: (s, t) => (t === 0.5 ? straightArms(s) : undefined) },
+    {
+      says: "Lower one kettlebell until that upper arm touches the floor, the other staying locked out.",
+      source: FV_FLOOR_PRESSES,
+      check: (s, t) => {
+        const off = upperArmDown(0, 0)(s, t) ?? upperArmDown(1, 0.5)(s, t);
+        if (off || t !== 0) return off;
+        const a = s.arms[1]!;
+        const bend = deg(sub(a.mid, a.root), sub(a.end, a.mid));
+        return bend > 15 ? `the other arm bent ${f1(bend)}°` : undefined;
+      },
+    },
+    { says: "Press it back up, then lower the other one.", source: FV_FLOOR_PRESSES },
+    { says: "Keep your elbows about 45° out from your sides.", source: FV_FLOOR_PRESSES, check: elbowsBetween(0, 30, 60) },
+    straightWrist,
+  ],
+};
+
+const bandBenchPress: Demo = {
+  ...fromKeys(pressOver(FLAT_BASE, [0.62, -0.4, 0.62])),
+  prop: "none",
+  // Under the bench's legs at the head end.
+  gear: [flatBench(FLAT_BASE), ...([1, -1] as const).map((side): Gear => ({ kind: "band", at: add(bodyOf(FLAT_BASE).hip, [side * 15, 5 - bodyOf(FLAT_BASE).hip[1], -88]), hand: side === 1 ? "left" : "right" }))],
+  palm: TO_FEET,
+  cues: [
+    { says: "Run the band under the legs of the bench at the head end, and lie back with your feet firmly on the floor.", source: LIFTOSAUR_BAND_BENCH },
+    { says: "Hold the handles over your chest about shoulder width apart, palms facing your feet, wrists straight.", source: LIFTOSAUR_BAND_BENCH, check: handOver },
+    {
+      says: "Lower your hands slowly until they're level with your chest, elbows about 45° from your body.",
+      source: SWEAT_BAND_BENCH,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const out = handAlong(s).out;
+        return out < 4 || out > 22 ? `hands ${f1(out)} in front of the spine` : elbowsBetween(1, 30, 65)(s, t);
+      },
+    },
+    { says: "Press back up. The band should stay stretched the whole way.", source: SWEAT_BAND_BENCH },
+  ],
+};
+
+const bandCrossBase: Pose = { torso: 3, head: 0, ...SPLIT_STANCE, arms: ARMS_LATER };
+const BAND_POST = -95;
+const bandCrossover: Demo = {
+  ...fromKeys(sweep(bandCrossBase, [1, 0, -0.08], [-0.24, 0, 1], FLY_REACH, [0.6, -0.4, -0.8], 6)),
+  prop: "none",
+  gear: [
+    { kind: "block", at: nearHips(bandCrossBase, 95, BAND_POST), size: [8, 190, 8] },
+    ...([1, -1] as const).map((side): Gear => ({ kind: "band", at: nearHips(bandCrossBase, 128, BAND_POST + 4, side * 3), hand: side === 1 ? "left" : "right", around: true })),
+  ],
+  palm: [
+    [0, 0, 1],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Fix the band behind you at about chest height, and step forward until it's tight.", source: SL_BAND_FLY },
+    { says: "Stand with one foot in front of the other for balance.", source: CENTR_BAND_FLY, check: splitFeet },
+    { says: "Start with your arms out to the sides at chest height, no further back than your shoulders.", source: CENTR_BAND_FLY, check: (s, t) => (t === 0 ? armsLevel(s, 1) : undefined) },
+    { says: "Bring your hands together in front of your chest, as if hugging a big ball.", source: CENTR_BAND_FLY, check: handsMeet(12) },
+    { ...softFly, source: SL_BAND_FLY },
+  ],
+};
+
+const svendBase: Pose = { torso: 0, head: 0, legs: { flex: 0, abd: 6, knee: 0, ankle: 0 }, arms: ARMS_LATER };
+const SVEND_HALF = 1.2; // the skeleton's hands, a plate's thickness either side of the middle
+const svendPress: Demo = {
+  ...fromKeys(
+    // Worked out from straight arms in, as lowerBar does, then played outward.
+    reversed(lowerBar(svendBase, { hand: [SVEND_HALF, 40, 58.6], pole: [1, -0.6, -0.2] }, { hand: [SVEND_HALF, 34, 27], pole: [1, -0.6, -0.5] })),
+  ),
+  prop: "plates",
+  hands: "open",
+  palm: [FACING, FACING],
+  cues: [
+    { says: "Stand tall with your shoulder blades pulled back.", source: BARBEND_SVEND, check: (s) => (leanOf(s) > 5 ? `torso ${f1(leanOf(s))}° off upright` : undefined) },
+    {
+      says: "Squeeze two light plates together between your open palms, right against your chest.",
+      source: GGR_SVEND,
+      check: (s, t) => (t === 0 && handAlong(s).out > CHEST + 14 ? `hands ${f1(handAlong(s).out)} from the spine` : undefined),
+    },
+    { says: "Keep squeezing and slowly press them straight out in front of you until your arms are straight.", source: BARBEND_SVEND, check: straightAtEnd },
+    { says: "Pause, then bring them back to your chest under control.", source: GGR_SVEND },
+    { says: "Go light: no more than about 20 lb in total.", source: BARBEND_SVEND },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -5293,14 +5521,70 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Suspended Push-Up": suspendedPushUp,
     "Isometric Chest Squeeze": isometricSqueeze,
   },
+  "chest-floor-bands": {
+    "One-Arm Kettlebell Floor Press": oneArmFloorPress,
+    "Extended Range One-Arm Kettlebell Floor Press": extendedFloorPress,
+    "Leg-Over Floor Press": legOverFloorPress,
+    "Alternating Floor Press": alternatingFloorPress,
+    "Band Bench Press": bandBenchPress,
+    "Band Crossover": bandCrossover,
+    "Svend Press": svendPress,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
 export const DEMOS: Record<string, Demo> = Object.assign({}, ...Object.values(DEMO_BATCHES));
 
 /** Our own catalog exercises that show steps only, no demo, and why. Every one of our own
- * exercises has a demo or a line here (demos.test.ts checks); imported ones show steps only. */
+ * exercises has a demo or a line here (demos.test.ts checks). An imported one without a demo shows steps
+ * only too; it's listed here once that's been decided. */
 export const STEPS_ONLY: Record<string, string> = {
+  // Set aside for now (Grant, 2026-12-23), on their own card.
+  "Chain Press": "chains: too obscure to pose yet",
+  "Chain Handle Extension": "chains: too obscure to pose yet",
+  "Bench Press with Chains": "chains: too obscure to pose yet",
+  "Floor Press with Chains": "chains: too obscure to pose yet",
+  "Box Squat with Chains": "chains: too obscure to pose yet",
+  "Squat with Chains": "chains: too obscure to pose yet",
+  "Deadlift with Chains": "chains: too obscure to pose yet",
+  "Sumo Deadlift with Chains": "chains: too obscure to pose yet",
+  "Swimming (Backstroke)": "swimming",
+  "Swimming (Breaststroke)": "swimming",
+  "Swimming (Butterfly)": "swimming",
+  "Swimming (Freestyle)": "swimming",
+  "Kickboard Swimming": "swimming",
+  "Heavy Bag Thrust": "obscure, or a variation of a simpler move",
+  "Bodyweight Fly": "obscure, or a variation of a simpler move",
+  "Drop Push": "obscure, or a variation of a simpler move",
+  "Incline Push-Up Depth Jump": "obscure, or a variation of a simpler move",
+  "Clock Push-Up": "obscure, or a variation of a simpler move",
+  "Plyo Kettlebell Push-Up": "obscure, or a variation of a simpler move",
+  "Medicine Ball Chest Push (Multiple Response)": "obscure, or a variation of a simpler move",
+  "Medicine Ball Chest Push from 3-Point Stance": "obscure, or a variation of a simpler move",
+  "Medicine Ball Chest Push with Run Release": "obscure, or a variation of a simpler move",
+  "Wind Sprints": "a sprint or running drill",
+  "Prowler Sprint": "a sprint or running drill",
+  "Bench Sprint": "a sprint or running drill",
+  "Single-Cone Sprint Drill": "a sprint or running drill",
+  "Side Hop-Sprint": "a sprint or running drill",
+  "Linear 3-Part Start Technique": "a sprint or running drill",
+  "Linear Acceleration Wall Drill": "a sprint or running drill",
+  "Moving Claw Series": "a sprint or running drill",
+  "Kneeling Arm Drill": "a sprint or running drill",
+  "Carioca Quick Step": "a sprint or running drill",
+  Cycling: "cardio",
+  "Recumbent Bike": "cardio",
+  Skating: "cardio",
+  "Trail Running / Walking": "cardio",
+  "Jump Rope": "cardio",
+  "Rowing (On Water)": "cardio",
+  "Aqua Jogging": "cardio",
+  "Sled Overhead Backward Walk": "needs a sled and walking",
+  "Sled Overhead Triceps Extension": "needs a sled and walking",
+  "Sled Reverse Fly": "needs a sled and walking",
+  "Sled Row": "needs a sled and walking",
+  "Partner Back Extension": "needs a second figure",
+  "Partner Hamstring Curl": "needs a second figure",
   "Turkish Get-Up": "six stages from lying to standing, the hand and feet on the floor changing on the way: needs multi-stage poses",
   // Cardio stays steps only (Grant, 2026-12-17): a steady rhythm, not a form to copy.
   Treadmill: "cardio",
