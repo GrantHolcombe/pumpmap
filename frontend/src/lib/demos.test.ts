@@ -72,9 +72,9 @@ describe("exercise demos", () => {
 
   it("give a one-arm exercise one cable or weight, in the working (left) hand", () => {
     // Grant, 2026-12-23: the single-arm crossover had a loaded cable in the resting hand too.
-    const both = new Set(["dumbbells", "barbell", "ez-bar"]);
+    const both = new Set(["dumbbells", "kettlebells", "barbell", "ez-bar"]);
     const oneArm = Object.entries(DEMOS).filter(([name, d]) => d.oneSide || /(One|Single)-Arm/.test(name));
-    const wrong = oneArm.filter(([, d]) => both.has(d.prop) || (d.gear ?? []).some((g) => g.kind === "cable" && g.grip !== "left"));
+    const wrong = oneArm.filter(([, d]) => both.has(d.prop) || (d.gear ?? []).some((g) => (g.kind === "cable" || g.kind === "landmine") && g.grip !== "left"));
     expect(wrong.map(([name]) => name)).toEqual([]);
   });
   it("never put a straight cable bar through hands whose palms face each other", () => {

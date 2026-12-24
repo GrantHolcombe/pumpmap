@@ -71,6 +71,17 @@ describe("the clash checks", () => {
     expect(into(18, 14, up!)).toMatch(/^upper_arm/);
     expect(into(0, 22, back!)).toMatch(/^spine/);
   });
+  it.each(["shoulders", "hips"] as const)("rest the free elbow on the knee in the one-arm kettlebell row (%s)", async (shape) => {
+    // Grant, 2026-12-23: it floated 13 cm above; the skeleton's elbow and knee looked close enough.
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const c = (await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape))(DEMOS["One-Arm Kettlebell Row"]!);
+    for (const t of [0, 0.5, 1]) expect(Math.min(c.gap(t, "upper_armR", "thighR"), c.gap(t, "forearmR", "thighR")), `at ${t}`).toBeLessThan(1);
+  });
+  it.each(["shoulders", "hips"] as const)("rest the free fist on the thigh in the one-arm long bar row (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const c = (await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape))(DEMOS["One-Arm Long Bar Row"]!);
+    for (const t of [0, 0.5, 1]) expect(c.gap(t, "handR", "thighR"), `at ${t}`).toBeLessThan(1);
+  });
   it.each(["shoulders", "hips"] as const)("rest a lying body's back on the floor (%s)", async (shape) => {
     // 2026-12-23: with the feet planted, the floor presses and the sit-up floated 7 cm up. A slab 4 cm
     // high under the hips reaches them.
