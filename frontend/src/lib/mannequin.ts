@@ -1617,6 +1617,28 @@ function selfClash(rig: Rig): Overlap | undefined {
   return best;
 }
 
+/** How far apart the skin of two parts of the posed body is at its closest, in cm (`partOf` names). */
+function gapBetween(rig: Rig, a: string, b: string): number {
+  const g = rig.mesh.geometry;
+  const [idx, wt, index] = [g.attributes.skinIndex!, g.attributes.skinWeight!, g.index!];
+  const pos = Array.from({ length: g.attributes.position!.count }, (_, i) => rig.mesh.getVertexPosition(i, new Vector3()).applyMatrix4(rig.mesh.matrixWorld));
+  const part = pos.map((_, i) => {
+    let top = 0;
+    for (let k = 1; k < 4; k++) if (wt.getComponent(i, k) > wt.getComponent(i, top)) top = k;
+    return partOf(rig.mesh.skeleton.bones[idx.getComponent(i, top)]!.name);
+  });
+  const near = new Vector3();
+  const mine = pos.filter((_, i) => part[i] === a);
+  let best = Infinity;
+  for (let f = 0; f < index.count; f += 3) {
+    const [i, j, k] = [index.getX(f), index.getX(f + 1), index.getX(f + 2)];
+    if (part[i] !== b) continue;
+    const t = new Triangle(pos[i], pos[j], pos[k]);
+    for (const p of mine) best = Math.min(best, t.closestPointToPoint(p, near).distanceTo(p));
+  }
+  return (best * HEIGHT_CM) / rig.height;
+}
+
 /** The part of the posed body furthest under the floor. */
 function underFloor(rig: Rig): Overlap | undefined {
   const g = rig.mesh.geometry;
@@ -1639,6 +1661,8 @@ export interface Clashes {
   gear(t: number, give?: number): Overlap | undefined;
   /** One part of the body into another. */
   body(t: number): Overlap | undefined;
+  /** How far apart two parts' skin is ("upper_armR", "thighR"), in cm. */
+  gap(t: number, a: string, b: string): number;
   /** The body under the floor: `depth` cm of `what`. */
   floor(t: number): Overlap | undefined;
 }
@@ -1665,6 +1689,7 @@ export async function clashes(model: ArrayBuffer, shape: BodyShape): Promise<(de
     return {
       gear: (t, give) => (pose(t), deepest(rig, solids, give)),
       body: (t) => (pose(t), selfClash(rig)),
+      gap: (t, a, b) => (pose(t), gapBetween(rig, a, b)),
       floor: (t) => (pose(t), underFloor(rig)),
     };
   };

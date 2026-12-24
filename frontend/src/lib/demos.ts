@@ -4106,7 +4106,6 @@ const abCrunchMachine: Demo = {
 
 // --- Chest: imported barbell and dumbbell presses, flys and pullovers -------------------------
 
-const BARBEND_GUILLOTINE = "BarBend, Guillotine Press: https://barbend.com/guillotine-press/";
 const BARBEND_NEUTRAL = "BarBend, Neutral-Grip Dumbbell Bench Press: https://barbend.com/neutral-grip-dumbbell-bench-press/";
 const BARBEND_ONE_ARM = "BarBend, Single-Arm Dumbbell Bench Press: https://barbend.com/single-arm-dumbbell-bench-press/";
 const BARBEND_PULLOVER = "BarBend, Dumbbell Pullover: https://barbend.com/dumbbell-pullover/";
@@ -4199,43 +4198,6 @@ const wideGripDeclineBenchPress: Demo = {
   palm: TO_FEET,
   cues: [{ says: "Set the bench in a decline and hook your legs under the pads.", source: SL_DECLINE, check: headLow }, ...wideCues(0.55, "lower chest")],
 };
-
-// Guillotine and neck presses: a wide grip, the elbows flared, the bar to the collarbones. The
-// guillotine press stops just above them; the neck press touches. Never the throat.
-const GUILLOTINE_GRIP = 33;
-const FLARED: V = [1, 0, -0.9];
-/** The collarbones: how far up the spine, and how far in front of it. */
-const COLLARBONES = 0.93;
-const COLLAR_FRONT = 11;
-const collarbonePress = (gap: number): Demo => {
-  const start: Pose = { ...FLAT, arms: overShoulder(-90, GUILLOTINE_GRIP, FLARED) };
-  return {
-    ...fromKeys(lowerBar(start, overShoulder(-90, GUILLOTINE_GRIP, FLARED), { hand: [GUILLOTINE_GRIP, BODY.torso * COLLARBONES, COLLAR_FRONT + gap], pole: FLARED })),
-    prop: "barbell",
-    gear: [flatBench(start, 0.5)],
-    palm: TO_FEET,
-    cues: [
-      { says: "Lie on a flat bench, feet planted, and take a grip wider than you would for a bench press.", source: BARBEND_GUILLOTINE, check: gripBetween(BENCH_GRIP + 2, 40) },
-      {
-        says: "Keep your elbows flared straight out to the sides.",
-        source: BARBEND_GUILLOTINE,
-        check: (s, t) => (t === 1 && elbowOut(s) < 75 ? `elbows only ${f1(elbowOut(s))}° out from the sides` : undefined),
-      },
-      {
-        says: "Lower the bar slowly to your collarbones, never onto your throat, then press it back up with your elbows still flared.",
-        source: BARBEND_GUILLOTINE,
-        check: (s, t) => {
-          if (t !== 1) return undefined;
-          const d = len(sub(barAt(s), onTorso(s, COLLARBONES, COLLAR_FRONT + gap)));
-          return d > 2 ? `bar ${f1(d)} from where it should stop` : undefined;
-        },
-      },
-      { says: "Keep the weight light, use a spotter, and stop if the front of your shoulder hurts.", source: BARBEND_GUILLOTINE },
-    ],
-  };
-};
-const guillotinePress = collarbonePress(2.5); // an inch above
-const neckPress = collarbonePress(0);
 
 // Front raise and pullover: the bar goes from the thighs right over to behind the head.
 const LONG_ARMS = 61.1;
@@ -5458,7 +5420,6 @@ const SWEAT_ONE_ARM_ROW = "Sweat, Single-Arm Seated Cable Row: https://sweat.com
 const FV_KNEELING_ROW = "Fitness Volt, Kneeling High Pulley Row: https://fitnessvolt.com/substitute-exercises/kneeling-high-pulley-row-alternatives";
 const ACE_HIGH_ROW = "ACE, High Row: https://www.acefitness.org/resources/everyone/exercise-library/336/high-row";
 const FV_CABLE_SHRUG = "Fitness Volt, Cable Shrug: https://fitnessvolt.com/how-to-do-the-cable-shrug/";
-const PUREGYM_CABLE_UPRIGHT_ROW = "PureGym, Cable Upright Row: https://www.puregym.com/exercises/arms-and-shoulders/upright-rows/cable-upright-row/";
 
 /** Keyframes of the hands moving in a straight line, spaced so the arm turns evenly: `lowerBar` spaces them
  * by the elbow's bend, which swings the upper arms down in a rush at the end of a narrow pull. */
@@ -5664,36 +5625,8 @@ const cableShrug: Demo = {
   ],
 };
 
-const uprightRowBase: Pose = { torso: 0, head: 0, legs: CURL_LEGS, arms: ARMS_LATER };
-/** Hands just inside the shoulders, up the front of the body, the elbows leading out to the sides. */
-const uprightRowKeys = lowerBar(uprightRowBase, { hand: [16, -14, 15], pole: [1, 0.2, -0.3] }, { hand: [16, 31, 17], pole: [1, 0.35, 0.1] });
-const elbowsUpToShoulders = (s: Skeleton, t: number) => {
-  if (t !== 1) return undefined;
-  const e = s.arms[0]!.mid[1] - s.arms[0]!.root[1];
-  return Math.abs(e) > 7 ? `elbows ${f1(e)} from shoulder height` : undefined;
-};
-const cableUprightRow: Demo = {
-  ...fromKeys(uprightRowKeys),
-  prop: "none",
-  gear: [{ kind: "cable", pulley: nearHips(uprightRowKeys[0]!, 12, 38), grip: "bar", stack: [0, 0, 1], post: true }],
-  palm: [
-    [0, 0, -1],
-    [0, 0, -1],
-  ],
-  cues: [
-    { says: "Fix a straight bar to the lowest pulley, stand close and hold it palms down.", source: PUREGYM_CABLE_UPRIGHT_ROW },
-    { says: "Lift the bar close to your body, your elbows going out to the sides.", source: PUREGYM_CABLE_UPRIGHT_ROW, check: (s) => (handAlong(s).out > CHEST + 8 ? `bar ${f1(handAlong(s).out)} in front of the body` : undefined) },
-    { says: "Stop at mid-chest or shoulder height, whichever your shoulders are happy with.", source: PUREGYM_CABLE_UPRIGHT_ROW, check: elbowsUpToShoulders },
-    { says: "Stay upright and lower it slowly.", source: PUREGYM_CABLE_UPRIGHT_ROW, check: (s) => (leanOf(s) > 5 ? "leaning" : undefined) },
-  ],
-};
-
-/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
- * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 // --- Back: imported free-weight rows ------------------------------------------------------------
 
-const FV_UNDERHAND_ROW = "Fitness Volt, Underhand Yates Row: https://fitnessvolt.com/23981/underhand-yates-row/";
-const STRONGLIFTS_ROW = "StrongLifts, Barbell Row (Yates row): https://stronglifts.com/barbell-row/";
 const PUREGYM_DB_ROW = "PureGym, Dumbbell Bent Over Row: https://www.puregym.com/exercises/back/rows/dumbbell-bent-over-row/";
 const SL_CHEST_SUPPORTED_ROW = "StrengthLog, Chest-Supported Dumbbell Row: https://www.strengthlog.com/chest-supported-dumbbell-row/";
 const COACH_KB_ROW = "Coach, Kettlebell Row: https://www.coachweb.com/kettlebell-exercises/8342/kettlebell-row";
@@ -5724,21 +5657,6 @@ const rowedTo = (lo: number, hi: number) => (s: Skeleton, t: number) => {
 const elbowsBack = (s: Skeleton, t: number) => (t === 1 && dot(sub(s.arms[0]!.mid, s.arms[0]!.root), s.axes.z) > 0 ? "elbows not drawn up past the body" : undefined);
 const armsHang = (s: Skeleton, t: number) => (t === 0 ? straightArms(s) : undefined);
 
-const reverseGripRow: Demo = {
-  ...bentRow(48, 21, [21, 23, 17], [0.25, -0.4, -1]),
-  prop: "barbell",
-  palm: [
-    [0, 0, 1],
-    [0, 0.5, 1],
-  ],
-  cues: [
-    { says: "Grip the bar underhand, a little wider than your shoulders.", source: FV_UNDERHAND_ROW, check: handsBetween(18, 25) },
-    { says: "Bend your knees slightly and lean forward about 45°.", source: STRONGLIFTS_ROW, check: leaning(40, 55) },
-    { says: "Pull the bar to the bottom of your ribs, elbows tucked in.", source: FV_UNDERHAND_ROW, check: (s, t) => rowedTo(17, 30)(s, t) ?? elbowsBack(s, t) },
-    { says: "Hold briefly at the top, then lower until your arms are long again.", source: FV_UNDERHAND_ROW, check: armsHang },
-    { says: "Start light: this grip is harder on your wrists, elbows and biceps than overhand.", source: STRONGLIFTS_ROW },
-  ],
-};
 const dumbbellRowCues = (grip: Cue): Cue[] => [
   { says: "Hinge at your hips with a flat back, the dumbbells hanging in front of your shins.", source: PUREGYM_DB_ROW, check: (s, t) => leaning(45, 75)(s) ?? armsHang(s, t) },
   grip,
@@ -5795,26 +5713,29 @@ const inclineDumbbellRow: Demo = {
 
 // A long split stance: the right leg in front, that elbow resting on its knee; the left arm rows.
 const splitRowBase: Pose = {
-  torso: 68,
+  torso: 76,
   head: -40,
-  hip: [0, 72, 46],
+  roll: -8, // the free shoulder a little lower, so that elbow reaches the knee
+  hip: [0, 65.5, 46],
   legs: { ankle: [11, 14, 0], pole: [0.1, 0, 1], pitch: 40 },
   legsR: { ankle: [11, BODY.ankle, 80], pole: [0.1, 0, 1] },
   arms: ARMS_LATER,
 };
-/** The right arm folded, its elbow on the right knee and the forearm across in front. */
+/** The right arm folded, its elbow on the right knee and the forearm across in front. The model's
+ * shoulders are further forward than the skeleton's, so it aims behind the knee (demo-clash.test.ts
+ * checks they touch). */
 const elbowOnKnee = (p: Pose): ArmPlace => {
   const s = skeleton(p);
   const sh = s.arms[1]!.root;
   const knee = s.legs[1]!.mid;
-  const elbow = add(sh, mul(norm(sub(add(knee, [0, 9, 0]), sh)), BODY.upperArm));
-  const hand = toTorso(p, add(elbow, mul(norm([0.75, 0.1, 0.5]), 33)));
+  const elbow = add(sh, mul(norm(sub(add(knee, [0, 9, -18]), sh)), BODY.upperArm));
+  const hand = toTorso(p, add(elbow, mul(norm([0.75, -0.2, 0.5]), 33)));
   const bend = toTorso(p, elbow);
   return { hand: [-hand[0], hand[1], hand[2]], pole: sub([-bend[0], bend[1], bend[2]], mul(add([-hand[0], hand[1], hand[2]], SHOULDER), 0.5)) };
 };
 const oneArmKettlebellRow: Demo = (() => {
   const armsR = elbowOnKnee(splitRowBase);
-  const keys = evenArms(splitRowBase, { hand: hangAt(68, 22), pole: [0.3, -0.3, -1] }, { hand: [23, 20, 11], pole: [0.3, -0.3, -1] });
+  const keys = evenArms(splitRowBase, { hand: hangAt(76, 22), pole: [0.3, -0.3, -1] }, { hand: [23, 20, 11], pole: [0.3, -0.3, -1] });
   return {
     ...fromKeys(keys.map((k) => ({ ...k, armsR }))),
     prop: "kettlebell-carry",
@@ -5829,11 +5750,7 @@ const oneArmKettlebellRow: Demo = (() => {
     cues: [
       {
         says: "Take a big step back with the leg on your working side, and rest your other elbow on your front knee.",
-        source: COACH_KB_ROW,
-        check: (s) => {
-          const d = len(sub(s.arms[1]!.mid, s.legs[1]!.mid));
-          return d > 13 ? `elbow ${f1(d)} from the knee` : undefined;
-        },
+        source: COACH_KB_ROW, // demo-clash.test.ts checks the elbow on the model
       },
       { says: "Get your back close to level and keep it straight.", source: COACH_KB_ROW, check: leaning(60, 90) },
       { says: "Hold the kettlebell with your palm facing in.", source: SWEAT_KB_ROW, check: armsHang },
@@ -5863,7 +5780,7 @@ const oneArmLongBarRow: Demo = (() => {
   const s = skeleton(keys.start);
   const thigh = s.legs[1]!;
   const on = toTorso(keys.start, add(lerpV(thigh.root, thigh.mid, 0.82), [0, 5, 1]));
-  const armsR: ArmPlace = { hand: [-on[0], on[1], on[2]], pole: [0.8, 0, -0.6] };
+  const armsR: ArmPlace = { hand: [-on[0], on[1] - 1.5, on[2] - 0.5], pole: [0.8, 0, -0.6] };
   const brace = (p: Pose): Pose => ({ ...p, armsR });
   return {
     start: brace(keys.start),
@@ -5906,6 +5823,8 @@ const longBarRow: Demo = (() => {
   };
 })();
 
+/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
+ * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -6022,8 +5941,6 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Ab Crunch Machine": abCrunchMachine,
   },
   chest: {
-    "Barbell Guillotine Bench Press": guillotinePress,
-    "Neck Press": neckPress,
     "Wide-Grip Barbell Bench Press": wideGripBenchPress,
     "Wide-Grip Decline Barbell Bench Press": wideGripDeclineBenchPress,
     "Front Raise and Pullover": frontRaiseAndPullover,
@@ -6092,10 +6009,8 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Seated One-Arm Cable Row": oneArmCableRow,
     "Kneeling High Pulley Row": kneelingHighRow,
     "Cable Shrug": cableShrug,
-    "Cable Upright Row": cableUprightRow,
   },
   "back-free-weight-rows": {
-    "Reverse-Grip Barbell Row": reverseGripRow,
     "Bent-Over Dumbbell Row": bentDumbbellRow,
     "Bent-Over Dumbbell Row (Palms In)": neutralDumbbellRow,
     "Dumbbell Incline Row": inclineDumbbellRow,
@@ -6201,4 +6116,14 @@ export const STEPS_ONLY: Record<string, string> = {
   "Rope Climb": "compound, explosive or travelling",
   "Behind-the-Neck Lat Pulldown": "often advised against, for the shoulders",
   "Behind-the-Neck Pull-Up": "often advised against, for the shoulders",
+  // A source or our own steps warn it's hard on the body, so no demo (Grant, 2026-12-23).
+  "Barbell Guillotine Bench Press": "warned about: the throat and shoulders",
+  "Neck Press": "warned about: the throat and shoulders",
+  "Reverse-Grip Barbell Row": "warned about: the wrists, elbows and biceps",
+  "Cable Upright Row": "warned about: the shoulders",
+  "Barbell Upright Row": "warned about: the shoulders",
+  "Standing Dumbbell Upright Row": "warned about: the shoulders",
+  "Band Upright Row": "warned about: the shoulders",
+  "Smith Machine Upright Row": "warned about: the shoulders",
+  "Handstand Push-Up": "warned about: the head",
 };
