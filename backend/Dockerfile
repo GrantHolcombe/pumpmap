@@ -45,7 +45,7 @@ USER pumpmap
 
 # ENV=production: the app refuses to start without a real JWT_SECRET (see app/main.py) and
 # never prints sign-in codes. Local runs can pass -e ENV=dev.
-# /events is where the adapter posts anything that isn't a web request (app/routers/push.py).
+# /events is where the adapter posts anything that isn't a web request (app/routers/events.py).
 ENV PATH=/venv/bin:$PATH \
     PYTHONPATH=/srv \
     PYTHONDONTWRITEBYTECODE=1 \

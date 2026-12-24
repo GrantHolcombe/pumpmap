@@ -87,8 +87,8 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   SQS queue `pumpmap-jobs` and come back to the same function at `POST /events`
   (`app/routers/events.py`). A new kind of job is a `@jobs.handler` that raises to be retried and is
   safe to repeat; the caller does the work itself when `enqueue` returns False (dev, tests, SQS down).
-  It signs its own SQS request because boto3 takes seconds to load on a new Lambda copy: don't import
-  it in a request someone waits for. A retry logs a warning, giving up logs a traceback (which emails
+  Both queues send through `app/sqs.py`, which signs its own request: boto3 took seconds to load on a
+  new Lambda copy, so it's no longer installed. A retry logs a warning, giving up logs a traceback (which emails
   Grant). Failed jobs wait in `pumpmap-jobs-failed` (infra/README.md step 18).
 - **Body stats** (migration 0014, Grant 2026-12-08): weight, body fat % and height are consumer
   health data, so they're opt-in, Free, and never in logs or emails. The API stores nothing until

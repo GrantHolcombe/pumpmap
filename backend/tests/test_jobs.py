@@ -6,20 +6,16 @@ reply, retried, and safe to repeat. SQS, Resend and Stripe are fakes."""
 import json
 import re
 import time
-from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit
 
 import httpx
 import pytest
-from botocore.auth import SigV4Auth
-from botocore.awsrequest import AWSRequest
-from botocore.credentials import Credentials
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from test_billing import checkout_completed, fake, send, user_row  # noqa: F401
 
 from app import jobs
+from app import sqs as queue
 from app.config import get_settings
 from app.db import get_engine
 from app.models import StripeEvent
@@ -55,7 +51,7 @@ class Sqs:
 def sqs(monkeypatch):
     fake_sqs = Sqs()
     client = httpx.Client(transport=httpx.MockTransport(fake_sqs.answer))
-    monkeypatch.setattr(jobs, "_client", lambda: client)
+    monkeypatch.setattr(queue, "client", lambda: client)
     monkeypatch.setattr(get_settings(), "job_queue_url", QUEUE)
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIDEXAMPLE")
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "secret/with+signs")
@@ -318,32 +314,11 @@ def test_a_job_only_counts_from_its_own_queue(client, sqs, resend):
     assert resend == []
 
 
-# --- SQS itself ------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("token", ["session//token==", None])
-def test_requests_are_signed_like_the_aws_sdk(sqs, monkeypatch, token):
-    if token is None:
-        monkeypatch.delenv("AWS_SESSION_TOKEN")
-    body = b'{"QueueUrl": "x", "DelaySeconds": 5}'
-    now = datetime(2026, 12, 24, 3, 4, 5, tzinfo=UTC)
-    ours = jobs.signed_headers(urlsplit(QUEUE).netloc, body, now)
-
-    monkeypatch.setattr("botocore.auth.get_current_datetime", lambda **_: now.replace(tzinfo=None))
-    theirs = AWSRequest(
-        "POST",
-        "https://sqs.us-west-2.amazonaws.com/",
-        headers={k: ours[k] for k in ("content-type", "x-amz-target")},
-        data=body,
-    )
-    credentials = Credentials("AKIDEXAMPLE", "secret/with+signs", token)
-    SigV4Auth(credentials, "sqs", "us-west-2").add_auth(theirs)
-    assert ours["authorization"] == theirs.headers["Authorization"]
-    assert ours.get("x-amz-security-token") == token
+# --- Setup ----- ------------------------------------------------------------------------------
 
 
 def test_delays_are_ones_sqs_accepts():
-    assert max(jobs.DELAYS) <= 900
+    assert max(jobs.DELAYS) <= queue.MAX_DELAY
     # Several tries while a sign-in code (10 minutes) still works.
     assert sum(jobs.DELAYS[:4]) < 600
 
