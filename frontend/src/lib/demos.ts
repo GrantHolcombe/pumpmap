@@ -1352,10 +1352,10 @@ function flatBench(p: Pose, drop = 0): Gear {
   const s = bodyOf(p);
   return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK - 1 - drop, s.hip[2] - 52], size: [28, 120] };
 }
-/** A seat under the hips. */
+/** A seat under the hips and the back half of the thighs (the model sits a little ahead of the skeleton). */
 function seat(p: Pose): Gear {
   const s = bodyOf(p);
-  return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK, s.hip[2] - 6], size: [28, 34] };
+  return { kind: "bench", top: [s.hip[0], s.hip[1] - BACK, s.hip[2] + 7], size: [28, 34] };
 }
 /** A pad along the back, k0 to k1 of the way up the spine, tilted with the torso, on a post. */
 function backPad(p: Pose, k0: number, k1: number, raise = 0): Gear[] {
@@ -3273,6 +3273,9 @@ const GGR_T_BAR = "Garage Gym Reviews, T-Bar Row: https://garagegymreviews.com/t
 const SL_T_BAR = "StrengthLog, T-Bar Row: https://www.strengthlog.com/t-bar-row/";
 const SL_ASSISTED_PULL_UP = "StrengthLog, Assisted Pull-Up: https://www.strengthlog.com/assisted-pull-up/";
 const SL_MACHINE_CURL = "StrengthLog, Machine Biceps Curl: https://www.strengthlog.com/machine-bicep-curl/";
+const SL_BAR_MUSCLE_UP = "StrengthLog, Bar Muscle-Up: https://www.strengthlog.com/bar-muscle-up/";
+const GYMSHARK_MUSCLE_UP = "Gymshark, How to Do a Muscle-Up: https://www.gymshark.com/blog/article/how-to-do-a-muscle-up";
+const SL_DIP = "StrengthLog, Bar Dips: https://www.strengthlog.com/bar-dip/";
 const PHYSITRACK_SEATED_DIP = "Physitrack, Seated Triceps Dip Machine: https://us.physitrack.com/home-exercise-video/seated-triceps-dip-machine";
 const SL_MACHINE_CRUNCH = "StrengthLog, Machine Crunch: https://www.strengthlog.com/machine-crunch/";
 
@@ -3989,8 +3992,7 @@ const preacherCurlMachine: Demo = (() => {
     ...fromKeys(keys),
     prop: "none",
     gear: [
-      // The seat a little lower than usual: leaning onto the pad tips the pelvis down onto it.
-      { kind: "bench", top: [x, s.hip[1] - BACK - 1.6, s.hip[2] - 6], size: [28, 34] },
+      { kind: "bench", top: [x, s.hip[1] - BACK, s.hip[2] + 7], size: [28, 34] },
       beam(a, b, 50, 5),
       { kind: "block", at: [x, (b[1] - 1) / 2, b[2] - 2], size: [6, b[1] - 1, 6] },
       // The handles' arms turn about pivots beside the elbows; drawn, they'd cut through the
@@ -4006,6 +4008,152 @@ const preacherCurlMachine: Demo = (() => {
       { says: "Grip the handles underhand, about shoulder width.", source: SL_MACHINE_CURL },
       { says: "Curl the weight up as far as you can.", source: SL_MACHINE_CURL, check: curledUp },
       { says: "Lower it under control, stopping just before the weights touch.", source: SL_MACHINE_CURL },
+    ],
+  };
+})();
+
+// Dips: held up on parallel bars, knees a little bent, leaning forward slightly.
+const DIP_LEGS = { flex: 10, abd: -2.5, knee: 35, ankle: 15 };
+const DIP_GRIP = 22;
+/** Hands under the shoulders on straight arms. */
+const dipTop = (lean: number): ArmPlace => ({
+  hand: add(SHOULDER, inTorso([DIP_GRIP - BODY.shoulderSpan, -Math.sqrt(HANG * HANG - (DIP_GRIP - BODY.shoulderSpan) ** 2), 0], lean)),
+  pole: [0.2, 0, -1],
+});
+/** Upper arm pointing back, the elbow just above the shoulder; forearm straight down. */
+function dipBottom(lean: number): ArmPlace {
+  const up = norm([0.13, 0.08, -1]);
+  const fore: V = [0, -1, 0.08];
+  return {
+    hand: add(SHOULDER, inTorso(add(mul(up, BODY.upperArm), mul(norm(fore), BODY.forearm + BODY.hand / 2 - 0.2)), lean)),
+    pole: [0.2, 0, -1],
+  };
+}
+const dipStart: Pose = { torso: 10, head: 0, arms: dipTop(10), legs: DIP_LEGS };
+const dipEnd: Pose = { torso: 25, head: 5, arms: dipBottom(25), legs: DIP_LEGS };
+/** How high the bars are: the feet clear the floor at the bottom. */
+const DIP_BARS = Math.round(
+  Math.max(
+    ...[dipStart, dipEnd].map((p) => {
+      const s = bodyOf(p);
+      return s.arms[0]!.tip[1] - Math.min(...s.legs.flatMap((l) => [l.tip[1], l.end[1] - BODY.ankle]));
+    }),
+  ) + 22, // the model's proportions differ a little from BODY's
+);
+const DIP_WIDTH = bodyOf(dipStart).arms[0]!.tip[0] - bodyOf(dipStart).arms[1]!.tip[0];
+const DIP_HOLD: V = [DIP_WIDTH / 2, DIP_BARS, 0];
+const dip: Demo = {
+  start: dipStart,
+  end: dipEnd,
+  prop: "none",
+  hold: DIP_HOLD,
+  gear: [DIP_WIDTH / 2, -DIP_WIDTH / 2].flatMap((x): Gear[] => [
+    { kind: "block", at: [x, DIP_BARS, 0], size: [4, 4, 70] },
+    { kind: "block", at: [x, (DIP_BARS - 2) / 2, 32], size: [5, DIP_BARS - 2, 5] },
+    { kind: "block", at: [x, (DIP_BARS - 2) / 2, -32], size: [5, DIP_BARS - 2, 5] },
+  ]),
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Grip the bars about shoulder width and hold yourself up on straight arms.",
+      source: SL_DIP,
+      check: (s, t) => {
+        const w = gripHalf(s);
+        if (w < 16 || w > 28) return `hands ${f1(w)} from the middle`;
+        return t === 0 ? straightArms(s) : undefined;
+      },
+    },
+    {
+      says: "Lower yourself under control until your shoulders are below your elbows.",
+      source: SL_DIP,
+      check: (s, t) => (t === 1 && s.arms[0]!.root[1] >= s.arms[0]!.mid[1] ? "shoulders not below the elbows" : undefined),
+    },
+    {
+      says: "Your elbows go backward, not out.",
+      source: SL_DIP,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const a = s.arms[0]!;
+        const out = a.mid[0] - a.root[0];
+        return a.mid[2] > a.root[2] - 15 || out > 10 ? "elbows not back" : undefined;
+      },
+    },
+    {
+      says: "Keep a slight bend in your knees.",
+      source: SL_DIP,
+      check: (s) => {
+        const k = kneeBend(s);
+        return k < 10 || k > 60 ? `knee bent ${f1(k)}°` : undefined;
+      },
+    },
+  ],
+};
+
+// Muscle-up on a bar, strict: from a hang, the pull goes round the bar to the lower chest, the
+// shoulders tip over it as the elbows turn up behind, and the arms press out straight.
+const MUSCLE_UP_GRIP = 26;
+/** Moments of the rep: the torso's lean, how far the hand is above and in front of the shoulder
+ * (world, cm; the bar stays put and the body moves round it), and the elbow's side. */
+const MUSCLE_UP: { lean: number; up: number; out: number; pole: V; flex: number }[] = [
+  { lean: 0, up: 60.6, out: 0, pole: [0.8, -0.2, 0.8], flex: 6 },
+  { lean: -10, up: 45, out: 15, pole: [0.8, -0.7, 0.5], flex: 10 },
+  { lean: -14, up: 25, out: 26, pole: [0.7, -1, 0], flex: 16 },
+  { lean: -4, up: 2, out: 31, pole: [0.6, -1, -0.5], flex: 18 },
+  { lean: 14, up: -16, out: 27, pole: [0.5, -0.4, -1], flex: 24 },
+  { lean: 24, up: -30, out: 19, pole: [0.3, 0.1, -1], flex: 26 },
+  { lean: 18, up: -47, out: 11, pole: [0.2, 0, -1], flex: 18 },
+  { lean: 10, up: -60.8, out: 5, pole: [0.2, 0, -1], flex: 10 },
+];
+const muscleUp: Demo = (() => {
+  // Smoothly through the moments (Catmull-Rom).
+  const at = (t: number): Pose => {
+    const x = t * (MUSCLE_UP.length - 1);
+    const i = Math.min(MUSCLE_UP.length - 2, Math.floor(x));
+    const f = x - i;
+    const k = (n: number) => MUSCLE_UP[Math.max(0, Math.min(MUSCLE_UP.length - 1, i + n))]!;
+    const curve = (get: (m: (typeof MUSCLE_UP)[number]) => number) => {
+      const [a, b, c, d] = [get(k(-1)), get(k(0)), get(k(1)), get(k(2))] as [number, number, number, number];
+      return b + 0.5 * f * (c - a + f * (2 * a - 5 * b + 4 * c - d + f * (3 * (b - c) + d - a)));
+    };
+    const lean = curve((m) => m.lean);
+    const off: V = [MUSCLE_UP_GRIP - BODY.shoulderSpan, curve((m) => m.up), curve((m) => m.out)];
+    const reach = Math.min(HANG, len(off));
+    return {
+      torso: lean,
+      head: -lean * 0.5,
+      arms: { hand: add(SHOULDER, inTorso(mul(norm(off), reach), lean)), pole: [curve((m) => m.pole[0]), curve((m) => m.pole[1]), curve((m) => m.pole[2])] },
+      legs: { ...HANG_LEGS, flex: curve((m) => m.flex) },
+    };
+  };
+  const keys = Array.from({ length: 21 }, (_, i) => at(i / 20));
+  /** The fists roll over the bar with the forearms. */
+  const palm = [0, 5, 10, 15, 20].map((i): V => {
+    const a = bodyOf(keys[i]!).arms[0]!;
+    const d = norm(sub(a.end, a.mid));
+    return norm([0, -d[2], d[1]]);
+  }) as [V, V, V, V, V];
+  return {
+    ...fromKeys(keys),
+    prop: "none",
+    ...pullUpBar(keys),
+    palm,
+    cues: [
+      { says: "Hang from the bar with your hands just wider than your shoulders and your arms straight.", source: GYMSHARK_MUSCLE_UP, check: (s, t) => gripBetween(19, 32)(s) ?? (t === 0 ? straightArms(s) : undefined) },
+      {
+        says: "Pull hard, driving your elbows down and back, to bring the bar to your lower chest.",
+        source: GYMSHARK_MUSCLE_UP,
+        check: (s, t) => (Math.abs(t - 0.45) < 0.01 && Math.abs(handAlong(s).up - 42) > 14 ? `bar ${f1(handAlong(s).up)} up the torso` : undefined),
+      },
+      {
+        says: "Lean forward and go around the bar, not straight up, so your shoulders come over it.",
+        source: SL_BAR_MUSCLE_UP,
+        check: (s, t) => (t >= 0.6 && s.arms[0]!.root[1] < s.arms[0]!.tip[1] ? "shoulders still under the bar" : undefined),
+      },
+      { says: "Press up until your arms are straight.", source: SL_BAR_MUSCLE_UP, check: (s, t) => (t === 1 ? straightArms(s) : undefined) },
+      { says: "Lower yourself with control, back to a full hang.", source: GYMSHARK_MUSCLE_UP },
     ],
   };
 })();
@@ -4041,7 +4189,7 @@ const abCrunchMachine: Demo = {
   start: crunchMachinePose(-6),
   end: crunchMachinePose(34),
   prop: "none",
-  gear: [seat(crunchMachinePose(-6)), { kind: "pad", on: "shoulders" }],
+  gear: [seat(crunchMachinePose(-6)), { kind: "pad", on: "shoulders" }, { ...sideLevers(crunchMachinePose(-6), 128, -34, 34), bare: true } as Gear],
   palm: [
     [0, -1, 0],
     [0, -1, 0],
@@ -9447,6 +9595,8 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "T-Bar Row": tBarRow,
     "Assisted Pull-Up": assistedPullUp,
     "Preacher Curl Machine": preacherCurlMachine,
+    Dip: dip,
+    "Muscle-Up": muscleUp,
     "Triceps Dip Machine": tricepsDipMachine,
     "Ab Crunch Machine": abCrunchMachine,
   },
@@ -9788,7 +9938,8 @@ export const STEPS_ONLY: Record<string, string> = {
   "Rope Climb": "compound, explosive or travelling",
   "Behind-the-Neck Lat Pulldown": "often advised against, for the shoulders",
   "Behind-the-Neck Pull-Up": "often advised against, for the shoulders",
-  // A source or our own steps warn it's hard on the body, so no demo (Grant, 2026-12-23).
+  // A source or our own steps warn it's hard on the body, so no demo (Grant, 2026-12-23). He kept
+  // Dip and Muscle-Up as exceptions (2026-12-24): popular moves.
   "Barbell Guillotine Bench Press": "warned about: the throat and shoulders",
   "Neck Press": "warned about: the throat and shoulders",
   "Reverse-Grip Barbell Row": "warned about: the wrists, elbows and biceps",
@@ -9798,7 +9949,6 @@ export const STEPS_ONLY: Record<string, string> = {
   "Band Upright Row": "warned about: the shoulders",
   "Smith Machine Upright Row": "warned about: the shoulders",
   "Handstand Push-Up": "warned about: the head",
-  "Muscle-Up": "warned about: the shoulders, elbows and wrists",
   "Good Morning": "warned about: the lower back",
   "Stiff-Legged Good Morning": "warned about: the lower back",
   // Core: common moves first (Grant, 2026-12-23).
@@ -9915,7 +10065,6 @@ export const STEPS_ONLY: Record<string, string> = {
   "Two-Arm Kettlebell Jerk": "compound, explosive or travelling",
   "Behind-the-Neck Press": "behind the neck",
   "JM Press": "warned about: hard on the body",
-  Dip: "warned about: hard on the body",
   "Triceps Dip": "warned about: hard on the body",
   "Bench Dip": "warned about: hard on the body",
   "Ring Dip": "warned about: hard on the body",
