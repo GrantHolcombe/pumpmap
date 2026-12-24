@@ -3038,11 +3038,12 @@ const sidePlank: Demo = {
 // the torso curls up and forward as far as it goes.
 const SIT_UP_LEGS: LegPlant = { ankle: [11, BODY.ankle, 52], pole: [0.1, 1, 0.3] };
 const SIT_UP_HANDS: ArmPlace = { hand: [6, 30, 20], pole: [1, -0.4, -0.2] };
-const sitUpPose = (torso: number, head: number): Pose => ({ torso, head, hip: [0, 4.5, 0], legs: SIT_UP_LEGS, arms: SIT_UP_HANDS });
+/** `hip` drops as the figure sits up off its back: the skeleton's hip joints are nearer the seat than the back. */
+const sitUpPose = (torso: number, head: number, hip: number): Pose => ({ torso, head, hip: [0, hip, 0], legs: SIT_UP_LEGS, arms: SIT_UP_HANDS });
 const sitUp: Demo = {
-  start: sitUpPose(-86, 4),
-  via: [sitUpPose(-40, -18)],
-  end: sitUpPose(12, -12),
+  start: sitUpPose(-86, 4, 4),
+  via: [sitUpPose(-40, -18, 0)],
+  end: sitUpPose(12, -12, -3.5),
   prop: "none",
   ground: true,
   palm: [
@@ -6262,7 +6263,7 @@ const bicycleCrunch: Demo = {
 // Heel touch: shoulders lifted, bending from side to side, each hand to its own heel.
 const HEEL_LEGS: LegPlant = { ankle: [19, BODY.ankle, 29], pole: [0.1, 1, 0.3] };
 const heelTouchAt = (left: boolean): Pose => {
-  const base = kneesUp({ curl: 30, head: 8, bend: left ? 26 : -26, legs: HEEL_LEGS, arms: ARMS_LATER });
+  const base = kneesUp({ hip: [0, 1.5, 0], curl: 30, head: 8, bend: left ? 26 : -26, legs: HEEL_LEGS, arms: ARMS_LATER });
   const reachOut = (side: 0 | 1): ArmPlace => {
     const x = side ? -1 : 1;
     const at = intoTorso(base, (side === 0) === left ? [x * 28, 7, 19] : [x * 38, 8, -3]);
@@ -6543,8 +6544,8 @@ const jackknife: Demo = {
 
 // Side jackknife: on the left side, the shoulders and the top leg folding up toward each other.
 const sideJackAt = (k: number): Pose => {
-  const p: Pose = { torso: 0, roll: 90, bend: -27 * k, head: 0, hip: [0, 16, 0], legs: { flex: 0, abd: -2, knee: 4, ankle: 25 }, legsR: { flex: 0, abd: -2 + 34 * k, knee: 4, ankle: 25 }, arms: ARMS_LATER, armsR: { hand: [16, 61, 3], pole: [1, -0.5, -0.5] } };
-  return { ...p, arms: { hand: intoTorso(p, [44, 5, 52]), pole: [0, -1, 0] } };
+  const p: Pose = { torso: 0, roll: 89, bend: -6 - 21 * k, head: 0, hip: [0, 16, 0], legs: { flex: 0, abd: -2, knee: 4, ankle: 25 }, legsR: { flex: 0, abd: -2 + 34 * k, knee: 4, ankle: 25 }, arms: ARMS_LATER, armsR: { hand: [8, 67, 1], pole: [1, -0.5, -0.2] } };
+  return { ...p, arms: { hand: intoTorso(p, [42, 4, 52]), pole: [0, -1, 0] } };
 };
 const sideJackknife: Demo = {
   ...fromKeys([0, 0.25, 0.5, 0.75, 1].map(sideJackAt)),
@@ -6552,10 +6553,10 @@ const sideJackknife: Demo = {
   ground: "hips",
   hands: "open",
   palm: [
-    [1, 0, 0],
-    [1, 0.3, 0],
+    [0, -1, 0],
+    [0, -1, 0],
   ],
-  palmR: [-0.9, -0.4, 0],
+  palmR: [0, -0.9, -0.4],
   cues: [
     { says: "Lie on one side with your body straight, your hips and shoulders stacked.", source: FV_SIDE_JACKKNIFE },
     { says: "Put your top hand to your temple with the elbow back, and your bottom arm out in front for balance.", source: FV_SIDE_JACKKNIFE },
@@ -6570,7 +6571,7 @@ const sideJackknife: Demo = {
 };
 
 // Russian twist: seated and leaning back, the shoulders turning over still hips.
-const russianAt = (wring: number): Pose => ({ torso: -36, curl: 12, head: 8, wring, hip: [0, 11, 0], legs: { ankle: [11, BODY.ankle, 50], pole: [0.1, 1, 0.3] }, arms: { hand: [2, 27, 45], pole: [1, -0.6, 0] } });
+const russianAt = (wring: number): Pose => ({ torso: -36, curl: 12, head: 8, wring, hip: [0, 0, 0], legs: { ankle: [11, BODY.ankle, 50], pole: [0.1, 1, 0.3] }, arms: { hand: [2, 27, 45], pole: [1, -0.6, 0] } });
 const russianTwist: Demo = {
   start: russianAt(42),
   end: russianAt(-42),
@@ -7530,8 +7531,8 @@ const cableInternal: Demo = {
 
 // On the right side, the left elbow on the ribs: the forearm swings up from the belly.
 const sideRotationAt = (turn: number): Pose => {
-  const p: Pose = { torso: 0, roll: -90, head: 0, hip: [0, 16, 0], legs: { flex: 35, abd: -2, knee: 60, ankle: 15 }, arms: { ...ELBOW_AT_SIDE(turn), abd: 5 } };
-  return { ...p, armsR: { hand: mirrorX(intoTorso(p, [-44, 5, 52])), pole: [0, -1, 0] } };
+  const p: Pose = { torso: 0, roll: -89, bend: 6, head: 0, hip: [0, 16, 0], legs: { flex: 35, abd: -2, knee: 60, ankle: 15 }, arms: { ...ELBOW_AT_SIDE(turn), abd: 5 } };
+  return { ...p, armsR: { hand: mirrorX(intoTorso(p, [-44, 2, 52])), pole: [0, -1, 0] } };
 };
 const sideLyingRotation: Demo = {
   start: sideRotationAt(38),
