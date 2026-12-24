@@ -17,6 +17,7 @@ const MAX_SPEED = 340; // degrees a second
  * and back for no reason. */
 const MAX_DETOUR = 35; // degrees
 const MAX_SLIDE = 0.5; // cm
+const MAX_BAR_SLIDE = 3.5; // cm, over a rep that lifts the bar 30 or so
 const MAX_ANKLE = 45; // degrees
 const MAX_WRIST = 45; // degrees
 const MAX_CROSSING = 1; // cm
@@ -67,6 +68,16 @@ describe("demo motion", () => {
       const slide = Math.max(...moments.map((m) => len(sub(m.grips[hand], moments[0]!.grips[hand]))));
       expect(slide, hand ? "right hand" : "left hand").toBeLessThan(MAX_SLIDE);
     }
+  });
+
+  // Rowed on an anchored barbell, the hands swing round its far end; they can't slide along it.
+  const anchored = entries.flatMap(([name, demo]) => (demo.gear ?? []).flatMap((g) => (g.kind === "landmine" && g.grip !== "end" ? [{ name, demo, g }] : [])));
+  it.each(anchored)("$name: the hands stay as far along the anchored bar", ({ demo, g }) => {
+    const along = frames(demo).moments.map(({ grips: [l, r] }) => {
+      const hold = g.grip === "left" ? l : ([0, 1, 2] as const).map((i) => (l[i]! + r[i]!) / 2);
+      return Math.hypot(...hold.map((x, i) => x - g.at[i]!));
+    });
+    expect(Math.max(...along) - Math.min(...along)).toBeLessThan(MAX_BAR_SLIDE);
   });
 
   it.each(entries.filter(([, d]) => oneGrip(d)))("%s: the hands stay as far apart on the bar or handle", (_, demo) => {
