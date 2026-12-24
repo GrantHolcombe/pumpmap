@@ -71,6 +71,11 @@ describe("the clash checks", () => {
     expect(into(18, 14, up!)).toMatch(/^upper_arm/);
     expect(into(0, 22, back!)).toMatch(/^spine/);
   });
+  it.each(["shoulders", "hips"] as const)("rest the free hand on the thigh in the bent-over cable raise (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const c = (await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape))(DEMOS["Bent-Over Cable Lateral Raise"]!);
+    for (const t of [0, 0.5, 1]) expect(c.gap(t, "handR", "thighR"), `at ${t}`).toBeLessThan(1);
+  });
   it.each(["shoulders", "hips"] as const)("rest the free elbow on the knee in the one-arm kettlebell row (%s)", async (shape) => {
     // Grant, 2026-12-23: it floated 13 cm above; the skeleton's elbow and knee looked close enough.
     const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));

@@ -558,7 +558,7 @@ function reachFor(rig: Rig, k: "L" | "R", target: Vector3, hand: (k: "L" | "R", 
 }
 
 /** Props two hands hold as one, which can't change how far apart the hands are. */
-const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "trap-bar", "goblet-dumbbell", "kettlebell", "kettlebell-swing"]);
+const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "trap-bar", "goblet-dumbbell", "kettlebell", "kettlebell-up", "kettlebell-swing", "plate"]);
 /** Whether both hands are on one solid thing that moves with them: a bar, a bell, a cable's bar, or
  * a lever's one handle (a T-bar). Not a rope, whose ends part, nor a machine with a lever for each hand. */
 export const oneGrip = (demo: Demo): boolean =>
@@ -951,8 +951,21 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  if (demo.prop === "kettlebell") {
-    // Held by the horns, the bell hanging below the hands.
+  if (demo.prop === "plate") {
+    const plate = cyl(16 * u, 3 * u, plateMat);
+    const hole = cyl(2.5 * u, 3.4 * u, barMat);
+    return {
+      group,
+      plates: [plate, hole],
+      place(rig, s) {
+        const facing = new Vector3().crossVectors(toModel(rig, s.axes.x).normalize(), Y).normalize();
+        for (const p of [plate, hole]) put(p, mid(), facing);
+      },
+    };
+  }
+  if (demo.prop === "kettlebell" || demo.prop === "kettlebell-up") {
+    // Held by the horns, the bell hanging below the hands (or standing over them).
+    const down = demo.prop === "kettlebell" ? -14 : 14;
     const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
     const horn = new Mesh(new TorusGeometry(7 * u, 1.2 * u, 12, 32), barMat);
     group.add(bell, horn);
@@ -964,7 +977,7 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
         const across = toModel(rig, s.axes.x).normalize();
         horn.position.copy(c);
         horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, Y).normalize());
-        bell.position.copy(c).addScaledVector(Y, -14 * u);
+        bell.position.copy(c).addScaledVector(Y, down * u);
       },
     };
   }
@@ -1108,6 +1121,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
   const kneeBands: { from: Vector3; runs: ReturnType<typeof rod>[] }[] = [];
+  const handBands: ((a: Vector3, b: Vector3) => void)[] = [];
   const wheels: { handle: (a: Vector3, b: Vector3) => void; tyre: (a: Vector3, b: Vector3) => void }[] = [];
   const landmines: { from: Vector3; grip: "v" | "left" | "end"; bar: ReturnType<typeof rod>; plate: ReturnType<typeof rod>; handle: ReturnType<typeof rod>[] }[] = [];
   const unit = new BoxGeometry(1, 1, 1);
@@ -1116,6 +1130,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
       box(16, 6, 16, [g.at[0], 3, g.at[2]]);
       landmines.push({ from: floorAt(rig, g.at), grip: g.grip, bar: rod(1.6, barMat), plate: rod(14, plateMat), handle: g.grip === "v" ? [1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat)) : [] });
     }
+    if (g.kind === "handBand") handBands.push(rod(0.9, cableMat));
     if (g.kind === "wheel") wheels.push({ handle: rod(1.4, barMat), tyre: rod(9, plateMat) });
     if (g.kind === "band") bands.push({ from: floorAt(rig, g.at), k: g.hand === "left" ? "L" : "R", around: !!g.around, runs: [0, 1, 2, 3].map(() => rod(0.8, cableMat)), handle: rod(1.4, barMat) });
     if (g.kind === "kneeBand") kneeBands.push({ from: floorAt(rig, g.at), runs: [0, 1, 2].map(() => rod(0.9, cableMat)) });
@@ -1355,6 +1370,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
             handle[2 + 3 * i]!(hold, b);
           });
       }
+      for (const run of handBands) run(gripPoint(rig, "L"), gripPoint(rig, "R"));
       for (const { handle, tyre } of wheels) {
         const [l, r] = [gripPoint(rig, "L"), gripPoint(rig, "R")];
         const out = l.clone().sub(r).normalize();
