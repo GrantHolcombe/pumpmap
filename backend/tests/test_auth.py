@@ -182,14 +182,14 @@ def test_dev_code_file_only_in_dev(tmp_path, monkeypatch):
     monkeypatch.setenv("DEV_CODE_DIR", str(tmp_path))
     monkeypatch.setenv("ENV", "dev")
     get_settings.cache_clear()
-    send_code("e2e@example.com", "123456", 10)
+    send_code("e2e@example.com", "123456", 10, key="k")
     assert (tmp_path / "e2e@example.com.txt").read_text() == "123456"
 
     monkeypatch.setenv("ENV", "production")
     get_settings.cache_clear()
     (tmp_path / "e2e@example.com.txt").unlink()
     try:
-        send_code("e2e@example.com", "654321", 10)
+        send_code("e2e@example.com", "654321", 10, key="k")
     except EmailError:
         pass
     assert not (tmp_path / "e2e@example.com.txt").exists()

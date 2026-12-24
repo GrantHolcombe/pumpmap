@@ -11,6 +11,7 @@ from app.routers import (
     billing,
     body_stats,
     demos,
+    events,
     exercises,
     passkeys,
     push,
@@ -31,7 +32,8 @@ async def require_origin_secret(request: Request, call_next):
     """With ORIGIN_SECRET set, only requests that came through Cloudflare (which adds the
     X-Origin-Verify header) get in. /api/health stays open for the Lambda Web Adapter's
     readiness check, which comes from inside the container, and /events for queue messages, which
-    the adapter hands over without headers (each is signed instead: app/push.py)."""
+    the adapter hands over without headers (each is signed or encrypted instead:
+    app/routers/events.py)."""
     secret = get_settings().origin_secret
     if secret and request.url.path not in ("/api/health", "/events"):
         given = request.headers.get("x-origin-verify", "")
@@ -63,6 +65,7 @@ app.include_router(exercises.router)
 app.include_router(workouts.router)
 app.include_router(shares.router)
 app.include_router(push.router)
+app.include_router(events.router)
 app.include_router(demos.router)
 
 

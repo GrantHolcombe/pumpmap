@@ -25,6 +25,12 @@ Parameters:
     Type: String
     Default: pumpmap-rest-alerts
     Description: The SQS queue api.yaml creates for rest alerts.
+  JobQueueName:
+    Type: String
+    Default: pumpmap-jobs
+    Description: >-
+      The SQS queue api.yaml creates for emails and Stripe events. Its dead-letter queue has the
+      same name with -failed on the end.
 
 Resources:
   Repository:
@@ -137,7 +143,7 @@ Resources:
                     iam:PassedToService: cloudformation.amazonaws.com
 
   # The role CloudFormation uses to apply api-stack changes started by GitHub Actions. It can
-  # manage the one function, its URL, permissions, log group and queue, and nothing in IAM except
+  # manage the one function, its URL, permissions, log group and queues, and nothing in IAM except
   # handing the function its (fixed) execution role. What the API itself may do is decided by
   # ApiExecutionRole here, which only Grant changes (this stack is deployed by hand as root).
   CfnDeployRole:
@@ -180,7 +186,7 @@ Resources:
                 Effect: Allow
                 Action: logs:DescribeLogGroups
                 Resource: "*"
-              - Sid: ItsQueue
+              - Sid: ItsQueues
                 Effect: Allow
                 Action:
                   - sqs:CreateQueue
@@ -191,10 +197,13 @@ Resources:
                   - sqs:ListQueueTags
                   - sqs:TagQueue
                   - sqs:UntagQueue
-                Resource: !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${RestQueueName}
-              # The link that hands the queue's messages to the function. A mapping's own name is
+                Resource:
+                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${RestQueueName}
+                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${JobQueueName}
+                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${JobQueueName}-failed
+              # The link that hands a queue's messages to the function. A mapping's own name is
               # random, so it's limited by the function it feeds instead.
-              - Sid: ConnectTheQueueToTheFunction
+              - Sid: ConnectTheQueuesToTheFunction
                 Effect: Allow
                 Action:
                   - lambda:CreateEventSourceMapping
@@ -220,14 +229,14 @@ Resources:
                   StringEquals:
                     iam:PassedToService: lambda.amazonaws.com
 
-  # What the running API may do: write its own logs, and use its rest-alert queue. Nothing else
+  # What the running API may do: write its own logs, and use its two queues. Nothing else
   # (it reaches Neon and Resend over the internet with credentials from its environment, not
   # through IAM).
   ApiExecutionRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: pumpmap-api-exec
-      Description: The PumpMap API function. Writes its own logs and uses its rest-alert queue.
+      Description: The PumpMap API function. Writes its own logs and uses its queues.
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -245,7 +254,7 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${FunctionName}:*
-        - PolicyName: pumpmap-rest-alerts
+        - PolicyName: pumpmap-queues
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
@@ -256,7 +265,9 @@ Resources:
                   - sqs:ReceiveMessage
                   - sqs:DeleteMessage
                   - sqs:GetQueueAttributes
-                Resource: !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${RestQueueName}
+                Resource:
+                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${RestQueueName}
+                  - !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:${JobQueueName}
 
 Outputs:
   RepositoryUri:

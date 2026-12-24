@@ -79,23 +79,28 @@ def pro_welcome_email(
     }
 
 
-def _deliver(payload: dict, dev_note: str) -> None:
-    """Sends through Resend; in dev without a key, prints `dev_note` instead."""
+def _deliver(payload: dict, dev_note: str, key: str) -> None:
+    """Sends through Resend; in dev without a key, prints `dev_note` instead. Resend sends one email
+    per idempotency `key` (for 24 hours), so trying again can't send it twice."""
     settings = get_settings()
     if not settings.resend_api_key:
         if settings.env == "dev":
             print(f"\n  DEV email: {dev_note}\n", flush=True)
             return
         raise EmailError("RESEND_API_KEY is not set")
-    res = httpx.post(
-        "https://api.resend.com/emails",
-        headers={
-            "Authorization": f"Bearer {settings.resend_api_key}",
-            "User-Agent": "pumpmap/0.1",
-        },
-        json=payload,
-        timeout=10,
-    )
+    try:
+        res = httpx.post(
+            "https://api.resend.com/emails",
+            headers={
+                "Authorization": f"Bearer {settings.resend_api_key}",
+                "User-Agent": "pumpmap/0.1",
+                "Idempotency-Key": key,
+            },
+            json=payload,
+            timeout=10,
+        )
+    except httpx.HTTPError as err:
+        raise EmailError(f"Resend unreachable: {type(err).__name__}") from err
     if res.status_code >= 300:
         raise EmailError(f"Resend {res.status_code} {res.text[:200]}")
 
@@ -106,14 +111,17 @@ def send_pro_welcome(
     cents: int | None,
     currency: str | None,
     renews_at: datetime | None,
+    *,
+    key: str,
 ) -> None:
     _deliver(
         pro_welcome_email(email, interval, cents, currency, renews_at),
         f"Pro welcome to {email} ({interval})",
+        key,
     )
 
 
-def send_code(email: str, code: str, minutes: int) -> None:
+def send_code(email: str, code: str, minutes: int, *, key: str) -> None:
     settings = get_settings()
     if not settings.resend_api_key and settings.env == "dev":
         # Dev only: the code is a credential, so production never logs it.
@@ -124,4 +132,4 @@ def send_code(email: str, code: str, minutes: int) -> None:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / f"{email}.txt").write_text(code)
         return
-    _deliver(code_email(email, code, minutes), "sign-in code")
+    _deliver(code_email(email, code, minutes), "sign-in code", key)

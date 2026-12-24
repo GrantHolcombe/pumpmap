@@ -1,9 +1,12 @@
 import logging
+import time
+import uuid
 
 from fastapi import APIRouter, HTTPException, Request, status
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from app import auth
+from app import auth, jobs
 from app.auth import DB, CurrentUser
 from app.email import EmailError, send_code
 from app.models import User
@@ -15,20 +18,34 @@ log = logging.getLogger("pumpmap.auth")
 
 @router.post("/auth/request-code")
 def request_code(body: CodeRequest, request: Request, db: DB) -> dict:
-    """Emails a sign-in code. Same answer whether or not the address has an account."""
+    """Emails a sign-in code. Same answer whether or not the address has an account.
+
+    The email goes out through the job queue, so the reply doesn't wait for it and a hiccup at the
+    email service is retried while the code still works."""
     email = auth.normalize(body.email)
     ip = auth.client_ip(request)
     if refused := auth.rate_limited(db, email, ip):
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, refused)
     code = auth.create_code(db, email, ip)
+    message = {"email": email, "code": code, "key": f"signin-{uuid.uuid4()}"}
+    if jobs.enqueue("code_email", message, time.time() + auth.CODE_MINUTES * 60):
+        return {"sent": True}
     try:
-        send_code(email, code, auth.CODE_MINUTES)
+        send_code(email, code, auth.CODE_MINUTES, key=message["key"])
     except EmailError as err:
         log.error("sign-in code email failed: %s", err)
         raise HTTPException(
             status.HTTP_502_BAD_GATEWAY, "We couldn't send the email. Try again in a minute."
         ) from None
     return {"sent": True}
+
+
+@jobs.handler("code_email")
+def code_email_job(db: Session, data: dict) -> None:
+    # A late retry mustn't arrive after the newer code that replaced it.
+    if auth.code_is_live(db, data["email"], data["code"]):
+        db.rollback()  # don't hold a connection while the email service answers
+        send_code(data["email"], data["code"], auth.CODE_MINUTES, key=data["key"])
 
 
 @router.post("/auth/verify")
