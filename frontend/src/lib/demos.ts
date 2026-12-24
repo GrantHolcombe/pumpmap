@@ -25,6 +25,7 @@ export type Prop =
   | "kettlebell-carry" // one kettlebell carried at the side in the left hand
   | "kettlebells" // one like that in each hand
   | "medicine-ball" // a medicine ball between the palms
+  | "wrist-roller" // a short bar in both hands, a plate hanging from it on a rope that winds up
   | "none"; // nothing in the hands
 
 /** Equipment that stays put through the rep, in the floor frame the cue checks see (the left
@@ -120,6 +121,11 @@ export interface Demo {
   /** Open hands, rather than fists around a bar or handle: lying flat (a push-up), or "open", the
    * palms facing where `palm` says (pressed together). */
   hands?: "flat" | "open";
+  /** How far the wrists bend toward the palms (degrees; negative, back of the hand first) at each of
+   * evenly spaced moments, for a move worked by the wrists. Otherwise they stay straight. */
+  wrist?: number[];
+  /** The right wrist, when it doesn't do the same. */
+  wristR?: number[];
   /** The right palm, when it doesn't mirror the left's: one direction when it stays put while the
    * left works (a one-arm exercise), or a path like `palm`. Given like `palm`, x out to its own side. */
   palmR?: V | Demo["palm"];
@@ -1292,7 +1298,6 @@ const SL_DB_CHEST = "StrengthLog, Dumbbell Chest Press: https://www.strengthlog.
 const SL_DB_INCLINE = "StrengthLog, Incline Dumbbell Press: https://www.strengthlog.com/dumbbell-incline-press/";
 const SL_DB_SHOULDER = "StrengthLog, Dumbbell Shoulder Press: https://www.strengthlog.com/dumbbell-shoulder-press/";
 const SL_ARNOLD = "StrengthLog, Arnold Press: https://www.strengthlog.com/arnold-press/";
-const SL_DIP = "StrengthLog, Bar Dips: https://www.strengthlog.com/bar-dip/";
 const ACE_PUSH_UP = "ACE, Push-Up: https://www.acefitness.org/resources/everyone/exercise-library/41/push-up/";
 const SL_KB_PRESS = "StrengthLog, Kettlebell Press: https://www.strengthlog.com/kettlebell-press/";
 
@@ -1696,86 +1701,6 @@ const arnoldPress: Demo = {
 };
 
 // --- Bodyweight -------------------------------------------------------------------------------
-
-// Dips: held up on parallel bars, knees a little bent, leaning forward slightly.
-const DIP_LEGS = { flex: 10, abd: -2.5, knee: 35, ankle: 15 };
-const DIP_GRIP = 22;
-/** Hands under the shoulders on straight arms. */
-const dipTop = (lean: number): ArmPlace => ({
-  hand: add(SHOULDER, inTorso([DIP_GRIP - BODY.shoulderSpan, -Math.sqrt(HANG * HANG - (DIP_GRIP - BODY.shoulderSpan) ** 2), 0], lean)),
-  pole: [0.2, 0, -1],
-});
-/** Upper arm pointing back, the elbow just above the shoulder; forearm straight down. */
-function dipBottom(lean: number): ArmPlace {
-  const up = norm([0.13, 0.08, -1]);
-  const fore: V = [0, -1, 0.08];
-  return {
-    hand: add(SHOULDER, inTorso(add(mul(up, BODY.upperArm), mul(norm(fore), BODY.forearm + BODY.hand / 2 - 0.2)), lean)),
-    pole: [0.2, 0, -1],
-  };
-}
-const dipStart: Pose = { torso: 10, head: 0, arms: dipTop(10), legs: DIP_LEGS };
-const dipEnd: Pose = { torso: 25, head: 5, arms: dipBottom(25), legs: DIP_LEGS };
-/** How high the bars are: the feet clear the floor at the bottom. */
-const DIP_BARS = Math.round(
-  Math.max(
-    ...[dipStart, dipEnd].map((p) => {
-      const s = bodyOf(p);
-      return s.arms[0]!.tip[1] - Math.min(...s.legs.flatMap((l) => [l.tip[1], l.end[1] - BODY.ankle]));
-    }),
-  ) + 22, // the model's proportions differ a little from BODY's
-);
-const DIP_WIDTH = bodyOf(dipStart).arms[0]!.tip[0] - bodyOf(dipStart).arms[1]!.tip[0];
-const DIP_HOLD: V = [DIP_WIDTH / 2, DIP_BARS, 0];
-const dip: Demo = {
-  start: dipStart,
-  end: dipEnd,
-  prop: "none",
-  hold: DIP_HOLD,
-  gear: [DIP_WIDTH / 2, -DIP_WIDTH / 2].flatMap((x): Gear[] => [
-    { kind: "block", at: [x, DIP_BARS, 0], size: [4, 4, 70] },
-    { kind: "block", at: [x, (DIP_BARS - 2) / 2, 32], size: [5, DIP_BARS - 2, 5] },
-    { kind: "block", at: [x, (DIP_BARS - 2) / 2, -32], size: [5, DIP_BARS - 2, 5] },
-  ]),
-  palm: [
-    [-1, 0, 0],
-    [-1, 0, 0],
-  ],
-  cues: [
-    {
-      says: "Grip the bars about shoulder width and hold yourself up on straight arms.",
-      source: SL_DIP,
-      check: (s, t) => {
-        const w = gripHalf(s);
-        if (w < 16 || w > 28) return `hands ${f1(w)} from the middle`;
-        return t === 0 ? straightArms(s) : undefined;
-      },
-    },
-    {
-      says: "Lower yourself under control until your shoulders are below your elbows.",
-      source: SL_DIP,
-      check: (s, t) => (t === 1 && s.arms[0]!.root[1] >= s.arms[0]!.mid[1] ? "shoulders not below the elbows" : undefined),
-    },
-    {
-      says: "Your elbows go backward, not out.",
-      source: SL_DIP,
-      check: (s, t) => {
-        if (t !== 1) return undefined;
-        const a = s.arms[0]!;
-        const out = a.mid[0] - a.root[0];
-        return a.mid[2] > a.root[2] - 15 || out > 10 ? "elbows not back" : undefined;
-      },
-    },
-    {
-      says: "Keep a slight bend in your knees.",
-      source: SL_DIP,
-      check: (s) => {
-        const k = kneeBend(s);
-        return k < 10 || k > 60 ? `knee bent ${f1(k)}°` : undefined;
-      },
-    },
-  ],
-};
 
 // Push-ups: the body in one line from the toes; hands flat under the shoulders.
 const PUSH_UP_LEGS = { flex: 0, abd: 3, knee: 0, ankle: 0 };
@@ -8190,6 +8115,192 @@ const tatePress: Demo = {
   ],
 };
 
+// --- Arms: imported close-grip and floor presses, and forearms --------------------------------------
+
+const SL_CLOSE_PUSH_UP = "StrengthLog, Close-Grip Push-Up: https://www.strengthlog.com/close-grip-push-up/";
+const SL_FLOOR_PRESS = "StrengthLog, Floor Press: https://www.strengthlog.com/floor-press/";
+const SL_DB_FLOOR_PRESS = "StrengthLog, Dumbbell Floor Press: https://www.strengthlog.com/dumbbell-floor-press/";
+const FV_CLOSE_DB_PRESS = "Fitness Volt, Close-Grip Dumbbell Press: https://fitnessvolt.com/close-grip-dumbbell-press/";
+const FV_SMITH_CLOSE = "Fitness Volt, Smith Machine Close-Grip Bench Press: https://fitnessvolt.com/smith-machine-close-grip-bench-press/";
+const SL_WRIST_CURL = "StrengthLog, Barbell Wrist Curl: https://www.strengthlog.com/barbell-wrist-curl/";
+const SL_WRIST_EXTENSION = "StrengthLog, Barbell Wrist Extension: https://www.strengthlog.com/barbell-wrist-extension/";
+const SL_WRIST_CURL_BEHIND = "StrengthLog, Barbell Wrist Curl Behind the Back: https://www.strengthlog.com/barbell-wrist-curl-behind-the-back/";
+const SL_WRIST_ROLLER = "StrengthLog, Wrist Roller: https://www.strengthlog.com/wrist-roller/";
+
+const closePushUpAt = pushUpFrom({ grip: 17, gap: 6, touch: 0.62, pole: [0.3, -0.7, -1] });
+const closeGripPushUp: Demo = {
+  ...closePushUpAt.rep,
+  cues: [
+    { says: "Hands shoulder width apart, arms straight, your body in a straight line from head to feet.", source: SL_CLOSE_PUSH_UP, check: (s) => handsBetween(12, 20)(s) ?? bodyLine(s) },
+    { says: "Brace your abs and lower yourself until your chest is at the floor.", source: SL_CLOSE_PUSH_UP, check: chestDown(9) },
+    { says: "Push back up to straight arms.", source: SL_CLOSE_PUSH_UP, check: straightAtTop },
+  ],
+};
+
+const twoArmFloorBase: Pose = { torso: -90, head: 0, hip: [0, ON_BACK, -50], legs: FLOOR_LEGS, arms: ARMS_LATER };
+/** Both arms pressing from the floor: the upper arms down, the hands `x0` out over the elbows, up to
+ * straight arms with the hands `x1` out. */
+function pressOffFloor(x0: number, x1: number): Pose[] {
+  const s = skeleton(twoArmFloorBase);
+  const root = s.arms[0]!.root;
+  const drop = root[1] - s.hip[1] + ELBOW_UNDER;
+  const across = Math.sqrt(BODY.upperArm ** 2 - drop * drop);
+  const out = x0 - root[0];
+  const elbow = add(root, [out, -drop, Math.sqrt(across * across - out * out)]);
+  const low = add(elbow, [0, FORE_GRIP, 0]);
+  const reach = 61.05;
+  const high: V = [x1, root[1] + Math.sqrt(reach * reach - (x1 - root[0]) ** 2), root[2]];
+  const pole = toTorso(twoArmFloorBase, add(s.hip, sub(elbow, lerpV(root, low, 0.5))));
+  return [0, 0.03, 0.1, 0.22, 0.38, 0.58, 0.8, 1].map((k) => ({ ...twoArmFloorBase, arms: { hand: intoTorso(twoArmFloorBase, lerpV(high, low, k)), pole } }));
+}
+const floorPressBarbell: Demo = {
+  ...fromKeys(pressOffFloor(27, 27)),
+  prop: "barbell",
+  ground: true,
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Lie on the floor and grip the bar slightly wider than your shoulders.", source: SL_FLOOR_PRESS, check: handsBetween(20, 34) },
+    { says: "Pull your shoulder blades together and down.", source: SL_FLOOR_PRESS },
+    { says: "Lower the bar until your upper arms touch the floor.", source: SL_FLOOR_PRESS, check: upperArmDown(0, 1) },
+    { says: "Press back up to straight arms.", source: SL_FLOOR_PRESS, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+  ],
+};
+const floorPressDumbbell: Demo = {
+  ...fromKeys(pressOffFloor(36, 22)),
+  prop: "dumbbells",
+  ground: true,
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Lie back with your knees bent and feet flat, the dumbbells straight up over your chest.", source: SL_DB_FLOOR_PRESS, check: (s, t) => (t === 0 ? straightArms(s) : undefined) },
+    { says: "Lower the dumbbells until your upper arms touch the floor.", source: SL_DB_FLOOR_PRESS, check: upperArmDown(0, 1) },
+    { says: "Press them back up.", source: SL_DB_FLOOR_PRESS },
+  ],
+};
+
+const squeezeStart: Pose = { ...FLAT, arms: overShoulder(-90, 7.5, CLOSE_POLE) };
+const closeDumbbellPress: Demo = {
+  ...fromKeys(lowerBar(squeezeStart, overShoulder(-90, 7.5, CLOSE_POLE), { hand: [7.5, BODY.torso * 0.62, CHEST + 8], pole: CLOSE_POLE })),
+  prop: "dumbbells",
+  gear: [flatBench(squeezeStart, 0.4)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Lie on a bench with the dumbbells over your chest, palms facing each other, pressed together.", source: FV_CLOSE_DB_PRESS, check: (s) => (gripHalf(s) > 10 ? "dumbbells apart" : undefined) },
+    { says: "Lower them to your chest with your upper arms tucked in close.", source: FV_CLOSE_DB_PRESS, check: (s, t) => elbowsOut(0, 45)(s, t) },
+    { says: "Press back up until your arms are straight but not locked, squeezing the dumbbells together the whole time.", source: FV_CLOSE_DB_PRESS },
+  ],
+};
+
+const smithCloseGrip: Demo = {
+  ...fromKeys(smithKeys(closeStart, onChest(0.56, CLOSE_GRIP + 2, CLOSE_POLE))),
+  prop: "barbell",
+  gear: [flatBench(closeStart), { kind: "smith" }],
+  palm: TO_FEET,
+  cues: [
+    { says: "Lie with the bar over your lower chest and grip it overhand, hands just outside your chest.", source: FV_SMITH_CLOSE, check: handsBetween(15, 23) },
+    { says: "Lower the bar to your chest, your elbows close to your sides.", source: FV_SMITH_CLOSE, check: touches(0.56, 1, "lower chest") },
+    { says: "Press it back up.", source: FV_SMITH_CLOSE, check: straightPath },
+  ],
+};
+
+/** Sitting with the forearms along the thighs and the hands past the knees: `lift` is how far the
+ * forearms' bones are above the thighs', `x` how far out. */
+function forearmsOnThighs(lift: number, x: number): Pose {
+  const leg = skeleton({ ...SEATED, arms: NO_ARMS }).legs[0]!;
+  const along = norm(sub(leg.mid, leg.root));
+  const flat = norm([0, along[1], along[2]]);
+  const elbow: V = add([x, leg.mid[1] + lift, leg.mid[2]], mul(flat, -21));
+  const at = (torso: number): Pose => ({ ...SEATED, torso, arms: ARMS_LATER });
+  // Lean until the upper arms just reach.
+  let [lo, hi] = [0, 75];
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (len(sub(skeleton({ ...at(mid), arms: NO_ARMS }).arms[0]!.root, elbow)) > BODY.upperArm) lo = mid;
+    else hi = mid;
+  }
+  return swing(at(hi), elbow, flat, flat, 1)[0]!;
+}
+const wristCurlSeat = forearmsOnThighs(1, 19);
+const forearmsStill = (s: Skeleton) => {
+  // Seen from the side: the knees are further out than the elbows.
+  const side = (v: V): V => [0, v[1], v[2]];
+  const a = deg(side(sub(s.arms[0]!.tip, s.arms[0]!.mid)), side(sub(s.legs[0]!.mid, s.legs[0]!.root)));
+  return a > 8 ? `forearms ${f1(a)}° off the thighs` : undefined;
+};
+const palmsUpWristCurl: Demo = {
+  start: wristCurlSeat,
+  end: wristCurlSeat,
+  prop: "barbell",
+  gear: [seat(wristCurlSeat)],
+  palm: [
+    [0, 1, 0],
+    [0, 1, 0],
+  ],
+  wrist: [-45, 45],
+  cues: [
+    { says: "Sit with your forearms on your thighs, palms up, your hands just past your knees.", source: SL_WRIST_CURL, check: forearmsStill },
+    { says: "Lower the bar as far as you can, letting it roll down into your fingers.", source: SL_WRIST_CURL },
+    { says: "Curl it back up by bending your wrists.", source: SL_WRIST_CURL },
+  ],
+};
+const palmsDownWristCurl: Demo = {
+  ...palmsUpWristCurl,
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  wrist: [45, -45],
+  cues: [
+    { says: "Sit with your forearms on your thighs, palms down, your hands just past your knees.", source: SL_WRIST_EXTENSION, check: forearmsStill },
+    { says: "Lower the bar as far as you can.", source: SL_WRIST_EXTENSION },
+    { says: "Lift it back up by bending your wrists.", source: SL_WRIST_EXTENSION },
+  ],
+};
+
+const behindWristPose: Pose = { torso: 0, head: 0, arms: { ...BEHIND_SHRUG_ARMS, elbow: 10 }, legs: CURL_LEGS };
+const behindWristCurl: Demo = {
+  start: behindWristPose,
+  end: behindWristPose,
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  wrist: [-10, 45],
+  cues: [
+    { says: "Stand with the bar hanging behind you, palms facing back.", source: SL_WRIST_CURL_BEHIND, check: (s) => (barAt(s)[2] > s.hip[2] - 10 ? "bar not behind the body" : straightArms(s)) },
+    { says: "Let the bar roll down into your fingers.", source: SL_WRIST_CURL_BEHIND },
+    { says: "Close your grip and curl your wrists up, then lower under control.", source: SL_WRIST_CURL_BEHIND },
+  ],
+};
+
+// The hands take turns winding the rope up on the way out, and let it down on the way back.
+const rollerPose: Pose = { torso: 0, head: 0, arms: { hand: add(SHOULDER, [-6, 0, 60.4]), pole: [0.4, -1, 0] }, legs: CURL_LEGS };
+const wristRoller: Demo = {
+  start: rollerPose,
+  end: rollerPose,
+  prop: "wrist-roller",
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  wrist: [25, -25, 25, -25],
+  wristR: [-25, 25, -25, 25],
+  cues: [
+    { says: "Stand with your feet shoulder width apart, holding the roller out in front of you on straight arms.", source: SL_WRIST_ROLLER, check: (s) => (elbowBend(s) > 25 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+    { says: "Roll the bar with your wrists, one hand then the other, to wind the weight up.", source: SL_WRIST_ROLLER },
+    { says: "Roll it the other way to lower the weight again.", source: SL_WRIST_ROLLER },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -8231,7 +8342,6 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Overhead Press": overheadPress,
     "Dumbbell Shoulder Press": dumbbellShoulderPress,
     "Arnold Press": arnoldPress,
-    Dip: dip,
     "Push-Up": pushUp,
     "Kettlebell Press": kettlebellPress,
   },
@@ -8494,6 +8604,17 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Machine Triceps Extension": tricepsMachine,
     "Tate Press": tatePress,
   },
+  "arms-forearms": {
+    "Close-Grip Push-Up": closeGripPushUp,
+    "Floor Press": floorPressBarbell,
+    "Dumbbell Floor Press": floorPressDumbbell,
+    "Close-Grip Dumbbell Press": closeDumbbellPress,
+    "Smith Machine Close-Grip Bench Press": smithCloseGrip,
+    "Seated Palms-Up Barbell Wrist Curl": palmsUpWristCurl,
+    "Seated Palms-Down Barbell Wrist Curl": palmsDownWristCurl,
+    "Behind-the-Back Barbell Wrist Curl": behindWristCurl,
+    "Wrist Roller": wristRoller,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -8718,6 +8839,7 @@ export const STEPS_ONLY: Record<string, string> = {
   "Two-Arm Kettlebell Jerk": "compound, explosive or travelling",
   "Behind-the-Neck Press": "behind the neck",
   "JM Press": "warned about: hard on the body",
+  Dip: "warned about: hard on the body",
   "Triceps Dip": "warned about: hard on the body",
   "Bench Dip": "warned about: hard on the body",
   "Ring Dip": "warned about: hard on the body",
