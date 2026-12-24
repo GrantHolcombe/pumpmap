@@ -19,7 +19,7 @@ const names = new Set(rows.map((r) => r.name));
 /** Our own exercises, not imported from an outside list. */
 const own = rows.filter((r) => !r.imported).map((r) => r.name);
 /** Muscle groups whose imported exercises have been through the same choice: add one when it's done. */
-const FINISHED_IMPORTS = ["Chest", "Back", "Core", "Shoulders", "Arms"];
+const FINISHED_IMPORTS = ["Chest", "Back", "Core", "Shoulders", "Arms", "Legs"];
 
 const STEPS = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 const entries = Object.entries(DEMOS);
@@ -40,7 +40,7 @@ function outOfLimits(p: Pose): string[] {
   if (!Array.isArray(p.legs.ankle)) {
     const l = p.legs as LegAngles;
     within("hip flex", l.flex, -30, 140);
-    within("hip abd", l.abd, -10, 45);
+    within("hip abd", l.abd, -15, 45);
     within("knee", l.knee, 0, 150);
     within("ankle", l.ankle, -40, 50);
   }

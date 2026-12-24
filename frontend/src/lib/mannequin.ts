@@ -1189,7 +1189,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     if (g.kind === "kneeBand") kneeBands.push({ from: floorAt(rig, g.at), runs: [0, 1, 2].map(() => rod(0.9, cableMat)) });
     if (g.kind === "pad") {
       const n = g.on === "kneesOut" || g.on === "kneesIn" || g.on === "shoulders" ? 2 : 1;
-      const round = g.on === "shins" || g.on === "heels" || g.on === "thighs";
+      const round = /^(shin|heel|thigh)/.test(g.on);
       const meshes = Array.from({ length: n }, () => new Mesh(round ? new CylinderGeometry(5 * u, 5 * u, 1, 24) : unit, mat));
       group.add(...meshes);
       fixed.push(...meshes);
@@ -1273,13 +1273,16 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
         };
         const [L, R] = [leg("L"), leg("R")];
         const mid = (f: (l: ReturnType<typeof leg>) => Vector3) => f(L).add(f(R)).multiplyScalar(0.5);
-        const roller = (c: Vector3) => {
+        const roller = (c: Vector3, width = 44) => {
           const m = meshes[0]!;
           m.position.copy(c);
           aim(m, hipsAcross);
-          m.scale.set(1, 44 * u, 1);
+          m.scale.set(1, width * u, 1);
         };
         if (on === "shins") roller(mid((l) => l.ankle.clone().addScaledVector(l.d, -9 * u).addScaledVector(l.front, 10.5 * u)));
+        // The same against the left leg alone.
+        if (on === "shinL") roller(L.ankle.clone().addScaledVector(L.d, -9 * u).addScaledVector(L.front, 10.5 * u), 22);
+        if (on === "heelL") roller(L.ankle.clone().addScaledVector(L.d, -3 * u).addScaledVector(L.front, -10 * u), 22);
         if (on === "heels") roller(mid((l) => l.ankle.clone().addScaledVector(l.d, -3 * u).addScaledVector(l.front, -10 * u)));
         if (on === "thighs")
           roller(
@@ -1335,6 +1338,16 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           m.position.copy(hip).lerp(top, 0.5).addScaledVector(fwd, -15.5 * u);
           aim(m, fwd, up);
           m.scale.set(34 * u, 6 * u, 60 * u);
+        }
+        if (on === "balls") {
+          // A leg press's platform square to the legs, the balls of the feet on its lower edge.
+          const out = mid((l) => l.ankle.clone().sub(l.hip)).normalize();
+          const up = new Vector3().crossVectors(out, hipsAcross).normalize();
+          if (up.y < 0) up.negate();
+          const m = meshes[0]!;
+          m.position.copy(mid((l) => l.toe)).addScaledVector(out, 5 * u).addScaledVector(up, 14 * u);
+          aim(m, out, up);
+          m.scale.set(60 * u, 3 * u, 34 * u);
         }
         if (on === "soles") {
           // Flat under both soles: the foot's underside, from heel to toes.
