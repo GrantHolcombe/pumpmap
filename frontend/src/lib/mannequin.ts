@@ -551,7 +551,7 @@ const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "t
 export const oneGrip = (demo: Demo): boolean =>
   ONE_PIECE.has(demo.prop) ||
   (demo.gear ?? []).some(
-    (g) => (g.kind === "cable" && (g.grip === "bar" || g.grip === "v")) || (g.kind === "lever" && g.pivots[0].every((x, i) => x === g.pivots[1][i])),
+    (g) => (g.kind === "cable" && (g.grip === "bar" || g.grip === "v")) || (g.kind === "landmine" && g.grip === "v") || (g.kind === "lever" && g.pivots[0].every((x, i) => x === g.pivots[1][i])),
   );
 
 /** Ready the model for a demo: what stays the same all through its rep. */
@@ -917,20 +917,24 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  if (demo.prop === "kettlebell-carry") {
-    // Carried at the side: the handle across the left fist, the bell hanging under it.
-    const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
-    const handle = cyl(1.3 * u, 14 * u, barMat);
-    group.add(bell);
+  if (demo.prop === "kettlebell-carry" || demo.prop === "kettlebells") {
+    // Hanging at arm's length: the handle across the left fist (or each), the bell under it.
+    const bells = (demo.prop === "kettlebells" ? (["L", "R"] as const) : (["L"] as const)).map((k) => {
+      const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
+      group.add(bell);
+      return { k, bell, handle: cyl(1.3 * u, 14 * u, barMat) };
+    });
     return {
       group,
-      plates: [bell, handle],
+      plates: bells.flatMap((b) => [b.bell, b.handle]),
       place(rig) {
         const at = (n: string) => rig.bones.bone(n).getWorldPosition(new Vector3());
-        const g = gripPoint(rig, "L");
-        handle.position.copy(g);
-        handle.quaternion.setFromUnitVectors(Y, at("f_index.01.L").sub(at("f_pinky.01.L")).normalize());
-        bell.position.copy(g).addScaledVector(Y, -15 * u);
+        for (const { k, bell, handle } of bells) {
+          const g = gripPoint(rig, k);
+          handle.position.copy(g);
+          handle.quaternion.setFromUnitVectors(Y, at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize());
+          bell.position.copy(g).addScaledVector(Y, -15 * u);
+        }
       },
     };
   }
@@ -1064,7 +1068,7 @@ function roundArm(rig: Rig, k: "L" | "R", from: Vector3, to: Vector3): Vector3[]
 
 /** The demo's fixed equipment. Bench and wall are placed once; a Smith machine's rails follow
  * the bar across, staying upright. */
-function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMat: Material): { group: Group; fixed: Mesh[]; place(rig: Rig): void } {
+function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMat: Material, plateMat: Material): { group: Group; fixed: Mesh[]; place(rig: Rig): void } {
   const group = new Group();
   const fixed: Mesh[] = [];
   const u = rig.height / HEIGHT_CM;
@@ -1077,7 +1081,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   };
   const rails: Mesh[] = [];
   const rod = (r: number, m: Material = mat) => {
-    const c = new Mesh(new CylinderGeometry(r * u, r * u, 1, 12), m);
+    const c = new Mesh(new CylinderGeometry(r * u, r * u, 1, r > 5 ? 32 : 12), m);
     group.add(c);
     return (a: Vector3, b: Vector3) => {
       const d = b.clone().sub(a);
@@ -1090,8 +1094,13 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   const pads: { on: PadOn; meshes: Mesh[] }[] = [];
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
+  const landmines: { from: Vector3; grip: "v" | "left"; bar: ReturnType<typeof rod>; plate: ReturnType<typeof rod>; handle: ReturnType<typeof rod>[] }[] = [];
   const unit = new BoxGeometry(1, 1, 1);
   for (const g of demo.gear ?? []) {
+    if (g.kind === "landmine") {
+      box(16, 6, 16, [g.at[0], 3, g.at[2]]);
+      landmines.push({ from: floorAt(rig, g.at), grip: g.grip, bar: rod(1.6, barMat), plate: rod(14, plateMat), handle: g.grip === "v" ? [1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat)) : [] });
+    }
     if (g.kind === "band") bands.push({ from: floorAt(rig, g.at), k: g.hand === "left" ? "L" : "R", around: !!g.around, runs: [0, 1, 2, 3].map(() => rod(0.8, cableMat)), handle: rod(1.4, barMat) });
     if (g.kind === "pad") {
       const n = g.on === "kneesOut" || g.on === "kneesIn" || g.on === "shoulders" ? 2 : 1;
@@ -1304,6 +1313,21 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           rods[0]!(pulley, g);
           rods[1]!(g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u));
         }
+      }
+      for (const { from, grip, bar, plate, handle } of landmines) {
+        const gl = gripPoint(rig, "L");
+        // In one fist, or lying in the crook of a V-handle, a little below the two hands.
+        const hold = grip === "left" ? gl : gl.clone().add(gripPoint(rig, "R")).multiplyScalar(0.5).addScaledVector(Y, -7 * u);
+        const along = hold.clone().sub(from).normalize();
+        bar(from, hold.clone().addScaledVector(along, 24 * u));
+        plate(hold.clone().addScaledVector(along, 13 * u), hold.clone().addScaledVector(along, 18 * u));
+        if (grip === "v")
+          (["L", "R"] as const).forEach((k, i) => {
+            const [a, b] = across(k, gripPoint(rig, k));
+            handle[3 * i]!(a, b);
+            handle[1 + 3 * i]!(hold, a);
+            handle[2 + 3 * i]!(hold, b);
+          });
       }
       for (const b of bands) {
         const g = gripPoint(rig, b.k);
@@ -1629,7 +1653,7 @@ export async function clashes(model: ArrayBuffer, shape: BodyShape): Promise<(de
     fitTo(rig, demo);
     const mat = new MeshBasicMaterial();
     const props = makeProps(rig, demo, mat, mat);
-    const gear = makeGear(rig, demo, mat, mat, mat);
+    const gear = makeGear(rig, demo, mat, mat, mat, mat);
     const solids = solidsOf(props.group, gear.group, demo);
     const pose = (t: number) => {
       const f = at(demo, t);
@@ -1704,7 +1728,7 @@ export async function createStage(canvas: HTMLCanvasElement, demo: Demo, colors:
     const cableMat = new MeshStandardMaterial({ color: colors.cable, roughness: 0.7 });
     // Its own material, so it can fade while the weights stay solid (setView).
     const gearMat = plateMat.clone();
-    const gear = makeGear(rig, demo, gearMat, cableMat, barMat);
+    const gear = makeGear(rig, demo, gearMat, cableMat, barMat, plateMat);
     scene.add(props.group, gear.group);
     // A soft spot of floor under the feet.
     const floorMat = new MeshBasicMaterial({ color: colors.prop, transparent: true, opacity: 0.6 });

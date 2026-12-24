@@ -21,6 +21,7 @@ export type Prop =
   | "goblet-dumbbell" // one dumbbell held upright at the chest, both hands under its top plate
   | "kettlebell" // one kettlebell held by its horns at the chest
   | "kettlebell-carry" // one kettlebell carried at the side in the left hand
+  | "kettlebells" // one like that in each hand
   | "medicine-ball" // a medicine ball between the palms
   | "none"; // nothing in the hands
 
@@ -46,6 +47,9 @@ export type Gear =
   /** A stretch band from `at` to a handle in one hand. `around`: it's fixed behind the figure, so it
    * bends round the outside of the arm as that comes forward, instead of passing through the body. */
   | { kind: "band"; at: V; hand: "left" | "right"; around?: true }
+  /** A barbell with one end on the floor at `at` and a small plate on the other, held just behind the
+   * plate in the left hand, or by a V-handle hooked under it. */
+  | { kind: "landmine"; at: V; grip: "v" | "left" }
   | { kind: "smith" } // a Smith machine's rails at the bar's ends: the bar rides up and down them
   /** A machine's pad (or footplate) that moves with the body, set against it each frame: a
    * roller across the front of the lower shins, behind the heels, or on top of the lower thighs;
@@ -5686,6 +5690,222 @@ const cableUprightRow: Demo = {
 
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
+// --- Back: imported free-weight rows ------------------------------------------------------------
+
+const FV_UNDERHAND_ROW = "Fitness Volt, Underhand Yates Row: https://fitnessvolt.com/23981/underhand-yates-row/";
+const STRONGLIFTS_ROW = "StrongLifts, Barbell Row (Yates row): https://stronglifts.com/barbell-row/";
+const PUREGYM_DB_ROW = "PureGym, Dumbbell Bent Over Row: https://www.puregym.com/exercises/back/rows/dumbbell-bent-over-row/";
+const SL_CHEST_SUPPORTED_ROW = "StrengthLog, Chest-Supported Dumbbell Row: https://www.strengthlog.com/chest-supported-dumbbell-row/";
+const COACH_KB_ROW = "Coach, Kettlebell Row: https://www.coachweb.com/kettlebell-exercises/8342/kettlebell-row";
+const SWEAT_KB_ROW = "Sweat, One-Arm Kettlebell Row: https://sweat.com/blogs/exercises/one-arm-kettlebell-row";
+const NUFFIELD_KB_ROW = "Nuffield Health, Kettlebell Row: https://www.nuffieldhealth.com/article/how-to-kettlebell-row";
+const ELITEFTS_KB_ROWS = "EliteFTS, Double Bent Over Kettlebell Rows: https://elitefts.com/education/exercise-index/double-bent-over-kettlebell-rows";
+const ONNIT_LANDMINE_ROW = "Onnit, Landmine Row: https://www.onnit.com/academy/the-experts-guide-to-the-landmine-row-exercise";
+const FV_LANDMINE_ROW = "Fitness Volt, Landmine Row: https://fitnessvolt.com/landmine-row-back/";
+
+/** A straight arm hanging from the shoulder when bent over, the hand `x` out (torso frame). */
+const hangAt = (lean: number, x: number): V => {
+  const [, y, z] = belowShoulder(lean, Math.sqrt(61.1 ** 2 - (x - BODY.shoulderSpan) ** 2));
+  return [x, y, z];
+};
+/** Bent over with the arms hanging, the hands `x` out: rowed to `top` (torso frame), elbows toward `pole`. */
+function bentRow(lean: number, x: number, top: V, pole: V, hip: V = ROW_HIP): { start: Pose; via: Pose[]; end: Pose } {
+  const base: Pose = { torso: lean, head: -40, hip, legs: ROW_LEGS, arms: ARMS_LATER };
+  const hang = hangAt(lean, x);
+  return fromKeys(evenArms(base, { hand: hang, pole }, { hand: top, pole }));
+}
+const leaning = (lo: number, hi: number) => (s: Skeleton) => (leanOf(s) < lo || leanOf(s) > hi ? `torso ${f1(leanOf(s))}° from upright` : undefined);
+/** At the top, the hands level with a stretch of the spine: `lo` to `hi` cm up from the hips. */
+const rowedTo = (lo: number, hi: number) => (s: Skeleton, t: number) => {
+  if (t !== 1) return undefined;
+  const { up } = handAlong(s);
+  return up < lo || up > hi ? `hands ${f1(up)} up from the hips` : undefined;
+};
+const elbowsBack = (s: Skeleton, t: number) => (t === 1 && dot(sub(s.arms[0]!.mid, s.arms[0]!.root), s.axes.z) > 0 ? "elbows not drawn up past the body" : undefined);
+const armsHang = (s: Skeleton, t: number) => (t === 0 ? straightArms(s) : undefined);
+
+const reverseGripRow: Demo = {
+  ...bentRow(48, 21, [21, 23, 17], [0.25, -0.4, -1]),
+  prop: "barbell",
+  palm: [
+    [0, 0, 1],
+    [0, 0.5, 1],
+  ],
+  cues: [
+    { says: "Grip the bar underhand, a little wider than your shoulders.", source: FV_UNDERHAND_ROW, check: handsBetween(18, 25) },
+    { says: "Bend your knees slightly and lean forward about 45°.", source: STRONGLIFTS_ROW, check: leaning(40, 55) },
+    { says: "Pull the bar to the bottom of your ribs, elbows tucked in.", source: FV_UNDERHAND_ROW, check: (s, t) => rowedTo(17, 30)(s, t) ?? elbowsBack(s, t) },
+    { says: "Hold briefly at the top, then lower until your arms are long again.", source: FV_UNDERHAND_ROW, check: armsHang },
+    { says: "Start light: this grip is harder on your wrists, elbows and biceps than overhand.", source: STRONGLIFTS_ROW },
+  ],
+};
+const dumbbellRowCues = (grip: Cue): Cue[] => [
+  { says: "Hinge at your hips with a flat back, the dumbbells hanging in front of your shins.", source: PUREGYM_DB_ROW, check: (s, t) => leaning(45, 75)(s) ?? armsHang(s, t) },
+  grip,
+  { says: "Pull the dumbbells toward your hips, your elbows going back in an arc.", source: PUREGYM_DB_ROW, check: (s, t) => rowedTo(8, 26)(s, t) ?? elbowsBack(s, t) },
+  { says: "Lower slowly until your arms are straight.", source: PUREGYM_DB_ROW },
+  { says: "If your legs or lower back tire first, try a row with your chest on a bench.", source: PUREGYM_DB_ROW },
+];
+const bentDumbbellRow: Demo = {
+  ...bentRow(62, 23, [29, 22, 13], [0.6, -0.3, -1]),
+  prop: "dumbbells",
+  palm: [
+    [0, 0, -1],
+    [0, -0.4, -1],
+  ],
+  cues: dumbbellRowCues({ says: "Palms face back toward you: this grip works your lats more. Don't turn the dumbbells as you pull.", source: PUREGYM_DB_ROW }),
+};
+const neutralDumbbellRow: Demo = {
+  ...bentRow(62, 22, [25, 17, 12], [0.3, -0.3, -1]),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: dumbbellRowCues({ says: "Keep your palms facing each other the whole way: many people find this easier on the shoulders.", source: PUREGYM_DB_ROW }),
+};
+
+// Chest on a bench set to 45°, feet on the floor behind it.
+const CHEST_ROW_LEAN = 45;
+const chestRow = bentRow(CHEST_ROW_LEAN, 23, [26, 19, 10], [0.3, -0.3, -1], [0, 86, 8]);
+const inclineUnder = (p: Pose): Gear[] => {
+  const s = bodyOf(p);
+  const c = add(add(s.hip, mul(s.axes.y, BODY.torso * 0.62)), mul(s.axes.z, CHEST + 4.8));
+  return [
+    { kind: "block", at: c, size: [26, BODY.torso * 0.7, 5], tilt: p.torso },
+    { kind: "block", at: [c[0], (c[1] - 0.5) / 2, c[2] + 5], size: [6, c[1] - 0.5, 6] },
+  ];
+};
+const inclineDumbbellRow: Demo = {
+  ...chestRow,
+  prop: "dumbbells",
+  gear: inclineUnder(chestRow.start),
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Set a bench to 30–45° and lie chest down on it, feet firmly on the floor.", source: SL_CHEST_SUPPORTED_ROW, check: leaning(44, 61) },
+    { says: "Let the dumbbells hang straight down.", source: SL_CHEST_SUPPORTED_ROW, check: armsHang },
+    { says: "Pull them up and back toward your waist, elbows close to your body.", source: SL_CHEST_SUPPORTED_ROW, check: (s, t) => rowedTo(8, 26)(s, t) ?? elbowsBack(s, t) },
+    { says: "Squeeze your shoulder blades together at the top. Don't shrug.", source: SL_CHEST_SUPPORTED_ROW },
+    { says: "Lower slowly. If you have to jerk the weight, go lighter.", source: SL_CHEST_SUPPORTED_ROW },
+  ],
+};
+
+// A long split stance: the right leg in front, that elbow resting on its knee; the left arm rows.
+const splitRowBase: Pose = {
+  torso: 68,
+  head: -40,
+  hip: [0, 72, 46],
+  legs: { ankle: [11, 14, 0], pole: [0.1, 0, 1], pitch: 40 },
+  legsR: { ankle: [11, BODY.ankle, 80], pole: [0.1, 0, 1] },
+  arms: ARMS_LATER,
+};
+/** The right arm folded, its elbow on the right knee and the forearm across in front. */
+const elbowOnKnee = (p: Pose): ArmPlace => {
+  const s = skeleton(p);
+  const sh = s.arms[1]!.root;
+  const knee = s.legs[1]!.mid;
+  const elbow = add(sh, mul(norm(sub(add(knee, [0, 9, 0]), sh)), BODY.upperArm));
+  const hand = toTorso(p, add(elbow, mul(norm([0.75, 0.1, 0.5]), 33)));
+  const bend = toTorso(p, elbow);
+  return { hand: [-hand[0], hand[1], hand[2]], pole: sub([-bend[0], bend[1], bend[2]], mul(add([-hand[0], hand[1], hand[2]], SHOULDER), 0.5)) };
+};
+const oneArmKettlebellRow: Demo = (() => {
+  const armsR = elbowOnKnee(splitRowBase);
+  const keys = evenArms(splitRowBase, { hand: hangAt(68, 22), pole: [0.3, -0.3, -1] }, { hand: [23, 20, 11], pole: [0.3, -0.3, -1] });
+  return {
+    ...fromKeys(keys.map((k) => ({ ...k, armsR }))),
+    prop: "kettlebell-carry",
+    ground: true,
+    oneSide: true,
+    viewFrom: "left",
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    palmR: [0, -1, 0],
+    cues: [
+      {
+        says: "Take a big step back with the leg on your working side, and rest your other elbow on your front knee.",
+        source: COACH_KB_ROW,
+        check: (s) => {
+          const d = len(sub(s.arms[1]!.mid, s.legs[1]!.mid));
+          return d > 13 ? `elbow ${f1(d)} from the knee` : undefined;
+        },
+      },
+      { says: "Get your back close to level and keep it straight.", source: COACH_KB_ROW, check: leaning(60, 90) },
+      { says: "Hold the kettlebell with your palm facing in.", source: SWEAT_KB_ROW, check: armsHang },
+      { says: "Pull it up with your elbow passing close to your ribs. Don't twist your chest.", source: COACH_KB_ROW, check: elbowsBack },
+      { says: "Lower it slowly. Finish one side, then switch.", source: COACH_KB_ROW },
+    ],
+  };
+})();
+const twoArmKettlebellRow: Demo = {
+  ...bentRow(62, 25, [30, 19, 14], [0.45, -0.3, -1]),
+  prop: "kettlebells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Bend your knees slightly and hinge at your hips, back straight, a kettlebell in each hand.", source: NUFFIELD_KB_ROW, check: (s, t) => leaning(45, 75)(s) ?? armsHang(s, t) },
+    { says: "Turn your palms whichever way is easiest on your shoulders; shown facing each other.", source: ELITEFTS_KB_ROWS },
+    { says: "Pull both kettlebells up by bending your elbows.", source: NUFFIELD_KB_ROW, check: (s, t) => rowedTo(8, 28)(s, t) ?? elbowsBack(s, t) },
+    { says: "Stay bent over: don't stand up into the pull.", source: ELITEFTS_KB_ROWS },
+  ],
+};
+
+// A barbell with its far end on the floor behind the lifter.
+const oneArmLongBarRow: Demo = (() => {
+  const keys = bentRow(55, 25, [26, 18, 13], [0.3, -0.3, -1]);
+  const s = skeleton(keys.start);
+  const thigh = s.legs[1]!;
+  const on = toTorso(keys.start, add(lerpV(thigh.root, thigh.mid, 0.82), [0, 5, 1]));
+  const armsR: ArmPlace = { hand: [-on[0], on[1], on[2]], pole: [0.8, 0, -0.6] };
+  const brace = (p: Pose): Pose => ({ ...p, armsR });
+  return {
+    start: brace(keys.start),
+    via: keys.via.map(brace),
+    end: brace(keys.end),
+    prop: "none",
+    gear: [{ kind: "landmine", at: nearHips(keys.start, 3, -140, 25), grip: "left" }],
+    oneSide: true,
+    viewFrom: "left",
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    palmR: [0, -0.6, -1],
+    cues: [
+      { says: "Wedge one end of the bar in a corner or landmine. Stand beside it and hold it near the loaded end with the closer hand.", source: ONNIT_LANDMINE_ROW },
+      { says: "Hinge forward with a flat back, shoulders square, your free hand braced.", source: ONNIT_LANDMINE_ROW, check: (st, t) => leaning(40, 65)(st) ?? armsHang(st, t) },
+      { says: "Row the bar toward your hip, elbow close to your body.", source: FV_LANDMINE_ROW, check: (st, t) => rowedTo(8, 26)(st, t) ?? elbowsBack(st, t) },
+      { says: "Don't twist. Lower with control, then switch sides.", source: ONNIT_LANDMINE_ROW },
+    ],
+  };
+})();
+const longBarRow: Demo = (() => {
+  const keys = bentRow(52, 6, [6, 20, 19], [0.9, -0.3, -1]);
+  return {
+    ...keys,
+    prop: "none",
+    gear: [{ kind: "landmine", at: nearHips(keys.start, 3, -140), grip: "v" }],
+    palm: [
+      [-1, 0, 0],
+      [-1, 0, 0],
+    ],
+    cues: [
+      { says: "Wedge one end of the bar in a corner or landmine and stand over it, facing away from that end. Hook a V-handle under the bar by the plate.", source: ONNIT_LANDMINE_ROW, check: handsBetween(3, 10) },
+      { says: "Hinge at your hips with a long, flat back.", source: ONNIT_LANDMINE_ROW, check: (s, t) => leaning(45, 65)(s) ?? armsHang(s, t) },
+      { says: "Row until your shoulder blades squeeze together, elbows close to your sides.", source: ONNIT_LANDMINE_ROW, check: elbowsBack },
+      { says: "Lower until your arms are straight, without resting the weight on the floor.", source: ONNIT_LANDMINE_ROW },
+      { says: "Use small plates (25 lb or less): big ones hit your chest or the floor.", source: ONNIT_LANDMINE_ROW },
+    ],
+  };
+})();
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -5873,6 +6093,16 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Kneeling High Pulley Row": kneelingHighRow,
     "Cable Shrug": cableShrug,
     "Cable Upright Row": cableUprightRow,
+  },
+  "back-free-weight-rows": {
+    "Reverse-Grip Barbell Row": reverseGripRow,
+    "Bent-Over Dumbbell Row": bentDumbbellRow,
+    "Bent-Over Dumbbell Row (Palms In)": neutralDumbbellRow,
+    "Dumbbell Incline Row": inclineDumbbellRow,
+    "One-Arm Kettlebell Row": oneArmKettlebellRow,
+    "Two-Arm Kettlebell Row": twoArmKettlebellRow,
+    "One-Arm Long Bar Row": oneArmLongBarRow,
+    "Bent-Over Two-Arm Long Bar Row": longBarRow,
   },
 };
 
