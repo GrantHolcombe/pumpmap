@@ -89,6 +89,9 @@ export interface Demo {
    * its hands (parallel bars, the floor in a push-up) instead of standing on its left foot. The
    * right hand's is its mirror image across x 0, so put what they hold there too. */
   hold?: V;
+  /** With `hold`: how far (cm) both hands are off the floor at each of evenly spaced moments, for a
+   * push-up that leaves it (in a `cycle`). */
+  lift?: number[];
   /** Up on the toes with the body out level (a push-up, a plank): the toes bend to lie flat on the
    * floor. With `hold`, they stay put and the body pivots on them. */
   toes?: true;
@@ -135,6 +138,13 @@ export function palmAt(palm: V | Demo["palm"], t: number): V {
   const n = keys.length - 1;
   const i = Math.min(n - 1, Math.max(0, Math.floor(t * n)));
   return lerpV(keys[i]!, keys[i + 1]!, t * n - i);
+}
+
+/** A number given at evenly spaced moments, at t. */
+export function momentAt(values: number[], t: number): number {
+  const n = values.length - 1;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(t * n)));
+  return values[i]! + (values[i + 1]! - values[i]!) * (t * n - i);
 }
 
 /** Every keyframe of a demo, start to end. */
@@ -4896,12 +4906,13 @@ function pushUpFrom(o: PushUpSetup) {
   const holdAt = (side: 1 | -1): V => [middle + side * grip, hands - (o.bar ? 0 : FLAT_HAND), chest(low)[2]];
   const reach = (s: Skeleton) => len(sub(fromBall(s, s.arms[0]!.root), holdAt(1)));
   const top = solve((s) => reach(s) > HANG - 0.14 - (o.slack ?? 0));
-  /** The pose at a lean, the body moved `shift` degrees of leg angle to its left. */
-  const at = (lean: number, shift = 0): Pose => {
+  /** The pose at a lean, the body moved `shift` degrees of leg angle to its left, the hands `lift`
+   * off the floor. */
+  const at = (lean: number, shift = 0, lift = 0): Pose => {
     const p = body(lean, shift);
     const s = bodyOf(p);
     const hand = (side: 1 | -1): ArmPlace => {
-      const v = inTorso(sub(add(holdAt(side), sub(ballOf(s), [0, BALL_UP + feet, 0])), s.hip), lean);
+      const v = inTorso(sub(add(add(holdAt(side), [0, lift, 0]), sub(ballOf(s), [0, BALL_UP + feet, 0])), s.hip), lean);
       return { hand: side === 1 ? v : mirrorX(v), pole: o.pole };
     };
     return { ...p, arms: hand(1), armsR: hand(-1) };
@@ -5355,6 +5366,81 @@ const svendPress: Demo = {
   ],
 };
 
+// --- Chest: imported plyometric push-up and medicine ball throws ------------------------------
+
+const SL_CLAP_PUSH_UP = "StrengthLog, Clap Push-Up: https://www.strengthlog.com/clap-push-up/";
+const NASM_PLYO_PUSH_UP = "NASM, Plyometric Push-Up: https://www.nasm.org/resource-center/exercise-library/plyometric-push-up";
+const SL_CHEST_PASS = "StrengthLog, Medicine Ball Chest Pass: https://www.strengthlog.com/medicine-ball-chest-pass/";
+const ELITEFTS_CHEST_PASS = "elitefts, Med Ball Chest Pass: https://elitefts.com/blogs/motivation/med-ball-chest-pass";
+
+/** 0 before `from`, 1 after `to`, easing between. */
+const easeOver = (t: number, from: number, to: number) => (1 - Math.cos(Math.PI * Math.min(1, Math.max(0, (t - from) / (to - from))))) / 2;
+/** A loop drawn from a pose at every moment. */
+const timeline = (steps: number, at: (t: number) => Pose) => fromKeys(Array.from({ length: steps + 1 }, (_, i) => at(i / steps)));
+
+// Plyo push-up: from the bottom, pushed up hard enough for the hands to leave the floor.
+const PLYO_STEPS = 40;
+const PLYO_AIR = [0.3, 0.42] as const;
+const PLYO_LIFT = 14; // cm
+const plyoHeight = (t: number) => {
+  const k = (t - PLYO_AIR[0]) / (PLYO_AIR[1] - PLYO_AIR[0]);
+  return k <= 0 || k >= 1 ? 0 : 4 * k * (1 - k);
+};
+const plyoAt = pushUpFrom({ grip: 25, gap: 7, slack: 0.6, pole: [0.8, -0.7, -1] });
+const plyoPushUp: Demo = {
+  ...plyoAt.rep,
+  ...timeline(PLYO_STEPS, (t) => {
+    const up = easeOver(t, 0.08, PLYO_AIR[0]) - easeOver(t, PLYO_AIR[1], 0.85);
+    // The shoulders go up a little further than the hands.
+    return plyoAt.at(plyoAt.bottom + (plyoAt.top - plyoAt.bottom) * up - 7 * plyoHeight(t), 0, PLYO_LIFT * plyoHeight(t));
+  }),
+  cycle: true,
+  lift: Array.from({ length: PLYO_STEPS + 1 }, (_, i) => PLYO_LIFT * plyoHeight(i / PLYO_STEPS)),
+  cues: [
+    { says: "Set your hands slightly wider than your shoulders, your body straight from head to heels.", source: SL_CLAP_PUSH_UP, check: (s) => handsBetween(20, 30)(s) ?? bodyLine(s) },
+    { says: "Lower until your chest is just above the floor.", source: SL_CLAP_PUSH_UP, check: chestDown(9) },
+    { says: "Push up hard enough for your hands to leave the floor.", source: NASM_PLYO_PUSH_UP },
+    { says: "Land softly with your elbows bent, and go straight into the next one.", source: NASM_PLYO_PUSH_UP, check: (s, t) => (t === 0.6 && elbowBend(s) < 20 ? "elbows straight after landing" : undefined) },
+    { says: "Don't let your hips sag as you push off or land.", source: NASM_PLYO_PUSH_UP },
+    { says: "Stop the set before you're too tired to land with control.", source: NASM_PLYO_PUSH_UP },
+  ],
+};
+
+// Medicine ball chest pass: against a wall, the ball out and back while the arms stay long.
+const PASS_LEGS: LegPlant = { ankle: [14, BODY.ankle, 0], pole: [0.15, 0, 1] };
+const PASS_WALL = 150; // about 5 feet
+const passPose = (torso: number, hipY: number, arms: ArmPlace): Pose => ({ torso, head: 0, hip: [0, hipY, -3], arms, legs: PASS_LEGS });
+const PASS_ELBOWS: V = [0.8, -0.8, -0.3];
+const passLoad = passPose(4, 85, { hand: [13, 34, 25], pole: PASS_ELBOWS });
+const passOut = passPose(8, 87.5, { hand: [11, 42, 60.6], pole: PASS_ELBOWS });
+const passBack = lowerBar(passOut, passOut.arms as ArmPlace, passLoad.arms as ArmPlace, 4).map((p, i) => ({ ...mix(passOut, passLoad, i / 4), arms: p.arms }));
+const chestPass: Demo = {
+  ...fromKeys([...reversed(passBack), ...Array<Pose>(3).fill(passOut), ...passBack, ...Array<Pose>(4).fill(passLoad)]),
+  cycle: true,
+  flight: { from: 1 / 4, to: 1 / 2, at: (() => {
+    const s = bodyOf(passOut);
+    return [s.hip[0], 128, PASS_WALL - 12];
+  })() },
+  prop: "medicine-ball",
+  hands: "open",
+  gear: [{ kind: "wall", z: PASS_WALL + 4, height: 200 }],
+  palm: [
+    [-1, 0, 0.25],
+    [-1, 0, 0.25],
+  ],
+  cues: [
+    { says: "Face a wall from 3 to 6 feet away, feet about shoulder width apart and knees slightly bent.", source: SL_CHEST_PASS, check: (s) => (kneeBend(s) < 5 || kneeBend(s) > 45 ? `knees bent ${f1(kneeBend(s))}°` : undefined) },
+    {
+      says: "Hold the ball at your chest with both hands, elbows bent and about 45° out.",
+      source: ELITEFTS_CHEST_PASS,
+      check: (s, t) => (t === 0 ? (elbowBend(s) < 80 ? `elbows bent only ${f1(elbowBend(s))}°` : elbowsBetween(0, 25, 60)(s, t)) : undefined),
+    },
+    { says: "Brace your stomach and keep your back straight.", source: SL_CHEST_PASS },
+    { says: "Push the ball hard from your chest until your arms are straight, and let it go at the wall.", source: SL_CHEST_PASS, check: (s, t) => (t === 0.4 ? straightArms(s) : undefined) },
+    { says: "Catch it as it bounces back, bring it to your chest and go again.", source: ELITEFTS_CHEST_PASS },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -5530,6 +5616,10 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Band Crossover": bandCrossover,
     "Svend Press": svendPress,
   },
+  "chest-plyo-throws": {
+    "Plyo Push-Up": plyoPushUp,
+    "Medicine Ball Chest Pass": chestPass,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -5553,6 +5643,8 @@ export const STEPS_ONLY: Record<string, string> = {
   "Swimming (Butterfly)": "swimming",
   "Swimming (Freestyle)": "swimming",
   "Kickboard Swimming": "swimming",
+  "Push-Up to Side Plank": "two exercises in one, each with its own demo",
+  "Medicine Ball Chest Push (Single Response)": "uncommon, and a throw and a fall in one",
   "Heavy Bag Thrust": "obscure, or a variation of a simpler move",
   "Bodyweight Fly": "obscure, or a variation of a simpler move",
   "Drop Push": "obscure, or a variation of a simpler move",

@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import type { Quaternion } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
-import { DEMOS, type Demo } from "./demos";
-import { hidesFromBehind, oneGrip, poser, type Moment } from "./mannequin";
+import { DEMOS, momentAt, type Demo } from "./demos";
+import { hidesFromBehind, hidesFromFront, oneGrip, poser, type Moment } from "./mannequin";
 import { LOOP_MS, len, progress, sub } from "./pose3d";
 
 const FRAMES = 100;
@@ -58,7 +58,10 @@ describe("demo motion", () => {
   });
 
   it.each(entries.filter(([, d]) => d.hold))("%s: neither hand slides on what it holds", (_, demo) => {
-    const { moments } = frames(demo);
+    // Pushed up off the floor, the hands are free; they come down where they were.
+    const inAir = (i: number) => !!demo.lift && momentAt(demo.lift, i / FRAMES) > 0;
+    const moments = frames(demo).moments.filter((_, i) => !inAir(i));
+    expect(moments.length).toBeGreaterThan(FRAMES / 2);
     for (const hand of [0, 1] as const) {
       if (hand && demo.oneHand) continue; // free
       const slide = Math.max(...moments.map((m) => len(sub(m.grips[hand], moments[0]!.grips[hand]))));
@@ -109,6 +112,13 @@ describe("demo motion", () => {
   it("keeps the feet together while hanging", () => {
     for (const name of offFloor())
       for (const m of frames(DEMOS[name]!).moments) expect(len(sub(m.ankles[0], m.ankles[1])), name).toBeLessThan(TOGETHER);
+  });
+});
+
+describe("the front view", () => {
+  it("fades a wall the figure faces, not one behind it or up at a target", () => {
+    expect(hidesFromFront(DEMOS["Medicine Ball Chest Pass"]!)).toBe(true);
+    for (const name of ["Wall Sit", "Wall Ball"]) expect(hidesFromFront(DEMOS[name]!), name).toBe(false);
   });
 });
 
