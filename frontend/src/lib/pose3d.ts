@@ -92,7 +92,22 @@ export interface Pose {
   /** The torso turned about the vertical, in degrees after the lean and roll: positive turns
    * the chest to the figure's left. Arms and angle-set legs turn with it; planted feet stay. */
   twist?: number;
+  /** The spine's own bend, from none at the pelvis to all of it at the shoulders, in degrees. `torso`,
+   * `roll` and `twist` then place the pelvis, and hands placed in the torso's frame go with the
+   * chest. `curl` rounds it forward (a crunch), `bend` tips the chest to the figure's left (a side
+   * bend) and `wring` turns it to the left (a Russian twist). */
+  curl?: number;
+  bend?: number;
+  wring?: number;
 }
+/** The model's spine bones from the pelvis up: how long each is, as a share of the torso, and how
+ * much of the spine's bend it takes. */
+const SPINE = [
+  { long: 0.2, bent: 0 },
+  { long: 0.31, bent: 1 / 3 },
+  { long: 0.235, bent: 2 / 3 },
+  { long: 0.255, bent: 1 },
+];
 /** How far the toes turn out. */
 export const TOE_OUT = 8;
 
@@ -144,8 +159,11 @@ export interface Skeleton {
   chest: V;
   neck: V;
   head: V;
-  /** The torso's own axes: across (to the figure's left), up the spine, and forward. */
+  /** The torso's own axes: across (to the figure's left), up the spine, and forward. With a bent
+   * spine, the chest's. */
   axes: { x: V; y: V; z: V };
+  /** A bent spine's bones from the pelvis up: which way each runs and faces. */
+  spine?: { y: V; z: V }[];
   arms: Limb[]; // left, right
   legs: Limb[]; // left, right
   /** Bone directions for the model, by its bone names. */
@@ -174,8 +192,15 @@ export function skeleton(p: Pose): Skeleton {
   // A torso-frame direction in the figure's frame: the lean, then the roll, then the twist.
   const turn = (v: V) => rot(rot(rot(v, X, p.torso), [0, 0, 1], -(p.roll ?? 0)), [0, 1, 0], p.twist ?? 0);
   const tilt = (v: V) => add(hip, turn(v)); // a torso-frame point in the figure's frame
-  const axes = { x: turn(X), y: turn([0, 1, 0]), z: turn([0, 0, 1]) };
-  const chest = add(hip, mul(axes.y, B.torso));
+  // The same for the part of the spine that takes `k` of its bend.
+  const spineTurn = (v: V, k: number) =>
+    turn(rot(rot(rot(v, [0, 1, 0], (p.wring ?? 0) * k), [0, 0, 1], -(p.bend ?? 0) * k), X, (p.curl ?? 0) * k));
+  const chestTurn = (v: V) => spineTurn(v, 1);
+  const axes = { x: chestTurn(X), y: chestTurn([0, 1, 0]), z: chestTurn([0, 0, 1]) };
+  const bent = !!(p.curl || p.bend || p.wring);
+  const chest = bent ? SPINE.reduce((at, b) => add(at, mul(spineTurn([0, 1, 0], b.bent), B.torso * b.long)), hip) : add(hip, mul(axes.y, B.torso));
+  // Where the hip would be if the spine were straight below the chest: what hands are placed from.
+  const chestTilt = (v: V) => add(add(chest, mul(axes.y, -B.torso)), chestTurn(v));
   const headDir = rot(axes.y, axes.x, p.head);
   const neck = add(chest, mul(headDir, B.neck));
   const head = add(neck, mul(headDir, B.head));
@@ -183,7 +208,7 @@ export function skeleton(p: Pose): Skeleton {
 
   const arms = ([1, -1] as const).map((s): Limb => {
     const k = s === 1 ? "L" : "R";
-    const root = tilt([s * B.shoulderSpan, B.torso - B.shoulderDrop + (p.shrug ?? 0), 0]);
+    const root = chestTilt([s * B.shoulderSpan, B.torso - B.shoulderDrop + (p.shrug ?? 0), 0]);
     let U: V;
     let F: V;
     const spec = s === 1 ? p.arms : (p.armsR ?? p.arms);
@@ -191,8 +216,8 @@ export function skeleton(p: Pose): Skeleton {
       // Two-bone reach: the hand goes to the placement (or as near as the arm reaches), the
       // elbow bends toward the pole.
       const a = spec;
-      const target = tilt([s * a.hand[0], a.hand[1], a.hand[2]]);
-      const pole = turn([s * a.pole[0], a.pole[1], a.pole[2]]);
+      const target = chestTilt([s * a.hand[0], a.hand[1], a.hand[2]]);
+      const pole = chestTurn([s * a.pole[0], a.pole[1], a.pole[2]]);
       const r = reach(root, target, pole, B.upperArm, B.forearm + B.hand / 2);
       U = norm(sub(r.mid, root));
       F = norm(sub(r.end, r.mid));
@@ -206,8 +231,8 @@ export function skeleton(p: Pose): Skeleton {
       up = rot(up, [-1, 0, 0], a.flex);
       hinge = rot(hinge, [-1, 0, 0], a.flex);
       hinge = rot(hinge, up, s * a.turn);
-      U = turn(up);
-      F = turn(rot(up, hinge, a.elbow));
+      U = chestTurn(up);
+      F = chestTurn(rot(up, hinge, a.elbow));
     }
     dirs[`upper_arm.${k}`] = U;
     dirs[`forearm.${k}`] = F;
@@ -276,7 +301,8 @@ export function skeleton(p: Pose): Skeleton {
     return { side: s, root, mid, end, tip, heel: add(end, mul(Fo, -B.heel)), pitch, planted: flatFoot !== undefined, ahead: flatFoot };
   });
 
-  return { hip, chest, neck, head, axes, arms, legs, dirs, shrug: p.shrug ?? 0 };
+  const spine = bent ? SPINE.map((b) => ({ y: spineTurn([0, 1, 0], b.bent), z: spineTurn([0, 0, 1], b.bent) })) : undefined;
+  return { hip, chest, neck, head, axes, ...(spine ? { spine } : {}), arms, legs, dirs, shrug: p.shrug ?? 0 };
 }
 
 /** The same skeleton moved so its left ankle stands at the ankle's height over the origin
@@ -347,6 +373,9 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
     ...(a.shrug !== undefined || b.shrug !== undefined ? { shrug: lerp(a.shrug ?? 0, b.shrug ?? 0, t) } : {}),
     ...(a.roll !== undefined || b.roll !== undefined ? { roll: lerp(a.roll ?? 0, b.roll ?? 0, t) } : {}),
     ...(a.twist !== undefined || b.twist !== undefined ? { twist: lerp(a.twist ?? 0, b.twist ?? 0, t) } : {}),
+    ...(a.curl !== undefined || b.curl !== undefined ? { curl: lerp(a.curl ?? 0, b.curl ?? 0, t) } : {}),
+    ...(a.bend !== undefined || b.bend !== undefined ? { bend: lerp(a.bend ?? 0, b.bend ?? 0, t) } : {}),
+    ...(a.wring !== undefined || b.wring !== undefined ? { wring: lerp(a.wring ?? 0, b.wring ?? 0, t) } : {}),
   };
 }
 

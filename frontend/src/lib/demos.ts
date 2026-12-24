@@ -85,8 +85,9 @@ export interface Demo {
   prop: Prop;
   gear?: Gear[];
   /** On the floor: lying, kneeling or resting on forearms and toes. The lowest point of the
-   * body rests on the floor instead of the left foot standing on it. */
-  ground?: boolean;
+   * body rests on the floor instead of the left foot standing on it. "hips": and the hips keep their
+   * place over it, for a move that lifts the feet. "chest": the shoulders do, as the hips roll up. */
+  ground?: boolean | "hips" | "chest";
   /** A loop that runs start to end and round again (a walk in place), not out and back; the end
    * repeats the start. With `ground`, the hips keep their place and the feet move under them. */
   cycle?: boolean;
@@ -122,8 +123,9 @@ export interface Demo {
   /** On a machine (leg press, leg extension, calf raise): every keyframe gives `hip`, and the
    * poses share one frame, y 0 the floor and x, z measured from where the start's left ankle is.
    * Hips and feet go where the poses put them, instead of the left foot standing on the floor.
-   * Gear is placed in the same frame (`inFrame`). */
-  frame?: "pose";
+   * Gear is placed in the same frame (`inFrame`). "hips": the hips hold the body there rather than
+   * the left ankle, for legs that swing free. */
+  frame?: "pose" | "hips";
   /** Which way the left palm faces at the start and end, in the figure's frame (X its left,
    * Y up, Z forward); the right hand mirrors it. Fingers close around the bar or handle. A palm that
    * turns right round needs a middle one too, saying which way round it goes. */
@@ -2981,10 +2983,10 @@ const hipBendOff = (s: Skeleton) => {
   const l = s.legs[0]!;
   return deg(mul(s.axes.y, -1), sub(l.end, l.root));
 };
-/** The torso-frame point of a figure-frame point, for any lean, roll and twist. */
+/** The torso-frame point of a figure-frame point, for any lean, roll, twist and bend of the spine. */
 const intoTorso = (p: Pose, w: V): V => {
   const s = skeleton(p);
-  const d = sub(w, s.hip);
+  const d = sub(w, add(s.chest, mul(s.axes.y, -BODY.torso)));
   return [dot(d, s.axes.x), dot(d, s.axes.y), dot(d, s.axes.z)];
 };
 /** The right arm's own frame mirrors x: a point for the right hand, given in the left's. */
@@ -6219,6 +6221,429 @@ const smithRow: Demo = {
   ],
 };
 
+// --- Core: imported floor and bench work ----------------------------------------------------------
+
+const SL_CRUNCH = "StrengthLog, Crunch: https://www.strengthlog.com/crunch/";
+const PUREGYM_CRUNCH = "PureGym, Crunches: https://www.puregym.com/exercises/abs/crunches/";
+const SL_BICYCLE = "StrengthLog, Bicycle Crunch: https://www.strengthlog.com/bicycle-crunch/";
+const BARBEND_HEEL_TOUCH = "BarBend, Heel Touches: https://barbend.com/heel-touches";
+const FV_CROSS_BODY = "Fitness Volt, Cross-Body Crunch: https://fitnessvolt.com/cross-body-crunch/";
+const SL_OBLIQUE_CRUNCH = "StrengthLog, Oblique Crunch: https://www.strengthlog.com/oblique-crunch/";
+const FV_DECLINE_CRUNCH = "Fitness Volt, Decline Crunch: https://fitnessvolt.com/decline-crunch/";
+const CATALYST_DECLINE_CRUNCH = "Catalyst Athletics, Decline Crunch: https://catalystathletics.com/exercise/704/Decline-Crunch/";
+const FV_TUCK_CRUNCH = "Fitness Volt, Tuck Crunch: https://fitnessvolt.com/tuck-crunch/";
+const BARBEND_REVERSE_CRUNCH = "BarBend, Reverse Crunch: https://barbend.com/reverse-crunch/";
+const SL_DEAD_BUG = "StrengthLog, Dead Bug: https://www.strengthlog.com/dead-bugs/";
+const SL_LYING_LEG_RAISE = "StrengthLog, Lying Leg Raise: https://www.strengthlog.com/lying-leg-raise/";
+const JEFIT_LEG_PULL_IN = "Jefit, Seated Bench Leg Pull-In: https://www.jefit.com/exercises/342/seated-bench-leg-pull-in";
+const SL_JACKKNIFE = "StrengthLog, Jackknife Sit-Up: https://www.strengthlog.com/jackknife-sit-up/";
+const FV_SIDE_JACKKNIFE = "Fitness Volt, Side Jackknife: https://fitnessvolt.com/side-jackknife/";
+const SL_CORE_TWIST = "StrengthLog, Core Twist: https://www.strengthlog.com/core-twist/";
+const PUREGYM_RUSSIAN_TWIST = "PureGym, Russian Twists: https://www.puregym.com/exercises/abs/russian-twists/";
+
+/** Flat on the back. */
+const SUPINE = -88;
+/** Open hands beside the head, elbows out. */
+const BY_HEAD: ArmPlace = { hand: [16, 60, 5], pole: [0.7, -1, 0.5] };
+const BY_HEAD_PALM: [V, V] = [
+  [-0.9, -0.4, 0],
+  [-0.9, -0.4, 0],
+];
+/** How far the chest is lifted from lying flat. */
+const chestUp = (s: Skeleton) => 90 - leanOf(s);
+const curlsUp = (lo: number, hi = 70) => (s: Skeleton, t: number) => (t === 1 && (chestUp(s) < lo || chestUp(s) > hi) ? `chest lifted ${f1(chestUp(s))}°` : undefined);
+/** The lower back's bones stay level. */
+const lowBackDown = (s: Skeleton) => {
+  const y = (s.spine?.[0] ?? s.axes).y;
+  return y[1] > 0.12 ? "lower back off the floor" : undefined;
+};
+const kneesAbout = (lo: number, hi: number) => (s: Skeleton) => (kneeBend(s) < lo || kneeBend(s) > hi ? `knees bent ${f1(kneeBend(s))}°` : undefined);
+/** Lying with the feet flat on the floor. */
+const kneesUp = (p: Partial<Pose>): Pose => ({ torso: SUPINE, head: 0, hip: [0, 4.5, 0], legs: SIT_UP_LEGS, arms: BY_HEAD, ...p });
+/** From one elbow to the knee on the other side. */
+const elbowToKnee = (s: Skeleton, elbow: 0 | 1) => len(sub(s.arms[elbow]!.mid, s.legs[1 - elbow]!.mid));
+
+const crunchHands: ArmPlace = { hand: [7, 34, 21], pole: [1, -0.6, -0.1] };
+const crunch: Demo = {
+  start: kneesUp({ arms: crunchHands }),
+  end: kneesUp({ arms: crunchHands, curl: 42, head: 6 }),
+  prop: "none",
+  ground: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Lie on your back with your knees bent to about 90°, hands in front of your chest.", source: SL_CRUNCH, check: kneesAbout(70, 110) },
+    { says: "Lift your upper body by bending forward with your abs, as far as you can.", source: SL_CRUNCH, check: curlsUp(30) },
+    { says: "Keep your lower back on the floor.", source: SL_CRUNCH, check: lowBackDown },
+    { says: "Pause briefly at the top, then lower slowly.", source: PUREGYM_CRUNCH },
+    { says: "Keep your neck in line with your back.", source: PUREGYM_CRUNCH },
+  ],
+};
+
+// Bicycle crunch: one side to the other and back, the shoulders up the whole time.
+const BIKE_IN = { flex: 122, abd: 3, knee: 100, ankle: 15 };
+const BIKE_OUT = { flex: 26, abd: 0, knee: 8, ankle: 25 };
+const bicycleAt = (left: boolean): Pose => ({ torso: SUPINE, head: 8, curl: 40, wring: left ? 47 : -47, hip: [0, 10, 0], arms: BY_HEAD, legs: left ? BIKE_IN : BIKE_OUT, legsR: left ? BIKE_OUT : BIKE_IN });
+const bicycleCrunch: Demo = {
+  start: bicycleAt(true),
+  end: bicycleAt(false),
+  prop: "none",
+  ground: "hips",
+  hands: "open",
+  palm: BY_HEAD_PALM,
+  cues: [
+    { says: "Lie on your back with your hands behind your head and your legs raised, knees bent.", source: SL_BICYCLE },
+    { says: "Lift your head and shoulders with your core.", source: SL_BICYCLE, check: (s) => (chestUp(s) < 20 ? `chest lifted only ${f1(chestUp(s))}°` : undefined) },
+    {
+      says: "Straighten one leg as you turn to bring the elbow on that side toward the other knee.",
+      source: SL_BICYCLE,
+      check: (s, t) => {
+        if (t !== 0 && t !== 1) return undefined;
+        const d = elbowToKnee(s, t === 0 ? 1 : 0);
+        return d > 22 ? `elbow ${f1(d)} from the knee` : undefined;
+      },
+    },
+    { says: "Swap sides in a pedalling motion, controlled and steady.", source: SL_BICYCLE },
+  ],
+};
+
+// Heel touch: shoulders lifted, bending from side to side, each hand to its own heel.
+const HEEL_LEGS: LegPlant = { ankle: [19, BODY.ankle, 29], pole: [0.1, 1, 0.3] };
+const heelTouchAt = (left: boolean): Pose => {
+  const base = kneesUp({ curl: 30, head: 8, bend: left ? 26 : -26, legs: HEEL_LEGS, arms: ARMS_LATER });
+  const reachOut = (side: 0 | 1): ArmPlace => {
+    const x = side ? -1 : 1;
+    const at = intoTorso(base, (side === 0) === left ? [x * 28, 7, 19] : [x * 38, 8, -3]);
+    return { hand: side ? mirrorX(at) : at, pole: [1, 0, -0.4] };
+  };
+  return { ...base, arms: reachOut(0), armsR: reachOut(1) };
+};
+const heelTouch: Demo = {
+  start: heelTouchAt(true),
+  end: heelTouchAt(false),
+  prop: "none",
+  ground: true,
+  hands: "open",
+  palm: [
+    [-0.7, 0, -0.7],
+    [-0.7, 0, -0.7],
+  ],
+  cues: [
+    { says: "Lie on your back with your feet flat and your knees bent.", source: BARBEND_HEEL_TOUCH, check: (s) => (kneeBend(s) < 80 ? `knees bent only ${f1(kneeBend(s))}°` : undefined) },
+    { says: "Lift your head, shoulders and upper back, your chin gently tucked.", source: BARBEND_HEEL_TOUCH, check: (s) => (chestUp(s) < 15 ? `chest lifted only ${f1(chestUp(s))}°` : undefined) },
+    {
+      says: "Bend to one side to touch that heel, come back to the middle, and go to the other side.",
+      source: BARBEND_HEEL_TOUCH,
+      check: (s, t) => {
+        if (t !== 0 && t !== 1) return undefined;
+        const d = len(sub(s.arms[t]!.tip, s.legs[t]!.heel!));
+        return d > 14 ? `hand ${f1(d)} from the heel` : undefined;
+      },
+    },
+    { says: "Keep your lower back on the floor and move slowly.", source: BARBEND_HEEL_TOUCH, check: lowBackDown },
+  ],
+};
+
+// Cross-body crunch: the left elbow and the right knee meet over the stomach.
+const crossBody: Demo = {
+  start: kneesUp({ legsR: SIT_UP_LEGS }),
+  end: kneesUp({ curl: 46, wring: -42, head: 6, legsR: { ankle: [6, 46, 44], pole: [-0.1, 1, -0.2], pitch: -60 } }),
+  prop: "none",
+  ground: true,
+  hands: "open",
+  palm: BY_HEAD_PALM,
+  cues: [
+    { says: "Lie on your back, knees bent and feet flat, fingers lightly behind your ears and elbows out.", source: FV_CROSS_BODY, check: kneesAbout(70, 110) },
+    {
+      says: "Twist to bring one elbow and the opposite knee together above your navel.",
+      source: FV_CROSS_BODY,
+      check: (s, t) => (t === 1 && elbowToKnee(s, 0) > 20 ? `elbow ${f1(elbowToKnee(s, 0))} from the knee` : undefined),
+    },
+    { says: "Lower slowly, then switch sides.", source: FV_CROSS_BODY },
+    { says: "Don't pull on your head.", source: FV_CROSS_BODY },
+  ],
+};
+
+// Oblique crunch: up on a diagonal, both feet staying down.
+const obliqueCrunch: Demo = {
+  start: kneesUp({}),
+  end: kneesUp({ curl: 40, wring: -32, head: 6 }),
+  prop: "none",
+  ground: true,
+  hands: "open",
+  palm: BY_HEAD_PALM,
+  cues: [
+    { says: "Lie on your back with your hands at the sides of your head and your knees bent to about 90°.", source: SL_OBLIQUE_CRUNCH, check: kneesAbout(70, 110) },
+    {
+      says: "Lift your upper body on a diagonal, one elbow and shoulder moving toward the opposite knee.",
+      source: SL_OBLIQUE_CRUNCH,
+      check: (s, t) => (t === 1 ? (curlsUp(20)(s, t) ?? (s.arms[0]!.mid[0] - s.hip[0] > 32 ? "elbow not coming across" : undefined)) : undefined),
+    },
+    { says: "Bend as far as you can, then lower back down.", source: SL_OBLIQUE_CRUNCH },
+    { says: "Do the same number of reps on each side.", source: SL_OBLIQUE_CRUNCH },
+  ],
+};
+
+const declineCrunchStart: Pose = { ...declineStart, arms: BY_HEAD, curl: 8 };
+const declineCrunch: Demo = {
+  start: declineCrunchStart,
+  end: { ...declineCrunchStart, curl: 42, head: 6 },
+  prop: "none",
+  hands: "open",
+  raise: DECLINE_RAISE,
+  gear: [...backPad(declineStart, -0.45, 1.25, DECLINE_RAISE + 3), ...shinRoller(declineStart, DECLINE_RAISE)],
+  palm: BY_HEAD_PALM,
+  cues: [
+    { says: "Hook your feet under the rollers and lie back, your hands lightly behind your ears.", source: FV_DECLINE_CRUNCH, check: (s, t) => (t === 0 && s.axes.y[1] > 0 ? "not lying back" : undefined) },
+    { says: "Curl your upper body up as high as your abs can take it, without sitting all the way up.", source: FV_DECLINE_CRUNCH, check: curlsUp(15, 40) },
+    { says: "Press your lower back into the bench: don't hinge at your hips.", source: CATALYST_DECLINE_CRUNCH, check: lowBackDown },
+    { says: "Lower slowly, keeping your shoulders just off the bench between reps.", source: FV_DECLINE_CRUNCH },
+    { says: "Don't pull on your neck.", source: FV_DECLINE_CRUNCH },
+  ],
+};
+
+// Tuck crunch: thighs upright and shins level the whole time.
+const tuckAt = (curl: number, head: number): Pose => ({
+  torso: SUPINE,
+  head,
+  curl,
+  hip: [0, 10, 0],
+  legs: { flex: 92, abd: -1, knee: 90, ankle: 10 },
+  arms: BY_HEAD,
+});
+const tuckCrunch: Demo = {
+  start: tuckAt(0, 0),
+  end: tuckAt(42, 6),
+  prop: "none",
+  ground: "hips",
+  hands: "open",
+  palm: BY_HEAD_PALM,
+  cues: [
+    { says: "Lie on your back with your knees over your hips, bent to 90°. Cross your arms on your chest or put your fingers behind your head.", source: FV_TUCK_CRUNCH, check: kneesAbout(80, 100) },
+    { says: "Curl your upper body toward your knees, breathing out.", source: FV_TUCK_CRUNCH, check: curlsUp(30) },
+    { says: "Keep your legs still and your lower back on the floor.", source: FV_TUCK_CRUNCH, check: lowBackDown },
+    { says: "Lower your shoulders slowly. Don't pull on your neck.", source: FV_TUCK_CRUNCH },
+  ],
+};
+
+// Reverse crunch: the upper back stays down while the lower back rolls up off the floor.
+const reverseCrunchAt = (roll: number): Pose => {
+  const base: Pose = { torso: SUPINE - roll, curl: roll, head: 0, hip: [0, 0, 0], legs: { flex: 92 + roll * 0.25, abd: 0, knee: 90, ankle: 10 }, arms: ARMS_LATER };
+  const at = { ...base, hip: sub([0, 9.5 + BODY.torso * Math.cos((SUPINE * Math.PI) / 180), -50], skeleton(base).chest) };
+  return { ...at, arms: { hand: intoTorso(at, [28, 4, 4]), pole: [1, 0, -0.3] } };
+};
+const reverseCrunch: Demo = {
+  ...fromKeys([0, 10, 20, 30, 40].map(reverseCrunchAt)),
+  prop: "none",
+  ground: "chest",
+  hands: "flat",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Lie flat with your arms at your sides, palms pressed down.", source: BARBEND_REVERSE_CRUNCH, check: (s) => (chestUp(s) > 6 ? `chest lifted ${f1(chestUp(s))}°` : undefined) },
+    { says: "Lift your legs with your knees bent to 90°, and keep that bend the whole time.", source: BARBEND_REVERSE_CRUNCH, check: kneesAbout(80, 100) },
+    { says: "Crunch your abs to roll your lower back off the floor, bringing your knees to your chest.", source: BARBEND_REVERSE_CRUNCH, check: (s, t) => (t === 1 && s.hip[1] < s.chest[1] + 4 ? "hips not off the floor" : undefined) },
+    { says: "Curl with your abs, not your legs.", source: BARBEND_REVERSE_CRUNCH },
+    { says: "Lower your back to the floor bit by bit.", source: BARBEND_REVERSE_CRUNCH },
+  ],
+};
+
+// Dead bug: one leg and the opposite arm reach away, then the others.
+const BUG_ARM: ArmPlace = reachAlong([0, 0, 1], [1, -0.4, 0], 61.1);
+const BUG_ARM_BACK: ArmPlace = reachAlong([0.05, 1, 0.12], [1, 0, 0.6], 61.1);
+const BUG_LEG = { flex: 92, abd: 0, knee: 90, ankle: 0 };
+const BUG_LEG_OUT = { flex: 14, abd: 0, knee: 4, ankle: 10 };
+const bugAt = (o: Partial<Pose> = {}): Pose => ({ torso: SUPINE, head: 0, hip: [0, 10, 0], arms: BUG_ARM, armsR: BUG_ARM, legs: BUG_LEG, legsR: BUG_LEG, ...o });
+const deadBug: Demo = {
+  ...fromKeys([bugAt(), bugAt({ arms: BUG_ARM_BACK, legsR: BUG_LEG_OUT }), bugAt(), bugAt({ armsR: BUG_ARM_BACK, legs: BUG_LEG_OUT }), bugAt()]),
+  cycle: true,
+  prop: "none",
+  ground: true,
+  hands: "open",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Lie on your back with your arms straight up and your knees over your hips, bent to 90°.",
+      source: SL_DEAD_BUG,
+      check: (s, t) => (t === 0 ? (kneesAbout(80, 100)(s) ?? straightArms(s)) : undefined),
+    },
+    {
+      says: "Straighten one leg toward the floor and lower the opposite arm overhead, as far as you can.",
+      source: SL_DEAD_BUG,
+      check: (s) => {
+        // Whenever a leg is out straight, it's the other side's arm that is back.
+        const out = s.legs.findIndex((l) => l.end[2] - s.hip[2] > 75);
+        if (out < 0) return undefined;
+        return s.arms[1 - out]!.tip[2] > s.arms[out]!.tip[2] - 35 ? "the arm on the leg's own side is back" : undefined;
+      },
+    },
+    { says: "Keep your lower back on the floor.", source: SL_DEAD_BUG, check: lowBackDown },
+    { says: "Come back to the start, then switch sides.", source: SL_DEAD_BUG },
+  ],
+};
+
+// Lying leg raise on a bench: the hips at its end, hands holding its sides.
+const BENCH_LIE_HIP: V = [0, 53, 0];
+const benchLegRaiseAt = (flex: number): Pose => {
+  const p: Pose = { torso: SUPINE, head: 0, hip: BENCH_LIE_HIP, legs: { flex, abd: -2, knee: 6, ankle: 20 }, arms: ARMS_LATER };
+  return { ...p, arms: { hand: intoTorso(p, [17.5, 42, 6]), pole: [1, 0, -0.5] } };
+};
+const benchLegRaiseStart = benchLegRaiseAt(2);
+const benchUnder = (p: Pose, top: number, from: number, to: number): Gear => {
+  const at = inFrame(p)([0, top, (from + to) / 2]);
+  return { kind: "bench", top: at, size: [28, to - from] };
+};
+const benchLegRaise: Demo = {
+  start: benchLegRaiseStart,
+  end: benchLegRaiseAt(90),
+  prop: "none",
+  frame: "hips",
+  gear: [benchUnder(benchLegRaiseStart, 40.5, -82, 9)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Lie on your back with your legs straight. On a bench, hold its sides by your hips.", source: SL_LYING_LEG_RAISE, check: (s) => (kneeBend(s) > 20 ? `knees bent ${f1(kneeBend(s))}°` : undefined) },
+    {
+      says: "Lift your legs, keeping them straight, until they point straight up.",
+      source: SL_LYING_LEG_RAISE,
+      check: (s, t) => (t === 1 && deg(sub(s.legs[0]!.end, s.legs[0]!.root), [0, 1, 0]) > 12 ? "legs not upright at the top" : undefined),
+    },
+    { says: "Lower them again with control.", source: SL_LYING_LEG_RAISE },
+    { says: "Bend your knees slightly to make it easier.", source: SL_LYING_LEG_RAISE },
+  ],
+};
+
+// Leg pull-in: from long legs just off the floor to the knees over the chest, shins level.
+const pullInAt = (k: number): Pose => ({ torso: SUPINE, head: 0, hip: [0, 10, 0], legs: { flex: 8 + 102 * k, abd: 0, knee: 5 + 105 * k, ankle: 15 }, arms: { hand: [27, -13, -5], pole: [1, 0, -0.3] } });
+const legPullIn: Demo = {
+  start: pullInAt(0),
+  end: pullInAt(1),
+  prop: "none",
+  ground: "hips",
+  hands: "flat",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Lie on your back with your legs straight and your arms at your sides.", source: SL_LYING_LEG_RAISE, check: (s, t) => (t === 0 ? kneesAbout(0, 15)(s) : undefined) },
+    { says: "Pull your knees toward your chest, breathing out.", source: JEFIT_LEG_PULL_IN, check: (s, t) => (t === 1 && s.legs[0]!.mid[2] > s.hip[2] ? "knees not over the stomach" : undefined) },
+    { says: "Squeeze your abs and hold, then straighten your legs again.", source: JEFIT_LEG_PULL_IN },
+  ],
+};
+
+// The same sitting on the end of a bench, leaning back on the hands.
+const benchPullInAt = (k: number): Pose => {
+  const p: Pose = { torso: -42 + 10 * k, curl: 6 + 16 * k, head: 8, hip: BENCH_LIE_HIP, legs: { flex: 42 + 82 * k, abd: 0, knee: 8 + 107 * k, ankle: 15 }, arms: ARMS_LATER };
+  return { ...p, arms: { hand: intoTorso(p, [17.5, 36.5, -26 + 4 * k]), pole: [0.3, 0.67, -0.74] } };
+};
+const benchPullIn: Demo = {
+  ...fromKeys([0, 0.25, 0.5, 0.75, 1].map(benchPullInAt)),
+  prop: "none",
+  frame: "hips",
+  gear: [benchUnder(benchPullInAt(0), 42, -75, 9)],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Sit at the end of a bench with your legs out in front of you, leaning back.", source: JEFIT_LEG_PULL_IN, check: (s, t) => (t === 0 && (s.axes.y[2] > -0.3 || kneeBend(s) > 15) ? "not leaning back with long legs" : undefined) },
+    { says: "Pull your knees in until they reach chest height, breathing out.", source: JEFIT_LEG_PULL_IN, check: (s, t) => (t === 1 && s.legs[0]!.mid[1] - s.hip[1] < 24 ? `knees only ${f1(s.legs[0]!.mid[1] - s.hip[1])} above the hips` : undefined) },
+    { says: "Squeeze your abs and hold, then straighten your legs again.", source: JEFIT_LEG_PULL_IN },
+  ],
+};
+
+// Jackknife sit-up: legs and upper body fold up together into a V, the hands to the feet.
+const jackUp = (() => {
+  const p: Pose = { torso: -50, curl: 26, head: 4, hip: [0, 10, 0], legs: { flex: 86, abd: -1, knee: 5, ankle: 30 }, arms: ARMS_LATER };
+  const elev = (38 * Math.PI) / 180;
+  const s = skeleton(p);
+  const to = add(s.arms[0]!.root, mul([-0.06, Math.sin(elev), Math.cos(elev)], 60));
+  return { ...p, arms: { hand: intoTorso(p, to), pole: [1, -0.6, 0] as V } };
+})();
+const jackknife: Demo = {
+  start: { torso: SUPINE, curl: 0, head: 0, hip: [0, 10, 0], legs: { flex: 6, abd: -1, knee: 5, ankle: 30 }, arms: reachAlong([-0.02, 1, 0.1], [1, 0, 0.6], 61.1) },
+  end: jackUp,
+  prop: "none",
+  ground: "hips",
+  hands: "open",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Lie on your back with your legs straight and your arms stretched out overhead.", source: SL_JACKKNIFE, check: (s, t) => (kneeBend(s) > 15 ? `knees bent ${f1(kneeBend(s))}°` : t === 0 ? straightArms(s) : undefined) },
+    {
+      says: "Lift your legs and upper body together into a V, your hands reaching for your feet.",
+      source: SL_JACKKNIFE,
+      check: (s, t) => (t === 1 && (chestUp(s) < 45 || s.legs[0]!.end[1] < s.hip[1] + 45) ? "not folded into a V" : undefined),
+    },
+    { says: "Pause, then lower with control without letting your feet or arms touch the floor.", source: SL_JACKKNIFE },
+  ],
+};
+
+// Side jackknife: on the left side, the shoulders and the top leg folding up toward each other.
+const sideJackAt = (k: number): Pose => {
+  const p: Pose = { torso: 0, roll: 90, bend: -27 * k, head: 0, hip: [0, 16, 0], legs: { flex: 0, abd: -2, knee: 4, ankle: 25 }, legsR: { flex: 0, abd: -2 + 34 * k, knee: 4, ankle: 25 }, arms: ARMS_LATER, armsR: { hand: [16, 61, 3], pole: [1, -0.5, -0.5] } };
+  return { ...p, arms: { hand: intoTorso(p, [44, 5, 52]), pole: [0, -1, 0] } };
+};
+const sideJackknife: Demo = {
+  ...fromKeys([0, 0.25, 0.5, 0.75, 1].map(sideJackAt)),
+  prop: "none",
+  ground: "hips",
+  hands: "open",
+  palm: [
+    [1, 0, 0],
+    [1, 0.3, 0],
+  ],
+  palmR: [-0.9, -0.4, 0],
+  cues: [
+    { says: "Lie on one side with your body straight, your hips and shoulders stacked.", source: FV_SIDE_JACKKNIFE },
+    { says: "Put your top hand to your temple with the elbow back, and your bottom arm out in front for balance.", source: FV_SIDE_JACKKNIFE },
+    {
+      says: "Lift your shoulders and your top leg toward each other, folding at the waist.",
+      source: FV_SIDE_JACKKNIFE,
+      check: (s, t) => (t === 1 && (s.chest[1] < s.hip[1] + 8 || s.legs[1]!.end[1] < s.hip[1] + 30) ? "shoulders or top leg not lifted" : undefined),
+    },
+    { says: "Lower slowly. Don't lean forward or back.", source: FV_SIDE_JACKKNIFE },
+    { says: "Do the same on the other side. To make it harder, lift both legs.", source: FV_SIDE_JACKKNIFE },
+  ],
+};
+
+// Russian twist: seated and leaning back, the shoulders turning over still hips.
+const russianAt = (wring: number): Pose => ({ torso: -36, curl: 12, head: 8, wring, hip: [0, 11, 0], legs: { ankle: [11, BODY.ankle, 50], pole: [0.1, 1, 0.3] }, arms: { hand: [2, 27, 45], pole: [1, -0.6, 0] } });
+const russianTwist: Demo = {
+  start: russianAt(42),
+  end: russianAt(-42),
+  prop: "none",
+  ground: true,
+  hands: "open",
+  // The palms stay together in front of the chest as it turns.
+  palm: [
+    [-0.74, 0, 0.67],
+    [-0.74, 0, -0.67],
+  ],
+  palmR: [
+    [-0.74, 0, -0.67],
+    [-0.74, 0, 0.67],
+  ],
+  cues: [
+    { says: "Sit with your knees bent and your feet on the floor or just above it, leaning slightly back with a straight back.", source: SL_CORE_TWIST, check: (s) => (s.axes.y[2] > -0.1 ? "not leaning back" : undefined) },
+    { says: "Turn your torso to one side, your hands moving toward that hip.", source: SL_CORE_TWIST, check: (s, t) => (t === 0 && s.axes.z[0] < 0.45 ? "chest not turned" : undefined) },
+    { says: "Come back through the middle and turn to the other side, keeping your hips still.", source: SL_CORE_TWIST, check: (s, t) => (t === 1 && s.axes.z[0] > -0.45 ? "chest not turned" : undefined) },
+    { says: "Lift your feet, or hold a weight, to make it harder.", source: PUREGYM_RUSSIAN_TWIST },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -6434,6 +6859,23 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Lying T-Bar Row": lyingTBarRow,
     "Smith Machine Bent-Over Row": smithRow,
   },
+  "core-floor": {
+    Crunch: crunch,
+    "Bicycle Crunch": bicycleCrunch,
+    "Alternating Heel Touch": heelTouch,
+    "Cross-Body Crunch": crossBody,
+    "Oblique Crunch": obliqueCrunch,
+    "Decline Crunch": declineCrunch,
+    "Tuck Crunch": tuckCrunch,
+    "Reverse Crunch": reverseCrunch,
+    "Dead Bug": deadBug,
+    "Flat Bench Lying Leg Raise": benchLegRaise,
+    "Leg Pull-In": legPullIn,
+    "Seated Flat Bench Leg Pull-In": benchPullIn,
+    "Jackknife Sit-Up": jackknife,
+    "Side Jackknife": sideJackknife,
+    "Russian Twist": russianTwist,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -6544,4 +6986,53 @@ export const STEPS_ONLY: Record<string, string> = {
   "Muscle-Up": "warned about: the shoulders, elbows and wrists",
   "Good Morning": "warned about: the lower back",
   "Stiff-Legged Good Morning": "warned about: the lower back",
+  // Core: common moves first (Grant, 2026-12-23).
+  "3/4 Sit-Up": "obscure, or close to one with a demo",
+  "Advanced Kettlebell Windmill": "obscure, or close to one with a demo",
+  "Barbell Rollout": "obscure, or close to one with a demo",
+  "Barbell Rollout from Bench": "obscure, or close to one with a demo",
+  "Barbell Side Bend": "obscure, or close to one with a demo",
+  "Bent-Knee Hip Raise": "obscure, or close to one with a demo",
+  "Bottoms-Up": "obscure, or close to one with a demo",
+  "Butt-Up": "obscure, or close to one with a demo",
+  "Cable Judo Flip": "obscure, or close to one with a demo",
+  "Cable Reverse Crunch": "obscure, or close to one with a demo",
+  "Cable Russian Twist": "obscure, or close to one with a demo",
+  "Cable Seated Crunch": "obscure, or close to one with a demo",
+  Cocoon: "obscure, or close to one with a demo",
+  "Crunch with Hands Overhead": "obscure, or close to one with a demo",
+  "Decline Oblique Crunch": "obscure, or close to one with a demo",
+  "Decline Reverse Crunch": "obscure, or close to one with a demo",
+  "Double Kettlebell Windmill": "obscure, or close to one with a demo",
+  "Elbow to Knee": "obscure, or close to one with a demo",
+  "Flat Bench Leg Pull-In": "obscure, or close to one with a demo",
+  "Floor Oblique Crunch": "obscure, or close to one with a demo",
+  "Frog Sit-Up": "obscure, or close to one with a demo",
+  "Janda Sit-Up": "obscure, or close to one with a demo",
+  "Kettlebell Figure 8": "obscure, or close to one with a demo",
+  "Kettlebell Pass Between the Legs": "obscure, or close to one with a demo",
+  "Kneeling Barbell Rollout": "obscure, or close to one with a demo",
+  "Kneeling Cable Crunch with Alternating Oblique Twists": "obscure, or close to one with a demo",
+  "Medicine Ball Crunch": "obscure, or close to one with a demo",
+  "Medicine Ball Full Twist": "obscure, or close to one with a demo",
+  "One-Arm High-Pulley Cable Side Bend": "obscure, or close to one with a demo",
+  "Otis-Up": "obscure, or close to one with a demo",
+  "Pallof Press with Rotation": "obscure, or close to one with a demo",
+  "Plate Twist": "obscure, or close to one with a demo",
+  "Rope Crunch": "obscure, or close to one with a demo",
+  "Seated Barbell Twist": "obscure, or close to one with a demo",
+  "Seated Leg Tuck": "obscure, or close to one with a demo",
+  "Smith Machine Hip Raise": "obscure, or close to one with a demo",
+  "Spell Caster": "obscure, or close to one with a demo",
+  "Spider Crawl": "obscure, or close to one with a demo",
+  "Standing Rope Crunch": "obscure, or close to one with a demo",
+  "Suspended Reverse Crunch": "obscure, or close to one with a demo",
+  "Weighted Sit-Up with Band": "obscure, or close to one with a demo",
+  "Bent Press": "compound, explosive or travelling",
+  "Gorilla Chin-Up Crunch": "compound, explosive or travelling",
+  "One-Arm Medicine Ball Slam": "compound, explosive or travelling",
+  "Press Sit-Up": "compound, explosive or travelling",
+  "Sledgehammer Swing": "compound, explosive or travelling",
+  "Supine One-Arm Overhead Throw": "compound, explosive or travelling",
+  "Supine Two-Arm Overhead Throw": "compound, explosive or travelling",
 };

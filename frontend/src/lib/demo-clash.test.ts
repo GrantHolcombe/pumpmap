@@ -97,7 +97,8 @@ describe("the clash checks", () => {
     expect(lying.length).toBeGreaterThan(4);
     const floating = lying.filter(([, d]) => {
       const s = skeleton(d.start);
-      const z = s.hip[2] - s.legs[0]!.end[2]; // the left ankle stands at 0
+      // The left ankle stands at 0, or the hips when they hold the body there.
+      const z = typeof d.ground === "string" ? 0 : s.hip[2] - s.legs[0]!.end[2];
       return !/^(spine|thigh)/.test(check({ ...d, prop: "none", gear: [{ kind: "block", at: [0, -6, z - 10], size: [40, 20, 30] }] }).gear(0, 0)?.into ?? "");
     });
     expect(floating.map(([n]) => n)).toEqual([]);

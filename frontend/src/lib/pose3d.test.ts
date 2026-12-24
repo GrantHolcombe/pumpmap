@@ -36,6 +36,29 @@ describe("skeleton", () => {
     expect(sit.end[1]).toBeLessThan(sit.mid[1] - 40);
   });
 
+  it("bends the spine above a still pelvis, the arms going with the chest", () => {
+    const at = (p: Partial<Pose>) => skeleton({ ...STAND, ...p });
+    const straight = at({});
+    expect(straight.spine).toBeUndefined();
+    const curled = at({ curl: 40 });
+    expect(curled.legs[0]!.root).toEqual(straight.legs[0]!.root); // the pelvis stays
+    expect(curled.chest[2]).toBeGreaterThan(8); // forward...
+    expect(curled.chest[1]).toBeLessThan(straight.chest[1]); // ...and down
+    expect(curled.spine!.map((b) => Math.round((Math.atan2(b.y[2], b.y[1]) * 180) / Math.PI))).toEqual([0, 13, 27, 40]);
+    expect(at({ bend: 30 }).chest[0]).toBeGreaterThan(8); // to its left
+    const turned = at({ wring: 40 });
+    expect(turned.axes.z[0]).toBeGreaterThan(0.5); // the chest faces its left
+    expect(len(sub(turned.chest, straight.chest))).toBeLessThan(0.01);
+    expect(turned.arms[0]!.root[2]).toBeLessThan(straight.arms[0]!.root[2]); // the left shoulder goes back
+    // Hands placed in the torso's frame keep their place on the chest.
+    const placed = { hand: [10, 40, 25] as V, pole: [1, -1, 0] as V };
+    const s = at({ curl: 30, wring: 20, arms: placed });
+    const d = sub(s.arms[0]!.tip, s.chest);
+    expect(dot(d, s.axes.x)).toBeCloseTo(10);
+    expect(dot(d, s.axes.y)).toBeCloseTo(40 - BODY.torso);
+    expect(dot(d, s.axes.z)).toBeCloseTo(25);
+  });
+
   it("mirrors the right side", () => {
     const s = skeleton({ ...STAND, arms: { abd: 40, flex: 20, turn: 10, elbow: 30 } });
     const [l, r] = s.arms;
