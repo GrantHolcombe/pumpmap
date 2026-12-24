@@ -2850,11 +2850,11 @@ const cableLateralRaise: Demo = {
 // Seated cable fly: on an upright bench between two pulleys at chest height; neutral grip,
 // elbows slightly bent, the arms brought together in front of the chest.
 const SEATED_FLY = { ...SEATED, arms: { hand: [0, 0, 0] as V, pole: [0, 0, 1] as V } };
-/** The two columns, one each side, `y` high, a little behind the shoulders. */
-const twoCables = (p: Pose, y: number, back = -8): Gear[] => [
+/** The two columns, one each side and `out` from the middle, `y` high, a little behind the shoulders. */
+const twoCables = (p: Pose, y: number, back = -8, out = 78): Gear[] => [
   // Slim posts, so the side view sees past the near one.
-  { kind: "cable", pulley: nearHips(p, y, back, 78), grip: "left", stack: [1, 0, 0], post: true },
-  { kind: "cable", pulley: nearHips(p, y, back, -78), grip: "right", stack: [-1, 0, 0], post: true },
+  { kind: "cable", pulley: nearHips(p, y, back, out), grip: "left", stack: [1, 0, 0], post: true },
+  { kind: "cable", pulley: nearHips(p, y, back, -out), grip: "right", stack: [-1, 0, 0], post: true },
 ];
 const softFly = { says: "Keep your elbows slightly bent, the same the whole way.", check: softElbows(10, 40) };
 const cableFly: Demo = {
@@ -4499,6 +4499,328 @@ const oneArmDumbbellFly: Demo = {
   ],
 };
 
+// --- Chest: imported cable and machine presses and flys ---------------------------------------
+
+const FV_STANDING_PRESS = "Fitness Volt, Cable Standing Chest Press: https://fitnessvolt.com/cable-standing-chest-press-guide/";
+const ORIGYM_CABLE_PRESS = "OriGym, Cable Chest Press: https://www.origym.co.uk/blog/cable-chest-press/";
+const ACE_INCLINE_CABLE = "ACE Exercise Library, Seated Incline Cable Press: https://www.acefitness.org/resources/everyone/exercise-library/167/seated-incline-cable-press/";
+const LIFTOSAUR_INCLINE_CABLE = "Liftosaur, Cable Incline Bench Press: https://www.liftosaur.com/exercises/cable-incline-bench-press";
+const FV_LYING_FLY = "Fitness Volt, Lying Cable Fly: https://fitnessvolt.com/lying-cable-fly/";
+const FV_INCLINE_FLY = "Fitness Volt, Incline Cable Fly: https://fitnessvolt.com/incline-cable-fly/";
+const LEGION_LOW_FLY = "Legion Athletics, Low-to-High Cable Fly: https://legionathletics.com/low-to-high-cable-fly/";
+const BARBEND_CROSSOVER = "BarBend, Cable Crossover: https://barbend.com/cable-crossover/";
+const COACH_ONE_ARM_FLY = "Coach, How To Do The One-Arm Cable Flye: https://www.coachweb.com/exercises/2256/one-arm-cable-flye";
+const FV_HIGH_LOW = "Fitness Volt, High to Low Cable Crossover: https://fitnessvolt.com/high-to-low-crossover-guide/";
+const SL_SMITH_INCLINE = "StrengthLog, Smith Machine Incline Bench Press: https://www.strengthlog.com/smith-machine-incline-bench-press/";
+const JEFIT_DECLINE_MACHINE = "JEFIT, Machine Decline Chest Press: https://www.jefit.com/exercises/179/machine-decline-chest-press";
+const WESTERN_INCLINE = "Western University Recreation, Chest Equipment Guide: https://www.uwo.ca/campusrec/orientation/equipment_guides/chest.html";
+
+/** A split stance: the left foot a step ahead of the right, both flat, the hips between them. */
+const SPLIT_STANCE = {
+  hip: [0, 88, -15] as V,
+  legs: { ankle: [12, BODY.ankle, 0], pole: [0.1, 0, 1] } as LegPlant,
+  legsR: { ankle: [12, BODY.ankle, -30], pole: [0.1, 0, 1] } as LegPlant,
+};
+const reversed = (keys: Pose[]): Pose[] => [...keys].reverse();
+/** In a split stance, one foot is ahead of the other. */
+const splitFeet = (s: Skeleton) => (s.legs[0]!.end[2] - s.legs[1]!.end[2] < 15 ? "feet side by side" : undefined);
+const handsMeet = (within: number) => (s: Skeleton, t: number) => (t === 1 && gripHalf(s) > within ? `hands ${f1(gripHalf(s))} from the middle at the end` : undefined);
+/** At t, the elbows are tucked partway: out from the sides, but not level with the shoulders. */
+const elbowsBetween = (when: number, lo: number, hi: number) => (s: Skeleton, t: number) => {
+  if (t !== when) return undefined;
+  const e = elbowOut(s);
+  return e < lo || e > hi ? `elbows ${f1(e)}° out from the sides` : undefined;
+};
+const straightAtEnd = (s: Skeleton, t: number) => (t === 1 ? straightArms(s) : undefined);
+
+const standingPressBase: Pose = { torso: 3, head: 0, ...SPLIT_STANCE, arms: ARMS_LATER };
+/** An arm by the way its upper arm and forearm point (torso frame). */
+function armAlong(upper: V, fore: V): ArmPlace {
+  const e = mul(norm(upper), BODY.upperArm);
+  const to = add(e, mul(norm(fore), FORE_GRIP));
+  const line = norm(to);
+  return { hand: add(SHOULDER, to), pole: sub(e, mul(line, dot(e, line))) };
+}
+/** Keyframes of handles pressed away. Half way between moving the hands evenly and straightening the
+ * elbows evenly, since the first snaps the elbows at the end and the second jumps the hands at the start;
+ * the hands stay wide at first and come in late, so the forearms keep behind the handles. */
+function pressAway(base: Pose, from: ArmPlace, to: ArmPlace, steps = 8) {
+  const whole = len(sub(to.hand, from.hand));
+  const even = reversed(lowerBar(base, to, from, steps)).map((p) => len(sub((p.arms as ArmPlace).hand, from.hand)) / whole);
+  return fromKeys(
+    even.map((k, i) => {
+      const u = (k + i / steps) / 2;
+      const hand = lerpV(from.hand, to.hand, u);
+      hand[0] = from.hand[0] + (to.hand[0] - from.hand[0]) * u * u;
+      return { ...base, arms: { hand, pole: lerpV(from.pole, to.pole, u) } };
+    }),
+  );
+}
+// The forearms point straight ahead, behind the handles.
+const CABLE_PRESS_LOW = armAlong([0.58, -0.6, -0.55], [-0.05, 0.05, 1]);
+const CABLE_PRESS_END = reachAlong([-0.18, -0.06, 1], [0.7, -0.5, -0.2]);
+const standingCablePress: Demo = {
+  ...pressAway(standingPressBase, CABLE_PRESS_LOW, CABLE_PRESS_END),
+  prop: "none",
+  gear: twoCables(standingPressBase, 112, -30, 85),
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Stand centred between the pulleys in a split stance, a few small steps forward so the cables are tight.", source: FV_STANDING_PRESS, check: splitFeet },
+    { says: "Keep your elbows about 45–70° out from your body, not level with your shoulders.", source: FV_STANDING_PRESS, check: elbowsBetween(0, 40, 72) },
+    { says: "Press the handles forward until they meet, without leaning into it.", source: ORIGYM_CABLE_PRESS, check: (s, t) => (leanOf(s) > 10 ? `torso ${f1(leanOf(s))}° forward` : handsMeet(10)(s, t)) },
+    { says: "Let your arms come back slowly until you feel a stretch in your chest.", source: FV_STANDING_PRESS },
+  ],
+};
+
+const seatedPressBase: Pose = { ...SEATED, torso: -8, arms: ARMS_LATER };
+const seatedCablePress: Demo = {
+  ...pressAway(seatedPressBase, armAlong([0.58, -0.75, -0.2], [-0.05, 0.05, 1]), CABLE_PRESS_END),
+  prop: "none",
+  gear: [seat(seatedPressBase), ...backPad(seatedPressBase, 0.1, 1.05), ...twoCables(seatedPressBase, 88, -30, 85)],
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Sit between the pulleys with your back tight against the bench and the handles at about chest height.", source: ORIGYM_CABLE_PRESS },
+    { says: "Start with your elbows bent to about 90°.", source: ORIGYM_CABLE_PRESS, check: (s, t) => (t === 0 && Math.abs(elbowBend(s) - 90) > 25 ? `elbow bent ${f1(elbowBend(s))}°` : undefined) },
+    { says: "Press the handles forward and together until your arms are straight, without snapping your elbows locked.", source: ORIGYM_CABLE_PRESS, check: (s, t) => straightAtEnd(s, t) ?? handsMeet(10)(s, t) },
+  ],
+};
+
+const inclineCableBase: Pose = { ...INCLINE, arms: ARMS_LATER };
+const inclineCablePress: Demo = {
+  ...fromKeys(reversed(pressOver(inclineCableBase, [0.72, -0.62, 0.3]))),
+  prop: "none",
+  gear: [seat(inclineCableBase), ...backPad(inclineCableBase, 0.05, 1.3), ...twoCables(inclineCableBase, 12, -34, 85)],
+  palm: [
+    [0, 0, 1],
+    [0, 0, 1],
+  ],
+  cues: [
+    { says: "Set the bench to 30–45° between two pulleys at their lowest setting.", source: LIFTOSAUR_INCLINE_CABLE, check: benchAngle },
+    { says: "Start with the handles beside your upper chest, elbows partway out from your body.", source: ACE_INCLINE_CABLE, check: elbowsBetween(0, 35, 75) },
+    { says: "Pull your shoulder blades down and back and keep them there, your whole back on the pad.", source: ACE_INCLINE_CABLE },
+    {
+      says: "Press up until your arms are straight but not locked, the handles about level with the top of your head.",
+      source: ACE_INCLINE_CABLE,
+      check: (s, t) => (t === 1 && s.arms[0]!.tip[1] < s.head[1] ? "hands below the head at the end" : straightAtEnd(s, t)),
+    },
+  ],
+};
+
+const flatCableFly: Demo = {
+  ...fromKeys(reversed(sweep(FLAT_BASE, [-0.2, 0, 1], [1, 0, -0.02], FLY_REACH, [0.6, -0.2, -0.8]))),
+  prop: "none",
+  gear: [flatBench(FLAT_BASE), ...twoCables(FLAT_BASE, 12, -44, 100)],
+  palm: [
+    [0, 1, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Lie flat on a bench between two low pulleys, arms out to your sides in a T.",
+      source: FV_LYING_FLY,
+      check: (s, t) => (t === 0 ? armsLevel(s, 1) : undefined),
+    },
+    { ...softFly, source: FV_LYING_FLY },
+    { says: "Bring the handles together over your chest and pause.", source: FV_LYING_FLY, check: handsMeet(12) },
+    { says: "Lower until you feel a slight stretch in your chest, your back flat and your feet planted.", source: FV_LYING_FLY },
+  ],
+};
+
+const inclineCableFly: Demo = {
+  ...fromKeys(sweep(inclineCableBase, add([-0.2, 0, 0], inTorso([0, 1, 0], -50)), [1, 0, -0.02], FLY_REACH, [0.6, -0.2, -0.8])),
+  prop: "none",
+  gear: [seat(inclineCableBase), ...backPad(inclineCableBase, 0.05, 1.3), ...twoCables(inclineCableBase, 12, -34, 100)],
+  palm: FLY_PALM,
+  cues: [
+    { says: "Set the bench to 30–45° between two low pulleys.", source: FV_INCLINE_FLY, check: benchAngle },
+    { ...softFly, source: FV_INCLINE_FLY },
+    {
+      says: "Hold your hands together above your upper chest, arms pointing at the ceiling.",
+      source: FV_INCLINE_FLY,
+      check: (s, t) => (t === 0 && gripHalf(s) > 12 ? `hands ${f1(gripHalf(s))} from the middle` : undefined),
+    },
+    { says: "Lower your arms out to the sides until you feel a slight stretch in your chest, then bring them back together.", source: FV_INCLINE_FLY, check: armsLevel },
+  ],
+};
+
+const lowCrossoverBase: Pose = { torso: 8, head: -6, ...SPLIT_STANCE, arms: ARMS_LATER };
+const lowCableCrossover: Demo = {
+  ...fromKeys(sweep(lowCrossoverBase, [0.5, -1, -0.3], [-0.2, -0.12, 1], FLY_REACH, [0.3, -0.6, -1])),
+  prop: "none",
+  gear: twoCables(lowCrossoverBase, 12, -30, 85),
+  palm: [
+    [0, 0, 1],
+    [-0.4, 0.9, 0],
+  ],
+  cues: [
+    { says: "Set the pulleys at their lowest, step forward into a split stance and lean slightly forward.", source: LEGION_LOW_FLY, check: splitFeet },
+    {
+      says: "Start with your arms slightly behind your body, palms facing forward.",
+      source: LEGION_LOW_FLY,
+      check: (s, t) => (t === 0 && handAlong(s).out > 0 ? "hands in front of the body at the start" : undefined),
+    },
+    { says: "Keep a slight bend in your elbows, no more than about 30°.", source: LEGION_LOW_FLY, check: softElbows(10, 32) },
+    {
+      says: "Bring your hands up and together in front of your chest. There's no need to go as high as your chin.",
+      source: LEGION_LOW_FLY,
+      check: (s, t) => {
+        if (t !== 1) return undefined;
+        const up = handAlong(s).up;
+        return up < 28 || up > 48 ? `hands ${f1(up)} up the torso` : handsMeet(12)(s, t);
+      },
+    },
+  ],
+};
+
+// One high cable, on the working (left) side; the other arm rests (Grant, 2026-12-23: not a cable in
+// each hand). The leg further from the machine is forward.
+const singleCrossoverBase: Pose = {
+  torso: 8,
+  head: -6,
+  hip: [0, 88, -15],
+  legs: SPLIT_STANCE.legsR,
+  legsR: SPLIT_STANCE.legs,
+  arms: ARMS_LATER,
+  armsR: { abd: 9, flex: 6, turn: 0, elbow: 10 },
+};
+const singleArmCrossover: Demo = {
+  ...fromKeys(sweep(singleCrossoverBase, [1, 0.04, -0.05], [-0.45, -0.5, 1], FLY_REACH, [0.3, -0.6, -0.8])),
+  prop: "none",
+  oneSide: true,
+  viewFrom: "left",
+  gear: [{ kind: "cable", pulley: nearHips(singleCrossoverBase, 190, -15, 85), grip: "left", stack: [1, 0, 0], post: true }],
+  palmR: [-1, 0, 0],
+  palm: [
+    [0, 0, 1],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Stand side-on to one high cable and hold it in the hand nearest the machine, the leg further away in front.",
+      source: COACH_ONE_ARM_FLY,
+      check: (s) => (s.legs[1]!.end[2] - s.legs[0]!.end[2] < 15 ? "the far leg isn't in front" : undefined),
+    },
+    { says: "Use your free arm to help you stay steady.", source: BARBEND_CROSSOVER },
+    { says: "Keep a slight bend in your elbow, the same the whole way.", source: FV_HIGH_LOW, check: softElbows(10, 40) },
+    {
+      says: "Pull the cable slowly down and across your body, then let it back with control.",
+      source: COACH_ONE_ARM_FLY,
+      check: (s, t) => {
+        const a = s.arms[0]!;
+        const down = a.root[1] - a.tip[1];
+        if (t === 0) return Math.abs(down) > 8 ? `hand ${f1(-down)} from shoulder height` : undefined;
+        if (t !== 1) return undefined;
+        return down < 10 || a.tip[0] > s.hip[0] ? "the hand isn't down and across the body" : undefined;
+      },
+    },
+    { says: "Brace your middle so the cable can't turn you.", source: COACH_ONE_ARM_FLY },
+  ],
+};
+
+// Iron cross: from a T, straight arms pulled down to the sides.
+const ironCrossBase: Pose = { torso: 0, head: 0, arms: ARMS_LATER, legs: { flex: 0, abd: 6, knee: 4, ankle: 0 } };
+const cableIronCross: Demo = {
+  ...fromKeys(sweep(ironCrossBase, [1, 0, 0.04], [0.24, -1, 0.1], LONG_ARMS, [0, 0, -1])),
+  prop: "none",
+  gear: twoCables(ironCrossBase, 195, 0, 100),
+  palm: [
+    [0, -1, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    {
+      says: "Stand in the middle of two high pulleys, a handle in each hand, your hands at shoulder height.",
+      source: FV_HIGH_LOW,
+      check: (s, t) => {
+        if (t !== 0) return undefined;
+        const h = s.arms[0]!.tip[1] - s.arms[0]!.root[1];
+        return Math.abs(h) > 6 ? `hands ${f1(h)} from shoulder height` : undefined;
+      },
+    },
+    { says: "Brace your middle and stay upright: only your arms move, not your body.", source: FV_HIGH_LOW, check: (s) => (leanOf(s) > 5 ? `torso ${f1(leanOf(s))}° off upright` : undefined) },
+    { says: "Hold your elbows rigid the whole way, so your chest does the pulling.", source: FV_HIGH_LOW, check: straightArms },
+  ],
+};
+
+/** A Smith machine's bar rides straight up and down: straight arms directly over `low`, where it touches. */
+function smithKeys(base: Pose, low: ArmPlace): Pose[] {
+  const up = inTorso([0, 1, 0], base.torso);
+  const from = sub(low.hand, SHOULDER);
+  const b = dot(from, up);
+  const rise = -b + Math.sqrt(b * b + HANG * HANG - dot(from, from));
+  return lowerBar(base, { hand: add(low.hand, mul(up, rise)), pole: low.pole }, low);
+}
+const straightPath = (s: Skeleton, t: number) => (t === 0 ? straightArms(s) : undefined);
+const smithGrip = (source: string): Cue => ({ says: "Grip the bar slightly wider than your shoulders.", source, check: gripBetween(22, 36) });
+const smithInclinePress: Demo = {
+  ...fromKeys(smithKeys(inclineStart, onChest(0.8, BENCH_GRIP, BENCH_POLE))),
+  prop: "barbell",
+  gear: [...inclineBenchPress.gear!, { kind: "smith" }],
+  palm: inclineBenchPress.palm,
+  cues: [
+    { says: "Lie back on the incline bench, pull your shoulder blades together and down, and hold your chest up.", source: SL_SMITH_INCLINE, check: benchAngle },
+    smithGrip(SL_SMITH_INCLINE),
+    { says: "Lower the bar with control until it touches your upper chest.", source: SL_SMITH_INCLINE, check: touches(0.8, 1, "upper chest") },
+    { says: "Press it back up on its straight path.", source: SL_SMITH_INCLINE, check: straightPath },
+  ],
+};
+const smithDeclinePress: Demo = {
+  ...fromKeys(smithKeys(declineStart, onChest(0.55, BENCH_GRIP, BENCH_POLE))),
+  prop: "barbell",
+  raise: DECLINE_RAISE,
+  gear: [...DECLINE_GEAR!, { kind: "smith" }],
+  palm: TO_FEET,
+  cues: [
+    { says: "Set the bench in a decline and hook your legs under the pads.", source: SL_DECLINE, check: headLow },
+    smithGrip(SL_SMITH_BENCH),
+    { says: "Lower the bar under control until it touches the bottom of your chest.", source: SL_DECLINE, check: touches(0.55, 1, "bottom of the chest") },
+    { says: "Press it back up on its straight path.", source: SL_SMITH_BENCH, check: straightPath },
+  ],
+};
+
+// Plate-loaded presses: a reclined seat pressing up and away, and an upright one pressing down and away.
+const handlesAt = (lo: number, hi: number) => (s: Skeleton, t: number) => {
+  if (t !== 0) return undefined;
+  const up = handAlong(s).up / BODY.torso;
+  return up < lo || up > hi ? `handles ${f1(up * 100)}% up the torso` : undefined;
+};
+const leverageInclineBase: Pose = { ...SEATED, torso: -32, arms: ARMS_LATER };
+const leverageIncline: Demo = {
+  ...pressAway(leverageInclineBase, armAlong([0.65, -0.42, -0.55], [-0.02, 0.2, 1]), reachAlong([0.08, 0.14, 1], [0.7, -0.6, -0.2], LONG_ARMS)),
+  prop: "none",
+  gear: [seat(leverageInclineBase), ...backPad(leverageInclineBase, 0.05, 1.3), sideLevers(leverageInclineBase, 130, -75, 50)],
+  palm: [
+    [0, -0.8, 0.6],
+    [0, -0.6, 0.8],
+  ],
+  cues: [
+    { says: "Set the seat so the handles line up with your upper chest.", source: WESTERN_INCLINE, check: handlesAt(0.7, 0.95) },
+    { says: "Keep your back flat on the pad and your feet planted, and take an overhand grip.", source: WESTERN_INCLINE },
+    { says: "Press the handles away with control, stopping just short of locking your elbows, then lower them slowly.", source: WESTERN_INCLINE, check: straightAtEnd },
+  ],
+};
+const leverageDeclineBase: Pose = { ...SEATED, torso: -10, arms: ARMS_LATER };
+const leverageDecline: Demo = {
+  ...pressAway(leverageDeclineBase, armAlong([0.55, -0.62, -0.5], [-0.02, -0.02, 1]), reachAlong([0.1, -0.42, 1], [0.7, -0.2, -0.2], LONG_ARMS)),
+  prop: "none",
+  gear: [seat(leverageDeclineBase), ...backPad(leverageDeclineBase, 0.1, 1.05), sideLevers(leverageDeclineBase, 160, -30, 50)],
+  palm: [
+    [0, -1, 0],
+    [0, -1, -0.4],
+  ],
+  cues: [
+    { says: "Set the seat so the handles line up with your lower chest, your back against the pad.", source: JEFIT_DECLINE_MACHINE, check: handlesAt(0.45, 0.62) },
+    { says: "Press the handles forward until your arms are extended, without locking your elbows.", source: JEFIT_DECLINE_MACHINE, check: straightAtEnd },
+    { says: "Hold briefly, then return to the start.", source: JEFIT_DECLINE_MACHINE },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -4635,6 +4957,24 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Incline Dumbbell Fly": inclineDumbbellFly,
     "Incline Dumbbell Twist Fly": inclineTwistFly,
     "One-Arm Flat Bench Dumbbell Fly": oneArmDumbbellFly,
+  },
+  "chest-cables": {
+    "Standing Cable Chest Press": standingCablePress,
+    "Cable Chest Press": seatedCablePress,
+    "Incline Cable Chest Press": inclineCablePress,
+    "Flat Bench Cable Fly": flatCableFly,
+    "Incline Cable Fly": inclineCableFly,
+    "Low Cable Crossover": lowCableCrossover,
+    "Single-Arm Cable Crossover": singleArmCrossover,
+    "Cable Iron Cross": cableIronCross,
+  },
+  "chest-machines": {
+    "Smith Machine Incline Bench Press": smithInclinePress,
+    // The same lift twice in the catalog.
+    "Smith Machine Decline Press": smithDeclinePress,
+    "Decline Smith Press": smithDeclinePress,
+    "Leverage Incline Chest Press": leverageIncline,
+    "Leverage Decline Chest Press": leverageDecline,
   },
 };
 
