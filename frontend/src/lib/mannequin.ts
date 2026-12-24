@@ -562,6 +562,8 @@ function reachFor(rig: Rig, k: "L" | "R", target: Vector3, hand: (k: "L" | "R", 
   }
 }
 
+/** From the arm's bones to the middle of a bar in the crook of the elbow: the arm's thickness and the bar's. */
+const CROOK = 5.5;
 /** Props two hands hold as one, which can't change how far apart the hands are. */
 const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "trap-bar", "goblet-dumbbell", "kettlebell", "kettlebell-up", "kettlebell-swing", "plate", "wrist-roller"]);
 /** Whether both hands are on one solid thing that moves with them: a bar, a bell, a cable's bar, or
@@ -1046,13 +1048,23 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
+  /** The bar's middle: between the fists, or in the crooks of the elbows. */
+  const barMiddle = (rig: Rig) => {
+    if (demo.prop !== "barbell-elbows") return gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
+    const crook = (k: "L" | "R") => {
+      const [shoulder, elbow, wrist] = ["upper_arm", "forearm", "hand"].map((b) => rig.bones.bone(`${b}.${k}`).getWorldPosition(new Vector3())) as [Vector3, Vector3, Vector3];
+      const [up, out] = [shoulder.sub(elbow).normalize(), wrist.sub(elbow).normalize()];
+      return elbow.addScaledVector(up.clone().add(out).normalize(), (CROOK * u) / Math.sin(up.angleTo(out) / 2));
+    };
+    return crook("L").add(crook("R")).multiplyScalar(0.5);
+  };
   const bar = cyl(1.4 * u, 216 * u, barMat);
   const plates = [70, 76, -70, -76].map((off) => ({ off, m: cyl(22 * u, 5 * u, plateMat) }));
   return {
     group,
     plates: plates.map((p) => p.m),
     place(rig, s) {
-      const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
+      const c = barMiddle(rig);
       const axis = toModel(rig, s.axes.x).normalize();
       put(bar, c, axis);
       for (const p of plates) put(p.m, c.clone().addScaledVector(axis, p.off * u), axis);
@@ -1142,6 +1154,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
   const kneeBands: { from: Vector3; runs: ReturnType<typeof rod>[] }[] = [];
+  const belts: { drop: number; ropes: ((a: Vector3, b: Vector3) => void)[]; plate: Mesh }[] = [];
   const handBands: ((a: Vector3, b: Vector3) => void)[] = [];
   const wheels: { handle: (a: Vector3, b: Vector3) => void; tyre: (a: Vector3, b: Vector3) => void }[] = [];
   const landmines: { from: Vector3; grip: "v" | "left" | "end"; bar: ReturnType<typeof rod>; plate: ReturnType<typeof rod>; handle: ReturnType<typeof rod>[] }[] = [];
@@ -1154,6 +1167,12 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
     if (g.kind === "handBand") handBands.push(rod(0.9, cableMat));
     if (g.kind === "wheel") wheels.push({ handle: rod(1.4, barMat), tyre: rod(9, plateMat) });
     if (g.kind === "band") bands.push({ from: floorAt(rig, g.at), k: g.hand === "left" ? "L" : "R", around: !!g.around, runs: [0, 1, 2, 3].map(() => rod(0.8, cableMat)), handle: rod(1.4, barMat) });
+    if (g.kind === "belt") {
+      const plate = new Mesh(new CylinderGeometry(12 * u, 12 * u, 5 * u, 32), plateMat);
+      plate.rotation.z = Math.PI / 2;
+      group.add(plate);
+      belts.push({ drop: g.drop * u, ropes: [rod(0.7, cableMat), rod(0.7, cableMat), rod(0.7, cableMat)], plate });
+    }
     if (g.kind === "kneeBand") kneeBands.push({ from: floorAt(rig, g.at), runs: [0, 1, 2].map(() => rod(0.9, cableMat)) });
     if (g.kind === "pad") {
       const n = g.on === "kneesOut" || g.on === "kneesIn" || g.on === "shoulders" ? 2 : 1;
@@ -1411,6 +1430,17 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
         runs[0]!(from, a);
         runs[1]!(from, b);
         runs[2]!(a, b);
+      }
+      for (const b of belts) {
+        // From the front of the hips, meeting between the thighs, then straight down.
+        const [l, r] = (["L", "R"] as const).map((k) => rig.bones.bone(`thigh.${k}`).getWorldPosition(new Vector3()).addScaledVector(rig.fwd, 13 * u).addScaledVector(Y, 6 * u)) as [Vector3, Vector3];
+        const middle = l.clone().add(r).multiplyScalar(0.5);
+        const joint = middle.clone().addScaledVector(Y, -14 * u);
+        const end = middle.clone().addScaledVector(Y, -b.drop);
+        b.ropes[0]!(l, joint);
+        b.ropes[1]!(r, joint);
+        b.ropes[2]!(joint, end);
+        b.plate.position.copy(end).addScaledVector(Y, -11 * u);
       }
       for (const b of bands) {
         const g = gripPoint(rig, b.k);
