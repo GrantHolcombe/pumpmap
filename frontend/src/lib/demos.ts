@@ -15,6 +15,7 @@ export type Prop =
   | "ez-bar" // an EZ curl bar: a short bar bent where the hands hold it
   | "trap-bar" // a hexagonal bar around the body, a handle at each side
   | "kettlebell-swing" // one kettlebell by its handle in both hands, the bell along the arms
+  | "kettlebell-swing-left" // the same in the left hand only
   | "kettlebell-rack" // one kettlebell in the left hand, the bell resting on the back of the forearm
   | "kettlebell-racks" // one like that in each hand
   | "plates" // two small plates squeezed together between open palms
@@ -23,6 +24,7 @@ export type Prop =
   | "kettlebell" // one kettlebell held by its horns at the chest
   | "kettlebell-up" // the same upside down, the bell above the hands
   | "kettlebell-carry" // one kettlebell carried at the side in the left hand
+  | "kettlebell-carry-right" // the same in the right hand
   | "kettlebells" // one like that in each hand
   | "medicine-ball" // a medicine ball between the palms
   | "barbell-elbows" // a barbell in the crooks of the elbows
@@ -42,10 +44,10 @@ export type Gear =
    * handle in the left or right hand. `post`: a slim upright instead of the weight stack, for a
    * pulley in front of the figure, so the front view still shows the body; a number stands it that
    * far from the pulley, a boom joining them (a lat pulldown's). `grip: "v"`: two handles held palms
-   * facing, joined where the cable clips on. `rope`: how long the
+   * facing, joined where the cable clips on. `grip: "ankle"`: a strap round the left ankle. `rope`: how long the
    * rope's two tails are (default 14), so they part around the head when held beside it. `hung`: no
    * column at all, for a strap or V-handle hanging from a bar that's gear of its own. */
-  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "v" | "left" | "right"; stack?: V; post?: boolean | number; rope?: number; hung?: true }
+  | { kind: "cable"; pulley: V; grip?: "rope" | "bar" | "v" | "left" | "right" | "ankle"; stack?: V; post?: boolean | number; rope?: number; hung?: true }
   /** A wall, its face at z, `height` tall (default 190). `from`: drawn only above that height
    * (a target high on a wall in front, so the front view still sees the body). */
   | { kind: "wall"; z: number; height?: number; from?: number }
@@ -121,6 +123,8 @@ export interface Demo {
   viewFrom?: "left";
   /** The left foot stands while the right moves: stepping back, stepping up, or held out in front. */
   freeFoot?: true;
+  /** With `frame: "pose"`: it stands on the right foot, which stays put while the left leg works. */
+  standsRight?: true;
   /** With `hold`: only the left hand holds; the right goes where the pose puts it. */
   oneHand?: true;
   /** Open hands, rather than fists around a bar or handle: lying flat (a push-up), or "open", the
@@ -8618,6 +8622,358 @@ const smithSplitSquat: Demo = {
   ],
 };
 
+// --- Legs: imported bridges, hinges and kickbacks -------------------------------------------------
+
+const SL_BRIDGE = SL("Glute Bridge", "glute-bridge");
+const SL_ONE_LEG_BRIDGE = SL("One-Legged Glute Bridge", "one-legged-glute-bridge");
+const SL_HIP_THRUST = SL("Hip Thrust", "hip-thrust");
+const SL_STIFF = SL("Stiff-Legged Deadlift", "stiff-legged-deadlift");
+const SL_DB_STIFF = SL("Dumbbell Romanian Deadlift", "dumbbell-romanian-deadlift");
+const SL_ONE_LEG_DL = SL("Single-Leg Deadlift with Kettlebell", "single-leg-deadlift-with-kettlebell");
+const SL_ONE_ARM_SWING = SL("One-Handed Kettlebell Swing", "one-handed-kettlebell-swing");
+const SL_GHR = SL("Glute Ham Raise", "glute-ham-raise");
+const SL_NORDIC = SL("Nordic Hamstring Eccentric", "nordic-hamstring-eccentric");
+const SL_REVERSE_HYPER = SL("Reverse Hyperextension", "reverse-hyperextension");
+const SL_DONKEY = SL("Donkey Kicks", "donkey-kicks");
+const SL_CABLE_KICK = SL("Cable Glute Kickback", "cable-glute-kickback");
+
+/** Shoulders on the floor, feet flat: the shoulders stay put as the hips come up `rise` degrees. */
+const BRIDGE_SHOULDERS: V = [0, 10.1, -77];
+const BRIDGE_LEGS: LegPlant = { ankle: [13, BODY.ankle, 0], pole: [0.08, 1, 0.2] };
+const bridgeAt = (rise: number): Pose => {
+  const up = rot([0, BODY.torso - BODY.shoulderDrop, 0], [1, 0, 0], -90 - rise);
+  return { torso: -90 - rise, head: rise, hip: sub(BRIDGE_SHOULDERS, up), legs: BRIDGE_LEGS, arms: ARMS_LATER };
+};
+const BRIDGE_RISE = [0, 7, 14, 21, 28];
+const handsByHips = (p: Pose): Pose => ({ ...p, arms: { hand: intoTorso(p, [29, 8.2, BRIDGE_SHOULDERS[2] + 59]), pole: [1, 0.2, -0.4] } });
+const bridgedAt = (top = 12): NonNullable<Cue["check"]> => (s, t) => {
+  if (t !== 1) return undefined;
+  const l = s.legs[0]!;
+  const thigh = sub(l.mid, l.root);
+  const a = deg(mul(s.axes.y, -1), [0, thigh[1], thigh[2]]);
+  return a > top ? `hips ${f1(a)}° off the line from shoulders to knees` : undefined;
+};
+const FLAT_PALMS: [V, V] = [
+  [0, -1, 0],
+  [0, -1, 0],
+];
+const gluteBridge: Demo = {
+  ...fromKeys(BRIDGE_RISE.map((r) => handsByHips(bridgeAt(r)))),
+  prop: "none",
+  hands: "open",
+  palm: FLAT_PALMS,
+  cues: [
+    { says: "Lie on your back with your knees bent and your feet flat on the floor.", source: SL_BRIDGE },
+    { says: "Tuck your pelvis and lift your hips until your body is in a line from shoulders to knees.", source: SL_BRIDGE, check: bridgedAt() },
+    { says: "Squeeze your glutes at the top, then lower.", source: SL_BRIDGE },
+  ],
+};
+/** A straight right leg, `raised` degrees forward from hanging, from the hips up. */
+const straightRight = (hip: V, raised: number, x = 11, reach = 84.4): LegPlant => {
+  const a = (raised * Math.PI) / 180;
+  return { ankle: [x, hip[1] - reach * Math.cos(a), hip[2] + reach * Math.sin(a)], pole: [0, 1, 0.3], pitch: -raised };
+};
+const singleLegBridge: Demo = {
+  ...fromKeys(
+    BRIDGE_RISE.map((r) => {
+      const p = handsByHips(bridgeAt(r));
+      return { ...p, legsR: straightRight(p.hip!, 135 - (17 * r) / 28) };
+    }),
+  ),
+  prop: "none",
+  hands: "open",
+  freeFoot: true,
+  oneSide: true,
+  viewFrom: "left",
+  palm: FLAT_PALMS,
+  cues: [
+    { says: "Lie on your back with one foot flat on the floor and the other leg straight.", source: SL_ONE_LEG_BRIDGE, check: (s) => (kneeBendOf(s, 1) > 12 ? `free knee bent ${f1(kneeBendOf(s, 1))}°` : undefined) },
+    { says: "Tuck your pelvis and lift your hips until you're in a line from your shoulders to the foot in the air.", source: SL_ONE_LEG_BRIDGE, check: bridgedAt() },
+    { says: "Squeeze your glutes at the top, then lower. Do your reps, then switch legs.", source: SL_ONE_LEG_BRIDGE },
+  ],
+};
+const barbellGluteBridge: Demo = {
+  ...fromKeys(BRIDGE_RISE.map((r) => ({ ...bridgeAt(r), arms: { hand: [28, 1, 17], pole: [1, 0.2, 0.3] } }))),
+  prop: "barbell",
+  palm: [
+    [0, -0.8, -0.6],
+    [0, -0.8, -0.6],
+  ],
+  cues: [
+    { says: "Lie on your back, knees bent and feet flat, with a padded bar across your hips. Steady it with your hands.", source: SL_HIP_THRUST },
+    { says: "Drive your hips up until your body is in a line from shoulders to knees.", source: SL_BRIDGE, check: bridgedAt() },
+    { says: "Squeeze your glutes at the top, then lower with control.", source: SL_BRIDGE },
+  ],
+};
+
+/** `hang` with the hips as high as a planted leg bent `knee` degrees lets them be. */
+const hangOver = (o: Omit<Parameters<typeof hang>[0], "hipY">, knee: number): Pose => {
+  const z = o.grip[2] + o.ahead - (BODY.torso - BODY.shoulderDrop) * Math.sin((o.lean * Math.PI) / 180);
+  const x = o.legs.ankle[0] - BODY.hipSpan;
+  const leg = Math.sqrt(BODY.thigh ** 2 + BODY.shin ** 2 + 2 * BODY.thigh * BODY.shin * Math.cos((knee * Math.PI) / 180));
+  return hang({ ...o, hipY: BODY.ankle + Math.sqrt(leg * leg - x * x - (z - o.legs.ankle[2]) ** 2) });
+};
+const stiffBarbell: Demo = {
+  start: hang({ lean: 4, head: -4, grip: [22, 0, 10], ahead: -12, hipY: 90.5, legs: RDL_LEGS }),
+  via: [
+    hang({ lean: 30, head: -10, grip: [22, 0, 7], ahead: 0, hipY: 89, legs: RDL_LEGS }),
+    hangOver({ lean: 58, head: -14, grip: [22, 0, 6.5], ahead: 3, legs: RDL_LEGS }, 11),
+  ],
+  end: hangOver({ lean: 88, head: -18, grip: [22, 0, 7], ahead: 3, legs: RDL_LEGS }, 12),
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Stand with your feet about shoulder width apart and the bar over the middle of your feet.", source: SL_STIFF },
+    { says: "Keep your back straight and a slight bend in your knees.", source: SL_STIFF, check: slightKnees },
+    { says: "Lower the bar toward the floor with your legs almost straight, then stand back up.", source: SL_STIFF, check: (s, t) => (t === 1 && barAt(s)[1] > 30 ? `bar ${f1(barAt(s)[1])} up at the bottom` : undefined) },
+  ],
+};
+const stiffDumbbell: Demo = {
+  start: hang({ lean: 4, head: -4, grip: [19, 0, 17], ahead: -17.5, hipY: 90.5, legs: RDL_LEGS }),
+  via: [
+    hang({ lean: 30, head: -10, grip: [19, 0, 11], ahead: -3, hipY: 89, legs: RDL_LEGS }),
+    hang({ lean: 58, head: -14, grip: [19, 0, 11], ahead: 0, hipY: 87, legs: RDL_LEGS }),
+  ],
+  end: hang({ lean: 82, head: -18, grip: [19, 0, 11], ahead: 0, hipY: 84, legs: RDL_LEGS }),
+  prop: "dumbbells",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Stand with the dumbbells in front of your thighs, your knees almost straight.", source: SL_DB_STIFF, check: slightKnees },
+    { says: "Brace and hinge at your hips, lowering the dumbbells as far as you can without rounding your back.", source: SL_DB_STIFF, check: (s, t) => (t === 1 && leanOf(s) < 65 ? `torso only ${f1(leanOf(s))}° over` : undefined) },
+    { says: "Come back up. The dumbbells don't have to touch the floor.", source: SL_DB_STIFF },
+  ],
+};
+const oneLegDeadlift: Demo = {
+  ...fromKeys(
+    [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1].map((k) => {
+      const lean = 5 + 71 * k;
+      const p = hangOver({ lean, head: -4 - 12 * k, grip: [27 - 6 * k, 0, 6 + 5 * k], ahead: -5 + 5 * k, legs: { ankle: [7, BODY.ankle, 0], pole: [0.1, 0, 1] } }, 24 + 2 * k);
+      return { ...p, legsR: { ...straightRight(p.hip!, -(17 + 56 * k), 10), pole: [0, -0.3, 1] as V, pitch: 17 + 56 * k } };
+    }),
+  ),
+  prop: "kettlebell-carry-right",
+  freeFoot: true,
+  oneSide: true,
+  viewFrom: "left",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand on one leg with the knee slightly bent, the kettlebell in the opposite hand.", source: SL_ONE_LEG_DL, check: slightKnees },
+    { says: "Hinge at your hips with your back straight, letting the free leg go straight back.", source: SL_ONE_LEG_DL, check: (s) => (kneeBendOf(s, 1) > 12 ? `free knee bent ${f1(kneeBendOf(s, 1))}°` : undefined) },
+    { says: "Lower the kettlebell as far as you can without touching the floor, then come back up.", source: SL_ONE_LEG_DL, check: (s, t) => (t === 1 && leanOf(s) < 65 ? `torso only ${f1(leanOf(s))}° over` : undefined) },
+    { says: "Do your reps, then switch sides.", source: SL_ONE_LEG_DL },
+  ],
+};
+
+const oneArmSwing: Demo = (() => {
+  const at = (lean: number, head: number, hip: V, left: V, right: V): Pose => ({
+    torso: lean,
+    head,
+    hip,
+    arms: armToward(lean, hip, left, [0.5, 0, -1]),
+    armsR: armToward(lean, hip, right, [0.6, 0, -1]),
+    legs: { ankle: [24, BODY.ankle, 0], pole: [0.35, 0, 1] },
+  });
+  return {
+    start: at(SWING_HIKE.lean, -34, [0, SWING_HIKE.hip[1], SWING_HIKE.hip[2]], [1, 49, -12], [46, 60, 6]),
+    end: at(0, 0, [0, 89.5, SWING_TOP.hip[2]], [2, 126, 60], [30, 76, -6]),
+    prop: "kettlebell-swing-left",
+    viewFrom: "left",
+    palm: [
+      [-0.3, 0, -1],
+      [-0.3, -1, 0],
+    ],
+    cues: [
+      { says: "Stand with your feet wide and hold the kettlebell in one hand.", source: SL_ONE_ARM_SWING },
+      { says: "Swing it back between your legs, bending your knees only slightly.", source: SL_ONE_ARM_SWING, check: (s, t) => (t === 0 && s.arms[0]!.tip[2] > s.legs[0]!.mid[2] ? "handle in front of the knees" : undefined) },
+      {
+        says: "Drive your hips forward to swing it up to about chest height, your arm straight.",
+        source: SL_ONE_ARM_SWING,
+        check: (s, t) => {
+          if (elbowBend(s) > 15) return `elbow bent ${f1(elbowBend(s))}°`;
+          const over = s.arms[0]!.tip[1] - s.arms[0]!.root[1];
+          return t === 1 && Math.abs(over) > 20 ? `hand ${f1(over)} from shoulder height` : undefined;
+        },
+      },
+      { says: "Do your reps, then switch hands.", source: SL_ONE_ARM_SWING },
+    ],
+  };
+})();
+
+const GHR_KNEE: V = [0, 72, 0];
+/** Straight from the knees up, `lean` degrees forward, the shins level behind them. */
+const ghrAt = (lean: number): Pose => ({
+  torso: lean,
+  head: 0,
+  hip: add(GHR_KNEE, rot([0, BODY.thigh, 0], [1, 0, 0], lean)),
+  legs: { flex: 0, abd: 0, knee: 90 - lean, ankle: 0 },
+  arms: CROSSED,
+  armsR: CROSSED_OVER,
+});
+const straightToKnees = (s: Skeleton) => {
+  const l = s.legs[0]!;
+  const a = deg(mul(s.axes.y, -1), sub(l.mid, l.root));
+  return a > 8 ? `hips bent ${f1(a)}°` : undefined;
+};
+const gluteHamRaise: Demo = (() => {
+  const start = ghrAt(2);
+  const map = inFrame(start);
+  const s = skeleton(start);
+  const foot = s.legs[0]!.end;
+  return {
+    ...fromKeys([2, 18, 34, 50, 65, 80].map(ghrAt)),
+    frame: "pose",
+    prop: "none",
+    gear: [
+      { kind: "block", at: map([0, GHR_KNEE[1] - 9.6, -6]), size: [40, 7, 20] },
+      { kind: "block", at: map([0, foot[1] - 4, foot[2] - 9.5]), size: [40, 34, 3] },
+      ...[1, -1].map((side): Gear => ({ kind: "block", at: map([0, foot[1] + side * 10.5, foot[2] + 7]), size: [40, 9, 9] })),
+      { kind: "block", at: map([0, (GHR_KNEE[1] - 12) / 2, -6]), size: [8, GHR_KNEE[1] - 12, 8] },
+      { kind: "block", at: map([0, (foot[1] - 21) / 2, foot[2] - 9.5]), size: [8, foot[1] - 21, 8] },
+      { kind: "block", at: map([0, 2, (foot[2] - 13) / 2]), size: [30, 4, -foot[2] + 24] },
+    ],
+    palm: [
+      [0, 0, -1],
+      [0, 0, -1],
+    ],
+    cues: [
+      { says: "Kneel on the pad with your feet against the footplate, arms across your chest or at your sides.", source: SL_GHR },
+      { says: "Keep your body straight from your knees to your head.", source: SL_GHR, check: straightToKnees },
+      { says: "Lower yourself until you're almost level with the floor, then come back up.", source: SL_GHR, check: (s, t) => (t === 1 && (leanOf(s) < 75 || leanOf(s) > 92) ? `torso ${f1(leanOf(s))}° over` : undefined) },
+    ],
+  };
+})();
+
+const NORDIC_KNEE: V = [0, 10.6, -1.5];
+const nordicAt = (lean: number): Pose => ({
+  torso: lean,
+  head: -lean / 6,
+  hip: add(NORDIC_KNEE, rot([0, 42.4, 0], [1, 0, 0], lean)),
+  legs: { ankle: KNEEL_LEGS.ankle, pole: [0.05, -1, 0.35], pitch: 75 },
+  arms: { hand: [27, 36, 15], pole: [0.8, -0.8, -0.5] },
+});
+const nordicCurl: Demo = {
+  ...fromKeys([0, 0.2, 0.4, 0.6, 0.8, 1].map((k) => nordicAt(1 + 82 * k))),
+  frame: "pose",
+  prop: "none",
+  hands: "open",
+  gear: [{ kind: "roller", at: [-11, 29, 4], radius: 5, width: 44 }],
+  palm: [
+    [0, 0, 1],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Kneel with your feet held down by a partner or something heavy.", source: SL_NORDIC },
+    { says: "Lower yourself as slowly as you can, keeping your hips straight.", source: SL_NORDIC, check: straightToKnees },
+    { says: "Catch yourself with your hands when your chest reaches the floor.", source: SL_NORDIC, check: (s, t) => (t === 1 && leanOf(s) < 75 ? `torso only ${f1(leanOf(s))}° over` : undefined) },
+    { says: "Push yourself back up with your arms.", source: SL_NORDIC },
+  ],
+};
+
+const reverseHyper: Demo = (() => {
+  const at = (under: number): Pose => ({
+    torso: 87,
+    head: -20,
+    hip: [0, 102, 0],
+    legs: { flex: 87 - under, abd: 2, knee: 4, ankle: -15 },
+    arms: { abd: 22, flex: 95, turn: 0, elbow: 55 },
+  });
+  const start = at(6);
+  const s = skeleton(start);
+  const front = (k: number): V => [-BODY.hipSpan, s.hip[1] - CHEST + 0.1 + k * 0.05, s.hip[2] + k];
+  return {
+    ...fromKeys([6, 26, 46, 66, 87].map(at)),
+    frame: "hips",
+    prop: "none",
+    gear: [
+      beam(front(22), front(54), 34, 6),
+      { kind: "block", at: [-BODY.hipSpan, (s.hip[1] - 20) / 2, 38], size: [8, s.hip[1] - 20, 8] },
+      { kind: "block", at: [-BODY.hipSpan, 2, 38], size: [34, 4, 50] },
+      { kind: "block", at: [-BODY.hipSpan, s.arms[0]!.tip[1] - 1, s.arms[0]!.tip[2] - 1], size: [94, 3, 3] }, // the handles
+      { kind: "block", at: [-BODY.hipSpan, s.arms[0]!.tip[1] - 1, 56], size: [6, 4, 2 * (s.arms[0]!.tip[2] - 56)] },
+      { kind: "pad", on: "heels" },
+    ],
+    palm: [
+      [0, 0, 1],
+      [0, 0, 1],
+    ],
+    cues: [
+      { says: "Lie face down with your hips at the edge of the pad and hold the handles, your legs hanging together.", source: SL_REVERSE_HYPER, check: (s) => (s.legs[0]!.end[0] - s.legs[1]!.end[0] > 30 ? "legs apart" : undefined) },
+      {
+        says: "Lift your legs until they're in line with your body.",
+        source: SL_REVERSE_HYPER,
+        check: (s, t) => (t === 1 && deg(mul(s.axes.y, -1), sub(s.legs[0]!.mid, s.legs[0]!.root)) > 10 ? "legs not in line with the body" : undefined),
+      },
+      { says: "Squeeze your glutes, then lower your legs slowly.", source: SL_REVERSE_HYPER },
+    ],
+  };
+})();
+
+const ALL_FOURS_LEAN = 83;
+const donkeyAt = (thigh: number, knee: number, ankle: number): Pose => {
+  const p: Pose = {
+    torso: ALL_FOURS_LEAN,
+    head: -8,
+    hip: [0, 49, 0],
+    legs: { flex: ALL_FOURS_LEAN + thigh, abd: 3, knee, ankle },
+    legsR: { flex: ALL_FOURS_LEAN, abd: 3, knee: 91, ankle: 70 },
+    arms: ARMS_LATER,
+  };
+  const root = skeleton(p).arms[0]!.root;
+  return { ...p, arms: { hand: intoTorso(p, [root[0], root[1] - 61, root[2]]), pole: [0.4, 0, -1] } };
+};
+const donkeyKick: Demo = {
+  ...fromKeys([donkeyAt(9, 99, 50), donkeyAt(-20, 95, 45), donkeyAt(-52, 90, 25), donkeyAt(-84, 86, 10)]),
+  frame: "hips",
+  prop: "none",
+  hands: "flat",
+  oneSide: true,
+  viewFrom: "left",
+  palm: FLAT_PALMS,
+  cues: [
+    { says: "Kneel on all fours, hands under your shoulders and knees under your hips, back flat.", source: SL_DONKEY, check: (s) => (Math.abs(s.arms[0]!.tip[2] - s.arms[0]!.root[2]) > 5 ? "hands not under the shoulders" : undefined) },
+    { says: "Keep the knee bent to about 90° and push that foot up toward the ceiling.", source: SL_DONKEY, check: (s) => (kneeBendOf(s, 0) < 80 || kneeBendOf(s, 0) > 100 ? `knee bent ${f1(kneeBendOf(s, 0))}°` : undefined) },
+    { says: "Lower the knee without letting it touch the floor.", source: SL_DONKEY, check: (s, t) => (t === 0 && s.legs[0]!.mid[1] < 6 ? "knee on the floor" : undefined) },
+    { says: "Do your reps, then switch legs.", source: SL_DONKEY },
+  ],
+};
+
+const cableKickback: Demo = (() => {
+  const at = (back: number, lean: number, knee: number): Pose => {
+    const p: Pose = { torso: lean, head: -lean / 2, hip: [0, 90.9, -4], legs: { flex: lean - back, abd: 4, knee, ankle: 0 }, legsR: { ankle: [8, BODY.ankle, 0], pole: [0.05, 0, 1] }, arms: ARMS_LATER };
+    return { ...p, arms: { hand: intoTorso(p, [17, 108, 50]), pole: [0.6, -1, 0] } };
+  };
+  const start = at(-22, 14, 40);
+  const map = inFrame(start);
+  return {
+    ...fromKeys([start, at(-10, 16, 44), at(2, 18, 42), at(14, 20, 28), at(40, 24, 12)]),
+    frame: "pose",
+    prop: "none",
+    standsRight: true,
+    oneSide: true,
+    viewFrom: "left",
+    gear: [
+      { kind: "cable", pulley: map([9, 12, 72]), grip: "ankle", stack: [0, 0, 1], post: true },
+      { kind: "block", at: map([0, 108, 50]), size: [52, 3, 3] },
+      ...[26, -26].map((x): Gear => ({ kind: "block", at: map([x, 54, 50]), size: [4, 108, 4] })),
+    ],
+    palm: FLAT_PALMS,
+    cues: [
+      { says: "Strap a low cable to one ankle, face the machine and hold on to it.", source: SL_CABLE_KICK },
+      { says: "Brace and push that leg back and up as far as you can without turning your hips.", source: SL_CABLE_KICK, check: (s, t) => (t === 1 && s.legs[0]!.end[2] > s.hip[2] - 40 ? "leg not back" : undefined) },
+      { says: "Bring it back with control. Do your reps, then switch legs.", source: SL_CABLE_KICK },
+    ],
+  };
+})();
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -8947,6 +9303,20 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Dumbbell Step-Up": dumbbellStepUp,
     "Barbell Step-Up": barbellStepUp,
     "Smith Machine Split Squat": smithSplitSquat,
+  },
+  "legs-hinges": {
+    "Glute Bridge": gluteBridge,
+    "Single-Leg Glute Bridge": singleLegBridge,
+    "Barbell Glute Bridge": barbellGluteBridge,
+    "Stiff-Legged Barbell Deadlift": stiffBarbell,
+    "Stiff-Legged Dumbbell Deadlift": stiffDumbbell,
+    "Kettlebell One-Legged Deadlift": oneLegDeadlift,
+    "One-Arm Kettlebell Swing": oneArmSwing,
+    "Glute-Ham Raise": gluteHamRaise,
+    "Natural Glute-Ham Raise": nordicCurl,
+    "Reverse Hyperextension": reverseHyper,
+    "Glute Kickback": donkeyKick,
+    "Cable Glute Kickback": cableKickback,
   },
 };
 

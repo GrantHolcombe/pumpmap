@@ -7,7 +7,7 @@ import type { Quaternion } from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { DEMOS, momentAt, type Demo } from "./demos";
 import { hidesFromBehind, hidesFromFront, oneGrip, poser, type Moment } from "./mannequin";
-import { LOOP_MS, len, progress, sub } from "./pose3d";
+import { BODY, LOOP_MS, len, progress, sub } from "./pose3d";
 
 const FRAMES = 100;
 /** Faster than this and a joint looks like it snaps. An elbow or knee locking out, the quickest
@@ -93,6 +93,12 @@ describe("demo motion", () => {
 
   it.each(entries)("%s: no foot turns round on its shin", (_, demo) => {
     for (const m of frames(demo).moments) expect(Math.max(...m.ankleTwists)).toBeLessThan(MAX_ANKLE);
+  });
+
+  it.each(entries.filter(([, d]) => d.standsRight))("%s: the right foot stays where it stands, on the floor", (_, demo) => {
+    const { moments } = frames(demo);
+    for (const m of moments) expect(len(sub(m.ankles[1]!, moments[0]!.ankles[1]!))).toBeLessThan(0.5);
+    expect(moments[0]!.ankles[1]![1]).toBeCloseTo(BODY.ankle, 0);
   });
 
   it.each(entries)("%s: no hand turns round on its forearm", (_, demo) => {
