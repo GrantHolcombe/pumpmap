@@ -15,9 +15,8 @@ dependencies = [
   "httpx>=0.28",
   "stripe>=17.1",
   "webauthn>=3.0",
-  # Rest alerts (app/push.py): signing for push services, and the SQS queue that does the waiting.
+  # Signing rest alerts for the push services (app/push.py) and encrypting jobs (app/jobs.py).
   "cryptography>=46",
-  "boto3>=1.40",
   # opentelemetry-api 1.46.0 made get_logger()'s optional arguments keyword-only, and FastAPI's
   # built-in telemetry passes them positionally, so every request failed with a TypeError
   # (2026-12-04, #34). 1.46.1 accepts them positionally again (opentelemetry-python#6018), so only
@@ -26,7 +25,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9", "ruff>=0.14"]
+# botocore: only to check our SQS signature against the real one (tests/test_sqs.py).
+dev = ["botocore>=1.40", "pytest>=9", "ruff>=0.14"]
 
 [build-system]
 requires = ["setuptools>=75"]

@@ -35,6 +35,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app import sqs
 from app.config import get_settings
 from app.db import get_engine
 from app.models import PushSubscription
@@ -50,7 +51,6 @@ PUSH_HOSTS = (
     ".notify.windows.com",  # Edge on Windows
 )
 MAX_DEVICES = 10
-SQS_MAX_DELAY = 900
 # An alert this late is noise: the next set has started.
 TOO_LATE = timedelta(seconds=60)
 TOKEN_AUDIENCE = "rest-alert"
@@ -179,17 +179,6 @@ def read_token(token: str) -> uuid.UUID | None:
         return None
 
 
-@lru_cache
-def _sqs():
-    # Imported on first use: it's slow to load, and only starting a rest needs it.
-    import boto3
-    from botocore.config import Config
-
-    # Give up well inside the function's 15 s; the app tries again itself.
-    limits = Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 2})
-    return boto3.client("sqs", config=limits)
-
-
 def _left(ends_at: datetime) -> float:
     return max(0.0, (ends_at - datetime.now(UTC)).total_seconds())
 
@@ -198,15 +187,25 @@ def wait(rest_id: uuid.UUID, ends_at: datetime) -> None:
     """Calls `deliver(rest_id)` at about `ends_at`, through the queue."""
     queue = get_settings().rest_queue_url
     if queue:
-        # The first call on a new copy takes seconds to load, so work out the delay after it, or
-        # the alert is late by that much. Whole seconds, rounded down: delivery adds some.
-        sqs = _sqs()
-        delay = min(SQS_MAX_DELAY, math.floor(_left(ends_at)))
-        sqs.send_message(QueueUrl=queue, MessageBody=token_for(rest_id), DelaySeconds=delay)
+        _queue(queue, rest_id, ends_at)
         return
     timer = threading.Timer(_left(ends_at), _deliver_locally, [rest_id])
     timer.daemon = True
     timer.start()
+
+
+def _queue(queue: str, rest_id: uuid.UUID, ends_at: datetime) -> None:
+    # Loaded before the delay is worked out, or the alert is late by however long that takes.
+    sqs.client()
+    for last in (False, True):
+        # Whole seconds, rounded down: delivery adds some.
+        delay = min(sqs.MAX_DELAY, math.floor(_left(ends_at)))
+        try:
+            sqs.send(queue, token_for(rest_id), delay)
+            return
+        except httpx.HTTPError:
+            if last:
+                raise
 
 
 def _deliver_locally(rest_id: uuid.UUID) -> None:

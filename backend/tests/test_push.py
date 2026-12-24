@@ -340,39 +340,51 @@ def test_off_until_set_up(client, signed_in, monkeypatch):
     assert rest(client, me, 90).status_code == 503
 
 
-def test_sqs_message(monkeypatch):
-    sent = []
+@pytest.fixture
+def sqs(monkeypatch):
+    """Messages put on the queue; `sqs.problems` are raised first, one per try."""
 
-    class Sqs:
-        def send_message(self, **kwargs):
-            sent.append(kwargs)
+    class Sqs(list):
+        problems: list
 
-    monkeypatch.setattr(push, "_sqs", Sqs)
+    sent = Sqs()
+    sent.problems = []
+
+    def send(queue_url, message, delay):
+        assert queue_url == "https://sqs.example/q"
+        if sent.problems:
+            raise sent.problems.pop(0)
+        sent.append((message, delay))
+
+    monkeypatch.setattr(push.sqs, "send", send)
     monkeypatch.setattr(get_settings(), "rest_queue_url", "https://sqs.example/q")
+    return sent
+
+
+def test_sqs_message(sqs):
     rest_id = uuid.uuid4()
     now = datetime.now(UTC)
     push.wait(rest_id, now + timedelta(seconds=90.9))
     push.wait(rest_id, now + timedelta(seconds=930))  # SQS holds a message for 15 minutes at most
-    assert [m["DelaySeconds"] for m in sent] == [90, 900]
-    assert push.read_token(sent[0]["MessageBody"]) == rest_id
+    assert [delay for _, delay in sqs] == [90, 900]
+    assert push.read_token(sqs[0][0]) == rest_id
 
 
-def test_a_slow_first_send_does_not_make_the_alert_late(monkeypatch):
+def test_a_slow_first_send_does_not_make_the_alert_late(sqs, monkeypatch):
     # Seen in production on 2026-12-23: loading boto3 took about 3 s, all added to the wait.
-    sent = []
-
-    class Sqs:
-        def send_message(self, **kwargs):
-            sent.append(kwargs["DelaySeconds"])
-
-    def slow_to_load():
-        time.sleep(1.5)
-        return Sqs()
-
-    monkeypatch.setattr(push, "_sqs", slow_to_load)
-    monkeypatch.setattr(get_settings(), "rest_queue_url", "https://sqs.example/q")
+    monkeypatch.setattr(push.sqs, "client", lambda: time.sleep(1.5))
     push.wait(uuid.uuid4(), datetime.now(UTC) + timedelta(seconds=30))
-    assert sent == [28]
+    assert [delay for _, delay in sqs] == [28]
+
+
+def test_a_failed_send_is_tried_once_more(sqs):
+    sqs.problems = [httpx.ConnectError("down")]
+    push.wait(uuid.uuid4(), datetime.now(UTC) + timedelta(seconds=30.5))
+    assert [delay for _, delay in sqs] == [30]
+
+    sqs.problems = [httpx.ConnectError("down")] * 2
+    with pytest.raises(httpx.ConnectError):  # not lost quietly
+        push.wait(uuid.uuid4(), datetime.now(UTC) + timedelta(seconds=30))
 
 
 def test_dev_waits_in_a_thread(client, signed_in, pushes):
