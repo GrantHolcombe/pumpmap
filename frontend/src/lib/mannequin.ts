@@ -551,7 +551,7 @@ const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "t
 export const oneGrip = (demo: Demo): boolean =>
   ONE_PIECE.has(demo.prop) ||
   (demo.gear ?? []).some(
-    (g) => (g.kind === "cable" && g.grip === "bar") || (g.kind === "lever" && g.pivots[0].every((x, i) => x === g.pivots[1][i])),
+    (g) => (g.kind === "cable" && (g.grip === "bar" || g.grip === "v")) || (g.kind === "lever" && g.pivots[0].every((x, i) => x === g.pivots[1][i])),
   );
 
 /** Ready the model for a demo: what stays the same all through its rep. */
@@ -1086,7 +1086,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
       c.scale.set(1, d.length(), 1);
     };
   };
-  const cables: { pulley: Vector3; grip: "rope" | "bar" | "left" | "right"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
+  const cables: { pulley: Vector3; grip: "rope" | "bar" | "v" | "left" | "right"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const pads: { on: PadOn; meshes: Mesh[] }[] = [];
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
@@ -1139,7 +1139,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
         pulley: floorAt(rig, g.pulley),
         grip,
         rope: g.rope ?? 14,
-        rods: grip === "rope" ? [rod(0.4, cableMat), rod(1.2, cableMat), rod(1.2, cableMat)] : [rod(0.4, cableMat), rod(1.3, barMat)],
+        rods: grip === "rope" ? [rod(0.4, cableMat), rod(1.2, cableMat), rod(1.2, cableMat)] : grip === "v" ? [rod(0.4, cableMat), ...[1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat))] : [rod(0.4, cableMat), rod(1.3, barMat)],
       });
     }
     if (g.kind === "wall") {
@@ -1262,6 +1262,11 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           aim(handles[i]!, ends[1].clone().sub(ends[0]));
           arms[i]?.(ends[rig.leverEnds.get(gear)![i]!]!, pivots[i]!);
         });
+      /** A handle across the fist, along the knuckles. */
+      const across = (k: "L" | "R", g: Vector3) => {
+        const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
+        return [g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u)] as const;
+      };
       for (const { pulley, grip, rope, rods } of cables) {
         const gl = gripPoint(rig, "L");
         const gr = gripPoint(rig, "R");
@@ -1279,6 +1284,17 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           const half = gl.distanceTo(gr) / 2 + 8 * u;
           rods[0]!(pulley, c);
           rods[1]!(c.clone().addScaledVector(across, -half), c.clone().addScaledVector(across, half));
+        } else if (grip === "v") {
+          // A handle along each palm, its two ends joined to the clip a little nearer the pulley.
+          const c = gl.clone().add(gr).multiplyScalar(0.5);
+          const clip = c.clone().addScaledVector(pulley.clone().sub(c).normalize(), 13 * u);
+          rods[0]!(pulley, clip);
+          (["L", "R"] as const).forEach((k, i) => {
+            const [a, b] = across(k, k === "L" ? gl : gr);
+            rods[1 + 3 * i]!(a, b);
+            rods[2 + 3 * i]!(clip, a);
+            rods[3 + 3 * i]!(clip, b);
+          });
         } else {
           // One handle across the fist, along the knuckles.
           const k = grip === "left" ? "L" : "R";
@@ -1289,11 +1305,6 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
           rods[1]!(g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u));
         }
       }
-      /** A handle across the fist, along the knuckles. */
-      const across = (k: "L" | "R", g: Vector3) => {
-        const along = at(`f_index.01.${k}`).sub(at(`f_pinky.01.${k}`)).normalize();
-        return [g.clone().addScaledVector(along, -7 * u), g.clone().addScaledVector(along, 7 * u)] as const;
-      };
       for (const b of bands) {
         const g = gripPoint(rig, b.k);
         b.handle(...across(b.k, g));
