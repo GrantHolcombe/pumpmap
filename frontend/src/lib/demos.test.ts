@@ -119,6 +119,7 @@ describe("exercise demos", () => {
       const s = standing(skeleton(poseAt(demo, t)));
       for (const [i, leg] of s.legs.entries()) {
         const at = `foot ${i} at ${t}`;
+        if (i === 1 && demo.freeFoot) continue;
         const spec = i === 1 ? demo.start.legsR : undefined;
         if (spec && "over" in spec) {
           // Hooked over a round pad, it turns about that: the pad stays in the crook of the ankle,

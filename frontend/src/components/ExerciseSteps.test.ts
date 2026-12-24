@@ -62,7 +62,7 @@ describe("ExerciseSteps demo", () => {
   });
 
   it("offers no demo for an exercise without pose data", async () => {
-    const none = mount(ExerciseSteps, { props: { exerciseId: 1, name: "Zercher Squat", steps: ["Squat."], custom: false }, ...stubs });
+    const none = mount(ExerciseSteps, { props: { exerciseId: 1, name: "Neck Press", steps: ["Press."], custom: false }, ...stubs });
     await openUp(none);
     expect(none.find("button").exists()).toBe(false);
   });

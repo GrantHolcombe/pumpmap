@@ -52,7 +52,7 @@ describe("demo motion", () => {
       const speed = Math.max(...steps) / seconds;
       if (speed > MAX_SPEED) problems.push(`${joint} turns ${speed.toFixed(0)}°/s at ${steps.indexOf(Math.max(...steps))}% of the way`);
       const detour = steps.reduce((a, b) => a + b, 0) - turned(q[0]!, q.at(-1)!);
-      if (!demo.cycle && !(demo.wristR && joint.startsWith("hand")) && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
+      if (!demo.cycle && !(demo.wristR && joint.startsWith("hand")) && !(demo.freeFoot && /^(thigh|shin|foot).R/.test(joint)) && detour > MAX_DETOUR) problems.push(`${joint} turns ${detour.toFixed(0)}° more than it needs to`);
     }
     expect(problems).toEqual([]);
   });
@@ -78,6 +78,7 @@ describe("demo motion", () => {
     const { moments } = frames(demo);
     const planted = (m: Moment) => (demo.toes ? m.toes : m.ankles);
     for (const foot of [0, 1] as const) {
+      if (foot && demo.freeFoot) continue;
       // Hooked over a round pad, a foot turns about it: demos.test.ts checks that one.
       if (foot && demo.start.legsR && "over" in demo.start.legsR) continue;
       const slide = Math.max(...moments.map((m) => len(sub(planted(m)[foot], planted(moments[0]!)[foot]))));

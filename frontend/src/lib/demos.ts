@@ -25,6 +25,7 @@ export type Prop =
   | "kettlebell-carry" // one kettlebell carried at the side in the left hand
   | "kettlebells" // one like that in each hand
   | "medicine-ball" // a medicine ball between the palms
+  | "barbell-elbows" // a barbell in the crooks of the elbows
   | "wrist-roller" // a short bar in both hands, a plate hanging from it on a rope that winds up
   | "none"; // nothing in the hands
 
@@ -53,6 +54,8 @@ export type Gear =
   | { kind: "band"; at: V; hand: "left" | "right"; around?: true }
   /** A band stretched between the two fists. */
   | { kind: "handBand" }
+  /** A plate hanging between the legs from a belt round the hips, `drop` below them. */
+  | { kind: "belt"; drop: number }
   /** A looped band hanging from `at`, passing under both bent knees. */
   | { kind: "kneeBand"; at: V }
   /** A barbell with one end on the floor at `at` and a small plate on the other, held just behind the
@@ -116,6 +119,8 @@ export interface Demo {
   /** See the side and ¾ views from the figure's left rather than its right (a left-arm exercise
    * whose working arm would be behind the body). */
   viewFrom?: "left";
+  /** The left foot stands while the right moves: stepping back, stepping up, or held out in front. */
+  freeFoot?: true;
   /** With `hold`: only the left hand holds; the right goes where the pose puts it. */
   oneHand?: true;
   /** Open hands, rather than fists around a bar or handle: lying flat (a push-up), or "open", the
@@ -8301,6 +8306,318 @@ const wristRoller: Demo = {
   ],
 };
 
+// --- Legs: imported squats, lunges and step-ups ---------------------------------------------------
+
+const SL = (name: string, page: string) => `StrengthLog, ${name}: https://www.strengthlog.com/${page}/`;
+const SL_AIR_SQUAT = SL("Air Squat", "air-squat");
+const SL_DB_SQUAT = SL("Dumbbell Squat", "dumbbell-squat");
+const SL_SUMO_SQUAT = SL("Sumo Squat", "sumo-squat");
+const SL_BOX_SQUAT = SL("Box Squat", "box-squat");
+const SL_ZERCHER = SL("Zercher Squat", "zercher-squat");
+const SL_BB_HACK = SL("Barbell Hack Squat", "barbell-hack-squat");
+const SL_KB_FRONT_SQUAT = SL("Kettlebell Front Squat", "kettlebell-front-squat");
+const SL_PISTOL = SL("Pistol Squat", "pistol-squat");
+const SL_BELT_SQUAT = SL("Belt Squat", "belt-squats");
+const SL_REAR_LUNGE = SL("Reverse Dumbbell Lunge", "reverse-dumbbell-lunge");
+const SL_STEP_UP = SL("Step Up", "step-up");
+const SL_SMITH_SPLIT = SL("Smith Machine Bulgarian Split Squat", "smith-machine-bulgarian-split-squat");
+const SWEAT_BAND_SQUAT = "Sweat, Resistance Band Front Squat: https://sweat.com/exercises/resistance-band-front-squat";
+
+type Stand = Omit<Pose, "arms">;
+/** Poses between two stances, the body moving in a straight blend, the arms placed anew in each. */
+const stanceKeys = (from: Stand, to: Stand, arms: (p: Pose) => Pose, n = 6): Pose[] =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const k = i / n;
+    const mix = (a: number, b: number) => a + (b - a) * k;
+    return arms({ ...from, torso: mix(from.torso, to.torso), head: mix(from.head, to.head), hip: lerpV(from.hip!, to.hip!, k), arms: NO_ARMS });
+  });
+/** Straight arms, the hands `x` out and `ahead` in front of the shoulders, hanging or (`level`) held out. */
+const armsHanging = (x: number, ahead = 0) => (p: Pose): Pose => {
+  const root = skeleton({ ...p, arms: NO_ARMS }).arms[0]!.root;
+  const dx = x - root[0];
+  return { ...p, arms: { hand: intoTorso({ ...p, arms: NO_ARMS }, [x, root[1] - Math.sqrt(61.1 ** 2 - dx * dx - ahead * ahead), root[2] + ahead]), pole: [0.3, 0, -1] } };
+};
+const armsAhead = (p: Pose): Pose => {
+  const root = skeleton({ ...p, arms: NO_ARMS }).arms[0]!.root;
+  return { ...p, arms: { hand: intoTorso({ ...p, arms: NO_ARMS }, add(root, [-3, 0, 61])), pole: [0.6, -1, 0] } };
+};
+const placedArms = (arms: ArmPlace) => (p: Pose): Pose => ({ ...p, arms });
+const deepSquat = (slack: number) => (s: Skeleton, t: number) => {
+  const l = s.legs[0]!;
+  return t === 1 && l.root[1] > l.mid[1] + slack ? `hips ${f1(l.root[1] - l.mid[1])} above the knees at the bottom` : undefined;
+};
+const heelsDown = (s: Skeleton) => (Math.abs(s.legs[0]!.heel![1] - s.legs[0]!.tip[1]) > 3 ? "heels up" : undefined);
+const SQUAT_TOP: Stand = { torso: 4, head: -4, hip: [0, 89, 1], legs: FRONT_STANCE };
+
+const bodyweightSquat: Demo = {
+  ...fromKeys(stanceKeys(SQUAT_TOP, { torso: 34, head: -22, hip: [0, 38, -19], legs: FRONT_STANCE }, armsAhead)),
+  prop: "none",
+  hands: "open",
+  palm: [
+    [0, -1, 0],
+    [0, -1, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet about shoulder width apart. Holding your arms out in front helps you balance.", source: SL_AIR_SQUAT, check: straightArms },
+    { says: "Squat as deep as you can.", source: SL_AIR_SQUAT, check: hipBelowKnee },
+    { says: "Reverse and stand back up.", source: SL_AIR_SQUAT },
+  ],
+};
+
+const dumbbellSquat: Demo = {
+  ...fromKeys(stanceKeys(SQUAT_TOP, { torso: 32, head: -20, hip: [0, 39.5, -17], legs: FRONT_STANCE }, armsHanging(33))),
+  prop: "dumbbells",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet about shoulder width apart, a dumbbell in each hand at your sides.", source: SL_DB_SQUAT, check: straightArms },
+    { says: "Breathe in, brace, and squat as deep as you can.", source: SL_DB_SQUAT, check: hipBelowKnee },
+    { says: "Breathe out as you stand back up.", source: SL_DB_SQUAT },
+  ],
+};
+
+const PLIE_LEGS: LegPlant = { ankle: [36, BODY.ankle, 0], pole: [0.8, 0, 0.6], toeOut: 54 };
+const plieSquat: Demo = {
+  ...fromKeys(stanceKeys({ torso: 2, head: -2, hip: [0, 85, 1], legs: PLIE_LEGS }, { torso: 10, head: -8, hip: [0, 49, -6], legs: PLIE_LEGS }, armsHanging(9, 25))),
+  prop: "goblet-dumbbell",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with your feet wide and your toes turned out, chest upright.", source: SL_SUMO_SQUAT, check: (s) => (s.legs[0]!.end[0] - s.legs[1]!.end[0] < 55 ? "stance not wide" : upright(20)(s)) },
+    { says: "Bend your knees and hips together and lower straight down between your legs, as far as your mobility allows.", source: SL_SUMO_SQUAT, check: deepSquat(6) },
+    { says: "Keep your heels down and your knees over your toes.", source: SL_SUMO_SQUAT, check: (s, t) => heelsDown(s) ?? kneeOverToes(0)(s, t) },
+    { says: "Drive through your whole foot to stand.", source: SL_SUMO_SQUAT },
+  ],
+};
+
+const boxSquatEnd: Pose = { torso: 39, head: -22, hip: [0, 50, -26], arms: SQUAT_GRIP, legs: SQUAT_STANCE };
+const boxSquat: Demo = {
+  start: { torso: 9, head: -4, hip: [0, 89, 4.5], arms: SQUAT_GRIP, legs: SQUAT_STANCE },
+  end: boxSquatEnd,
+  prop: "barbell-back",
+  gear: [{ ...(seat(boxSquatEnd) as Extract<Gear, { kind: "bench" }>), size: [40, 34] }],
+  palm: backSquat.palm,
+  cues: [
+    { says: "Stand in front of the box with the bar on your upper back.", source: SL_BOX_SQUAT, check: (s) => (len(sub(barAt(s), upperBack(s))) > 4 ? "bar off the upper back" : undefined) },
+    { says: "Squat down until your glutes touch the box, or sit and pause on it.", source: SL_BOX_SQUAT, check: deepSquat(8) },
+    { says: "Stand back up.", source: SL_BOX_SQUAT },
+  ],
+};
+
+const ZERCHER_ARMS: ArmPlace = { hand: [4, 47, 32], pole: [0.1, -1, 0.2] };
+const zercherSquat: Demo = {
+  ...fromKeys(stanceKeys(SQUAT_TOP, { torso: 24, head: -16, hip: [0, 40, -17], legs: FRONT_STANCE }, placedArms(ZERCHER_ARMS), 2)),
+  prop: "barbell-elbows",
+  palm: [
+    [-0.4, 0, -1],
+    [-0.4, 0, -1],
+  ],
+  cues: [
+    { says: "Hold the bar in the crooks of your elbows, elbows close together.", source: SL_ZERCHER, check: elbowsByRibs },
+    { says: "Brace and squat as deep as you can with your back straight.", source: SL_ZERCHER, check: hipBelowKnee },
+    { says: "Start light: the bar can feel uncomfortable until your arms get used to it.", source: SL_ZERCHER },
+  ],
+};
+
+const hackArms = (flex: number) => ({ abd: 8, flex, turn: 0, elbow: 3 });
+const barbellHackSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 89, 3], arms: hackArms(-15), legs: FRONT_STANCE },
+  end: { torso: 16, head: -10, hip: [0, 52, -12], arms: hackArms(-8.5), legs: FRONT_STANCE },
+  prop: "barbell",
+  palm: [
+    [0, 0, -1],
+    [0, 0, -1],
+  ],
+  cues: [
+    { says: "Hold the bar behind your legs, arms straight, hands outside your legs.", source: SL_BB_HACK, check: (s) => (barAt(s)[2] > s.legs[0]!.end[2] - 4 ? "bar not behind the legs" : straightArms(s)) },
+    { says: "Lower it under control with your back straight.", source: SL_BB_HACK, check: (s, t) => upright(25)(s) ?? deepSquat(14)(s, t) },
+    { says: "Brace and lift, keeping the bar close to your body until you're standing.", source: SL_BB_HACK },
+  ],
+};
+
+const kettlebellFrontSquat: Demo = {
+  ...fromKeys(stanceKeys(SQUAT_TOP, { torso: 24, head: -16, hip: [0, 39, -15], legs: FRONT_STANCE }, placedArms(KB_RACK_LOW), 2)),
+  prop: "kettlebell-racks",
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Hold two kettlebells racked at your shoulders, feet about shoulder width apart, chest up.", source: SL_KB_FRONT_SQUAT, check: upright(30) },
+    { says: "Push your hips back and bend your knees, going as low as your mobility allows.", source: SL_KB_FRONT_SQUAT, check: hipBelowKnee },
+    { says: "Keep your weight on your heels and the kettlebells steady, then stand back up.", source: SL_KB_FRONT_SQUAT, check: heelsDown },
+  ],
+};
+
+/** On the left leg, the right one straight and `raised` degrees forward from hanging. */
+const pistolAt = (torso: number, hip: V, raised: number): Pose => {
+  const a = (raised * Math.PI) / 180;
+  const reach = 84.45;
+  return {
+    torso,
+    head: -torso / 2,
+    hip,
+    arms: { hand: [7, 47, 30], pole: [0.2, -1, 0] },
+    legs: { ankle: [5, BODY.ankle, 0], pole: [0.12, 0, 1] },
+    legsR: { ankle: [10, hip[1] - reach * Math.cos(a), hip[2] + reach * Math.sin(a)], pole: [0, 1, 1], pitch: -raised },
+  };
+};
+const pistolSquat: Demo = {
+  ...fromKeys([0, 1, 2, 3, 4, 5, 6].map((i) => pistolAt(4 + 6.2 * i, [0, 90 - 8.8 * i, 1 - 3.4 * i], 22 + 10.5 * i))),
+  prop: "kettlebell",
+  freeFoot: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand on one leg with the other straight out in front, off the floor.", source: SL_PISTOL, check: (s) => (kneeBendOf(s, 1) > 12 ? `front knee bent ${f1(kneeBendOf(s, 1))}°` : s.legs[1]!.end[1] < BODY.ankle + 3 ? "front foot on the floor" : undefined) },
+    { says: "Keep your chest up and your core braced.", source: SL_PISTOL },
+    { says: "Lower yourself as far as you can with control, then press up through your heel.", source: SL_PISTOL, check: hipBelowKnee },
+    { says: "Do your reps, then switch legs.", source: SL_PISTOL },
+  ],
+};
+
+const BELT_BOX = 46;
+const BELT_LEGS: LegPlant = { ankle: [21, BODY.ankle, 0], pole: [0.42, 0, 0.9], toeOut: 20 };
+const beltSquat: Demo = {
+  ...fromKeys(stanceKeys({ torso: 3, head: -3, hip: [0, 88, 1], legs: BELT_LEGS }, { torso: 22, head: -14, hip: [0, 40.5, -14], legs: BELT_LEGS }, armsHanging(33))),
+  raise: BELT_BOX,
+  prop: "none",
+  gear: [{ kind: "belt", drop: 46 }, ...[0, -42].map((x): Gear => ({ kind: "block", at: [x + (x ? -3 : 3), BELT_BOX / 2, 6], size: [22, BELT_BOX, 40] }))],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Fix the weight to a belt round your hips and take your normal squat stance.", source: SL_BELT_SQUAT },
+    { says: "Squat as deep as you can with good technique, stopping under control.", source: SL_BELT_SQUAT, check: hipBelowKnee },
+    { says: "Reverse and stand back up.", source: SL_BELT_SQUAT },
+  ],
+};
+
+const BAND_STANCE: LegPlant = { ankle: [19, BODY.ankle, 0], pole: [0.24, 0, 0.97] };
+const bandSquat: Demo = {
+  ...fromKeys(stanceKeys({ ...SQUAT_TOP, legs: BAND_STANCE }, { torso: 22, head: -14, hip: [0, 43, -15], legs: BAND_STANCE }, placedArms({ hand: [29, 47, 5], pole: [0.1, 0, 1] }), 2)),
+  prop: "none",
+  gear: [
+    { kind: "band", at: [8, 1, 3], hand: "left" },
+    { kind: "band", at: [-46, 1, 3], hand: "right" },
+  ],
+  palm: [
+    [-0.3, 1, 0],
+    [-0.3, 1, 0],
+  ],
+  cues: [
+    { says: "Stand on the band with your feet slightly wider than your shoulders and hold it at your shoulders.", source: SWEAT_BAND_SQUAT },
+    {
+      says: "Lift your elbows to about shoulder height.",
+      source: SWEAT_BAND_SQUAT,
+      check: (s) => (Math.abs(s.arms[0]!.mid[1] - s.arms[0]!.root[1]) > 16 ? `elbows ${f1(s.arms[0]!.root[1] - s.arms[0]!.mid[1])} below the shoulders` : undefined),
+    },
+    { says: "Squat until your thighs are parallel to the floor, your back upright.", source: SWEAT_BAND_SQUAT, check: (s, t) => deepSquat(4)(s, t) ?? upright(30)(s) },
+    { says: "Push through your heels to stand.", source: SWEAT_BAND_SQUAT, check: heelsDown },
+  ],
+};
+
+/** The right foot at `y` over the floor under its ball and `z` back, tipped up on its toes by `pitch`. */
+const steppingFoot = (x: number, y: number, z: number, pitch: number): LegPlant => ({
+  ankle: [x, y + BODY.ankle + BODY.ball * Math.sin((pitch * Math.PI) / 180), z],
+  pole: [0.05, 0, 1],
+  ...(pitch ? { pitch } : { pitch: 0 }),
+});
+const STEP_FRONT: LegPlant = { ankle: [11, BODY.ankle, 0], pole: [0.1, 0, 1] };
+/** Back with the right foot, then down: foot height, foot back, tip, hip height, hip back, lean. */
+const REAR_LUNGE: [number, number, number, number, number, number][] = [
+  [0, 0, 0, 90.7, 1, 2],
+  [6, -14, 22, 88, -3, 4],
+  [9, -36, 38, 85, -10, 5],
+  [6, -62, 45, 79, -21, 6],
+  [0, -82, 45, 72, -31, 6],
+  [0, -84, 45, 64, -37, 6],
+  [0, -85, 45, 57, -41, 5],
+  [0, -85, 45, 51, -43, 5],
+];
+const rearLunge: Demo = {
+  ...fromKeys(REAR_LUNGE.map(([y, z, pitch, hy, hz, torso]) => armsHanging(27)({ torso, head: -torso, hip: [0, hy, hz], arms: NO_ARMS, legs: STEP_FRONT, legsR: steppingFoot(11, y, z, pitch) }))),
+  prop: "dumbbells",
+  freeFoot: true,
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: [
+    { says: "Stand with a dumbbell in each hand at your sides.", source: SL_REAR_LUNGE, check: straightArms },
+    { says: "Take a big step back.", source: SL_REAR_LUNGE, check: (s, t) => (t === 1 && s.legs[0]!.end[2] - s.legs[1]!.end[2] < 60 ? "a short step" : undefined) },
+    {
+      says: "Sink as deep as you can without your back knee touching the floor.",
+      source: SL_REAR_LUNGE,
+      check: (s, t) => (t === 1 && (s.legs[1]!.mid[1] < 6 || s.legs[1]!.mid[1] > 16) ? `back knee ${f1(s.legs[1]!.mid[1])} above the floor` : undefined),
+    },
+    { says: "Push back up to standing with your front leg.", source: SL_REAR_LUNGE },
+  ],
+};
+
+const STEP_BOX = 38;
+/** Up with the left foot on the box: the same six numbers, heights from the box's top. */
+const STEP_UP: [number, number, number, number, number, number][] = [
+  [-STEP_BOX, -32, 0, 47, -20, 14],
+  [-STEP_BOX + 1, -33, 20, 49.5, -17, 17],
+  [-32, -35, 38, 53, -13, 18],
+  [-22, -36, 42, 58.5, -10, 17],
+  [-10, -34, 38, 65, -7, 14],
+  [0, -29, 30, 72, -5, 11],
+  [6, -20, 18, 79.5, -3, 8],
+  [5, -9, 6, 86, -1, 5],
+  [0, 0, 0, 90.7, 1, 3],
+];
+const stepUpKeys = (arms: (p: Pose) => Pose) =>
+  fromKeys(STEP_UP.map(([y, z, pitch, hy, hz, torso]) => arms({ torso, head: -torso * 0.6, hip: [0, hy, hz], arms: NO_ARMS, legs: STEP_FRONT, legsR: steppingFoot(11, y, z, pitch) })));
+const stepUpBox: Gear = { kind: "block", at: [-11, STEP_BOX / 2, 9], size: [52, STEP_BOX, 40] };
+const stepUpCues = (hold: string): Cue[] => [
+  { says: `Stand in front of a sturdy box or bench${hold}, one foot on top.`, source: SL_STEP_UP },
+  { says: "Brace lightly and step up until your leg is straight.", source: SL_STEP_UP, check: (s, t) => (t === 1 && kneeBendOf(s, 0) > 22 ? `knee bent ${f1(kneeBendOf(s, 0))}°` : undefined) },
+  { says: "Lower yourself under control. You can keep your foot on the box between reps.", source: SL_STEP_UP },
+];
+const dumbbellStepUp: Demo = {
+  ...stepUpKeys(armsHanging(28)),
+  raise: STEP_BOX,
+  freeFoot: true,
+  prop: "dumbbells",
+  gear: [stepUpBox],
+  palm: [
+    [-1, 0, 0],
+    [-1, 0, 0],
+  ],
+  cues: stepUpCues(", a dumbbell in each hand"),
+};
+const barbellStepUp: Demo = {
+  ...stepUpKeys(placedArms(SQUAT_GRIP)),
+  raise: STEP_BOX,
+  freeFoot: true,
+  prop: "barbell-back",
+  gear: [stepUpBox],
+  palm: backSquat.palm,
+  cues: stepUpCues(", the bar on your upper back"),
+};
+
+const smithSplitSquat: Demo = {
+  start: { torso: 4, head: -4, hip: [0, 84, 4], arms: SQUAT_GRIP, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
+  end: { torso: 8, head: -6, hip: [0, 50, 1], arms: SQUAT_GRIP, legs: SPLIT_FRONT, legsR: SPLIT_BACK },
+  prop: "barbell-back",
+  gear: [...bulgarianSplitSquat.gear!, { kind: "smith" }],
+  palm: backSquat.palm,
+  cues: [
+    { says: "Rest your back foot on a bench about knee height, your front foot one long step ahead.", source: SL_SMITH_SPLIT, check: (s) => (s.legs[0]!.end[2] - s.legs[1]!.end[2] < 60 ? "a short stance" : undefined) },
+    { says: "Squat down with control until just before your back knee touches the floor.", source: SL_SMITH_SPLIT, check: (s, t) => (t === 1 && s.legs[1]!.mid[1] > 24 ? `back knee ${f1(s.legs[1]!.mid[1])} up` : undefined) },
+    { says: "Push back up.", source: SL_SMITH_SPLIT },
+  ],
+};
+
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
@@ -8615,6 +8932,22 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Behind-the-Back Barbell Wrist Curl": behindWristCurl,
     "Wrist Roller": wristRoller,
   },
+  "legs-squats": {
+    "Bodyweight Squat": bodyweightSquat,
+    "Dumbbell Squat": dumbbellSquat,
+    "Dumbbell Plie Squat": plieSquat,
+    "Box Squat": boxSquat,
+    "Zercher Squat": zercherSquat,
+    "Barbell Hack Squat": barbellHackSquat,
+    "Double Kettlebell Front Squat": kettlebellFrontSquat,
+    "Kettlebell Pistol Squat": pistolSquat,
+    "Belt Squat": beltSquat,
+    "Band Squat": bandSquat,
+    "Dumbbell Rear Lunge": rearLunge,
+    "Dumbbell Step-Up": dumbbellStepUp,
+    "Barbell Step-Up": barbellStepUp,
+    "Smith Machine Split Squat": smithSplitSquat,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -8923,4 +9256,110 @@ export const STEPS_ONLY: Record<string, string> = {
   "Bottoms-Up Kettlebell Clean": "compound, explosive or travelling",
   "Decline Close-Grip Bench to Skull Crusher": "compound, explosive or travelling",
   "Supine Chest Throw": "compound, explosive or travelling",
+  // Legs: common moves first (Grant, 2026-12-23).
+  "Alternate Leg Diagonal Bound": "compound, explosive or travelling",
+  "Alternating Hang Clean": "compound, explosive or travelling",
+  "Band Monster Walk": "compound, explosive or travelling",
+  "Barbell Jump Squat": "compound, explosive or travelling",
+  "Barbell Walking Lunge": "compound, explosive or travelling",
+  "Bench Jump": "compound, explosive or travelling",
+  "Bodyweight Walking Lunge": "compound, explosive or travelling",
+  "Box Jump (Multiple Response)": "compound, explosive or travelling",
+  "Box Skip": "compound, explosive or travelling",
+  "Depth Jump Leap": "compound, explosive or travelling",
+  "Double Kettlebell Alternating Hang Clean": "compound, explosive or travelling",
+  "Double-Leg Butt Kick": "compound, explosive or travelling",
+  "Dumbbell Seated Box Jump": "compound, explosive or travelling",
+  "Fast Skipping": "compound, explosive or travelling",
+  "Front Cone Hop": "compound, explosive or travelling",
+  "Hurdle Hop": "compound, explosive or travelling",
+  "Kettlebell Dead Clean": "compound, explosive or travelling",
+  "Kettlebell Hang Clean": "compound, explosive or travelling",
+  "Kettlebell Lunge Pass-Through": "compound, explosive or travelling",
+  "Knee Tuck Jump": "compound, explosive or travelling",
+  "Lateral Bound": "compound, explosive or travelling",
+  "Lateral Box Jump": "compound, explosive or travelling",
+  "Lateral Cone Hop": "compound, explosive or travelling",
+  "Linear Depth Jump": "compound, explosive or travelling",
+  "Lunge Sprint": "compound, explosive or travelling",
+  "One-Arm Kettlebell Clean": "compound, explosive or travelling",
+  "One-Arm Open Palm Kettlebell Clean": "compound, explosive or travelling",
+  "Open Palm Kettlebell Clean": "compound, explosive or travelling",
+  "Platform Hamstring Slides": "compound, explosive or travelling",
+  "Quick Leap": "compound, explosive or travelling",
+  "Rocket Jump": "compound, explosive or travelling",
+  "Scissors Jump": "compound, explosive or travelling",
+  "Side Standing Long Jump": "compound, explosive or travelling",
+  "Side-to-Side Box Shuffle": "compound, explosive or travelling",
+  "Single-Leg Butt Kick": "compound, explosive or travelling",
+  "Single-Leg Hop Progression": "compound, explosive or travelling",
+  "Single-Leg Lateral Hop": "compound, explosive or travelling",
+  "Single-Leg Push-Off": "compound, explosive or travelling",
+  "Single-Leg Stride Jump": "compound, explosive or travelling",
+  "Smith Machine Hang Power Clean": "compound, explosive or travelling",
+  "Snatch Pull": "compound, explosive or travelling",
+  "Split Jump": "compound, explosive or travelling",
+  "Squat Jerk": "compound, explosive or travelling",
+  "Standing Long Jump": "compound, explosive or travelling",
+  "Star Jump": "compound, explosive or travelling",
+  "Step-Up with Knee Raise": "compound, explosive or travelling",
+  "Stride Jump Crossover": "compound, explosive or travelling",
+  "Band Calf Raise": "obscure, or close to one with a demo",
+  "Band Good Morning": "obscure, or close to one with a demo",
+  "Band Hip Adduction": "obscure, or close to one with a demo",
+  "Band Hip Extension": "obscure, or close to one with a demo",
+  "Band Hip Flexion": "obscure, or close to one with a demo",
+  "Band Hip Lift": "obscure, or close to one with a demo",
+  "Band Pull-Through": "obscure, or close to one with a demo",
+  "Barbell Seated Calf Raise": "obscure, or close to one with a demo",
+  "Barbell Side Split Squat": "obscure, or close to one with a demo",
+  "Barbell Squat to a Bench": "obscure, or close to one with a demo",
+  "Box Squat with Bands": "obscure, or close to one with a demo",
+  "Cable Deadlift": "obscure, or close to one with a demo",
+  "Calf Press": "obscure, or close to one with a demo",
+  "Calf Raise on a Dumbbell": "obscure, or close to one with a demo",
+  "Chair Squat": "obscure, or close to one with a demo",
+  "Deficit Romanian Deadlift": "obscure, or close to one with a demo",
+  "Donkey Calf Raise": "obscure, or close to one with a demo",
+  "Dumbbell Seated One-Leg Calf Raise": "obscure, or close to one with a demo",
+  "Dumbbell Squat to a Bench": "obscure, or close to one with a demo",
+  "Dumbbell Swing": "obscure, or close to one with a demo",
+  "Elevated Back Lunge": "obscure, or close to one with a demo",
+  "Floor Glute-Ham Raise": "obscure, or close to one with a demo",
+  "Flutter Kick": "obscure, or close to one with a demo",
+  "Frankenstein Squat": "obscure, or close to one with a demo",
+  "Front Barbell Squat to a Bench": "obscure, or close to one with a demo",
+  "Good Morning Off Pins": "obscure, or close to one with a demo",
+  "Hanging Bar Good Morning": "obscure, or close to one with a demo",
+  "Jefferson Squat": "obscure, or close to one with a demo",
+  "Kneeling Squat": "obscure, or close to one with a demo",
+  "Leg Lift": "obscure, or close to one with a demo",
+  "Leverage Deadlift": "obscure, or close to one with a demo",
+  "Lying Machine Squat": "obscure, or close to one with a demo",
+  "Narrow Stance Hack Squat": "obscure, or close to one with a demo",
+  "Narrow Stance Leg Press": "obscure, or close to one with a demo",
+  "Narrow Stance Squat": "obscure, or close to one with a demo",
+  "Olympic Squat": "obscure, or close to one with a demo",
+  "One-Arm Overhead Kettlebell Squat": "obscure, or close to one with a demo",
+  "One-Arm Side Deadlift": "obscure, or close to one with a demo",
+  "Reverse Band Box Squat": "obscure, or close to one with a demo",
+  "Reverse Band Power Squat": "obscure, or close to one with a demo",
+  "Reverse Band Sumo Deadlift": "obscure, or close to one with a demo",
+  "Rocking Standing Calf Raise": "obscure, or close to one with a demo",
+  "Seated Band Hamstring Curl": "obscure, or close to one with a demo",
+  "Single-Leg Barbell Squat": "obscure, or close to one with a demo",
+  "Single-Leg High Box Squat": "obscure, or close to one with a demo",
+  "Smith Machine Leg Press": "obscure, or close to one with a demo",
+  "Smith Machine Pistol Squat": "obscure, or close to one with a demo",
+  "Smith Machine Reverse Calf Raise": "obscure, or close to one with a demo",
+  "Smith Machine Stiff-Legged Deadlift": "obscure, or close to one with a demo",
+  "Speed Box Squat": "obscure, or close to one with a demo",
+  "Speed Squat": "obscure, or close to one with a demo",
+  "Squat with Bands": "obscure, or close to one with a demo",
+  "Squat with Plate Movers": "obscure, or close to one with a demo",
+  "Sumo Deadlift with Bands": "obscure, or close to one with a demo",
+  "Suspended Split Squat": "obscure, or close to one with a demo",
+  "Weighted Sissy Squat": "obscure, or close to one with a demo",
+  "Wide Stance Barbell Squat": "obscure, or close to one with a demo",
+  "Wide-Stance Stiff-Legged Deadlift": "obscure, or close to one with a demo",
 };
