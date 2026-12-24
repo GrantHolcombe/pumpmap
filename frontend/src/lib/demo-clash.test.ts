@@ -114,6 +114,16 @@ describe("the clash checks", () => {
       for (const t of [0, 0.5, 1]) for (const k of ["L", "R"]) expect(d.gap(t, `forearm${k}`, `thigh${k}`), `${name} at ${t}`).toBeLessThan(1);
     }
   });
+  it.each(["shoulders", "hips"] as const)("rest the knees on the glute-ham pad and the belly on the reverse hyper's (%s)", async (shape) => {
+    const glb = readFileSync(new URL("../assets/mannequin/mannequin.glb", import.meta.url));
+    const check = await clashes(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.byteLength) as ArrayBuffer, shape);
+    // 1.5 cm higher, the pad presses into them.
+    for (const [name, part] of [["Glute-Ham Raise", /^(shin|thigh)/], ["Reverse Hyperextension", /^spine/]] as const) {
+      const pad = DEMOS[name]!.gear![0] as Extract<Gear, { kind: "block" }>;
+      const raised = check({ ...DEMOS[name]!, gear: [{ ...pad, at: [pad.at[0], pad.at[1] + 1.5, pad.at[2]] }] });
+      for (const t of [0.3, 0.6, 1]) expect(raised.gear(t, 0)?.into, `${name} at ${t}`).toMatch(part);
+    }
+  });
   it.each(["shoulders", "hips"] as const)("rest a lying body's back on the floor (%s)", async (shape) => {
     // 2026-12-23: with the feet planted, the floor presses and the sit-up floated 7 cm up. A slab 4 cm
     // high under the hips reaches them.

@@ -463,6 +463,14 @@ function poseRig(rig: Rig, { s, palm, palmR, t }: ReturnType<typeof at>, demo: D
     rig.root.position.add(toModel(rig, [a[0] - o[0], a[1] - BODY.ankle, a[2] - o[2]]).multiplyScalar(u));
     rig.root.updateMatrixWorld(true);
   }
+  if (demo.standsRight && rig.startAnkle) {
+    // The same frame, standing on the right foot: hung from the left, it would slide as that leg works.
+    const a = s.legs[1]!.end;
+    const o = rig.startAnkle;
+    const to = rig.ankleRest.clone().add(toModel(rig, [a[0] - o[0], a[1] - BODY.ankle, a[2] - o[2]]).multiplyScalar(u));
+    rig.root.position.add(to.sub(rig.bones.bone("foot.R").getWorldPosition(new Vector3())));
+    rig.root.updateMatrixWorld(true);
+  }
   if (demo.frame === "hips" && rig.startAnkle) {
     // The same frame, held by the hips: legs in the air would carry the body about with them.
     const root = s.legs[0]!.root;
@@ -564,6 +572,8 @@ function reachFor(rig: Rig, k: "L" | "R", target: Vector3, hand: (k: "L" | "R", 
 
 /** From the arm's bones to the middle of a bar in the crook of the elbow: the arm's thickness and the bar's. */
 const CROOK = 5.5;
+/** The radius of a strap round the ankle, over the skin. */
+const STRAP = 5.5;
 /** Props two hands hold as one, which can't change how far apart the hands are. */
 const ONE_PIECE = new Set<Demo["prop"]>(["barbell", "barbell-back", "ez-bar", "trap-bar", "goblet-dumbbell", "kettlebell", "kettlebell-up", "kettlebell-swing", "plate", "wrist-roller"]);
 /** Whether both hands are on one solid thing that moves with them: a bar, a bell, a cable's bar, or
@@ -886,7 +896,8 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  if (demo.prop === "kettlebell-swing") {
+  if (demo.prop === "kettlebell-swing" || demo.prop === "kettlebell-swing-left") {
+    const both = demo.prop === "kettlebell-swing";
     // Held by the handle, the bell carried on along the line of the arms.
     const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
     const horn = new Mesh(new TorusGeometry(7 * u, 1.2 * u, 12, 32), barMat);
@@ -895,8 +906,10 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       group,
       plates: [bell, horn],
       place(rig, s) {
-        const c = gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5);
-        const along = toModel(rig, s.dirs["forearm.L"]!).add(toModel(rig, s.dirs["forearm.R"]!)).normalize();
+        const c = both ? gripPoint(rig, "L").add(gripPoint(rig, "R")).multiplyScalar(0.5) : gripPoint(rig, "L");
+        const along = toModel(rig, s.dirs["forearm.L"]!);
+        if (both) along.add(toModel(rig, s.dirs["forearm.R"]!));
+        along.normalize();
         const across = toModel(rig, s.axes.x).normalize();
         horn.position.copy(c).addScaledVector(along, 4 * u);
         horn.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3().crossVectors(across, along).normalize());
@@ -937,9 +950,9 @@ function makeProps(rig: Rig, demo: Demo, plateMat: Material, barMat: Material): 
       },
     };
   }
-  if (demo.prop === "kettlebell-carry" || demo.prop === "kettlebells") {
+  if (demo.prop === "kettlebell-carry" || demo.prop === "kettlebell-carry-right" || demo.prop === "kettlebells") {
     // Hanging at arm's length: the handle across the left fist (or each), the bell under it.
-    const bells = (demo.prop === "kettlebells" ? (["L", "R"] as const) : (["L"] as const)).map((k) => {
+    const bells = (demo.prop === "kettlebells" ? (["L", "R"] as const) : demo.prop === "kettlebell-carry-right" ? (["R"] as const) : (["L"] as const)).map((k) => {
       const bell = new Mesh(new SphereGeometry(10 * u, 32, 24), plateMat);
       group.add(bell);
       return { k, bell, handle: cyl(1.3 * u, 14 * u, barMat) };
@@ -1149,7 +1162,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
       c.scale.set(1, d.length(), 1);
     };
   };
-  const cables: { pulley: Vector3; grip: "rope" | "bar" | "v" | "left" | "right"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
+  const cables: { pulley: Vector3; grip: "rope" | "bar" | "v" | "left" | "right" | "ankle"; rope: number; rods: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const pads: { on: PadOn; meshes: Mesh[] }[] = [];
   const levers: { gear: Gear; pivots: Vector3[]; handles: Mesh[]; arms: ((a: Vector3, b: Vector3) => void)[] }[] = [];
   const bands: { from: Vector3; k: "L" | "R"; around: boolean; runs: ReturnType<typeof rod>[]; handle: ReturnType<typeof rod> }[] = [];
@@ -1222,7 +1235,7 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
         pulley: floorAt(rig, g.pulley),
         grip,
         rope: g.rope ?? 14,
-        rods: grip === "rope" ? [rod(0.4, cableMat), rod(1.2, cableMat), rod(1.2, cableMat)] : grip === "v" ? [rod(0.4, cableMat), ...[1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat))] : [rod(0.4, cableMat), rod(1.3, barMat)],
+        rods: grip === "rope" ? [rod(0.4, cableMat), rod(1.2, cableMat), rod(1.2, cableMat)] : grip === "v" ? [rod(0.4, cableMat), ...[1.3, 0.8, 0.8, 1.3, 0.8, 0.8].map((r) => rod(r, barMat))] : [rod(0.4, cableMat), rod(grip === "ankle" ? STRAP : 1.3, barMat)],
       });
     }
     if (g.kind === "wall") {
@@ -1378,6 +1391,15 @@ function makeGear(rig: Rig, demo: Demo, mat: Material, cableMat: Material, barMa
             rods[2 + 3 * i]!(clip, a);
             rods[3 + 3 * i]!(clip, b);
           });
+        } else if (grip === "ankle") {
+          // A strap round the ankle, the cable clipped to the side nearest the pulley.
+          const foot = rig.bones.bone("foot.L").getWorldPosition(new Vector3());
+          const d = rig.bones.bone("shin.L").getWorldPosition(new Vector3()).sub(foot).normalize();
+          const c = foot.addScaledVector(d, 6 * u);
+          const to = pulley.clone().sub(c);
+          to.addScaledVector(d, -to.dot(d)).normalize();
+          rods[1]!(c.clone().addScaledVector(d, -2 * u), c.clone().addScaledVector(d, 2 * u));
+          rods[0]!(pulley, c.addScaledVector(to, STRAP * u));
         } else {
           // One handle across the fist, along the knuckles.
           const k = grip === "left" ? "L" : "R";

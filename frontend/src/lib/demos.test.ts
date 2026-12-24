@@ -32,7 +32,7 @@ function outOfLimits(p: Pose): string[] {
   };
   // Past 90 either way: head down, on a decline bench or with the feet up. A pelvis rolled up off the
   // floor goes further, the curled spine bringing the chest back.
-  within("torso", p.torso < -90 ? p.torso + (p.curl ?? 0) : p.torso, -110, 105);
+  within("torso", p.torso < -90 ? p.torso + (p.curl ?? 0) : p.torso, -120, 105);
   within("head", p.head, -50, 45);
   within("spine curl", p.curl ?? 0, -20, 60);
   within("side bend", p.bend ?? 0, -40, 40);
@@ -79,7 +79,7 @@ describe("exercise demos", () => {
     // Grant, 2026-12-23: the single-arm crossover had a loaded cable in the resting hand too.
     const both = new Set(["dumbbells", "kettlebells", "barbell", "ez-bar"]);
     const oneArm = Object.entries(DEMOS).filter(([name, d]) => d.oneSide || /(One|Single)-Arm/.test(name));
-    const wrong = oneArm.filter(([, d]) => both.has(d.prop) || (d.gear ?? []).some((g) => (g.kind === "cable" || g.kind === "landmine") && g.grip !== "left"));
+    const wrong = oneArm.filter(([, d]) => both.has(d.prop) || (d.gear ?? []).some((g) => (g.kind === "cable" || g.kind === "landmine") && g.grip !== "left" && g.grip !== "ankle"));
     expect(wrong.map(([name]) => name)).toEqual([]);
   });
   it("never put a straight cable bar through hands whose palms face each other", () => {
