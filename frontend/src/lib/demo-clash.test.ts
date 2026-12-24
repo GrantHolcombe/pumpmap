@@ -101,7 +101,7 @@ describe("the clash checks", () => {
     const pad = chair.gear![0] as Extract<Gear, { kind: "block" }>;
     const raised = check({ ...chair, gear: [{ ...pad, at: [pad.at[0], pad.at[1] + 1, pad.at[2]] }] });
     for (const t of [0, 0.5, 1]) expect(raised.gear(t, 0)?.into, `at ${t}`).toMatch(/^(fore|upper_)arm/);
-    for (const name of ["Dumbbell Side Bend", "Dumbbell One-Arm Shoulder Press"]) {
+    for (const name of ["Dumbbell Side Bend", "Dumbbell One-Arm Shoulder Press", "Standing One-Arm Cable Curl"]) {
       const d = check(DEMOS[name]!); // after the chair: they share one model
       for (const t of [0, 0.5, 1]) expect(Math.min(d.gap(t, "handR", "torso"), d.gap(t, "handR", "thighR")), `${name} at ${t}`).toBeLessThan(1);
     }
