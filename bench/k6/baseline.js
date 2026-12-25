@@ -4,7 +4,7 @@
 //   $env:PUMPMAP_TOKEN = "<a session token>"   # never commit it or paste it in chat
 //   k6 run bench/k6/baseline.js -e LABEL=baseline
 //
-// Production's Lambda runs at most 5 copies at once (ReservedConcurrency in infra/api.yaml), so
+// Production's Lambda runs at most 10 copies at once (ReservedConcurrency in infra/api.yaml), so
 // against production this refuses more than 4 virtual users: real visitors keep a copy free.
 
 import http from "k6/http";

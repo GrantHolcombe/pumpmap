@@ -11,11 +11,21 @@ import stripe
 
 from app.config import get_settings
 
+# Seconds to connect and to wait for an answer. With one retry, a call that never gets an answer
+# ends in 13 s at most: inside the function's 15 s, so the caller can still report it, or the job
+# queue try again later. The library's own default is 80 s.
+TIMEOUT = (2, 4)
+RETRIES = 1
+
 
 class StripeApi:
     def __init__(self, secret_key: str, http_client: stripe.HTTPClient | None = None):
         # http_client is for tests, which answer Stripe's requests themselves.
-        self.client = stripe.StripeClient(secret_key, http_client=http_client)
+        self.client = stripe.StripeClient(
+            secret_key,
+            http_client=http_client or stripe.RequestsClient(timeout=TIMEOUT),
+            max_network_retries=RETRIES,
+        )
 
     def price_id(self, lookup_key: str) -> str | None:
         """The active price with this lookup key (pro_monthly, pro_yearly)."""

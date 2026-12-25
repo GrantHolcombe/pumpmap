@@ -31,6 +31,7 @@ from app.models import (
     PushSubscription,
     Routine,
     RoutineShare,
+    User,
     WebauthnCredential,
     Workout,
 )
@@ -243,6 +244,17 @@ def delete_account(body: DeleteAccount, user: CurrentUser, db: DB) -> None:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "Type the email you sign in with to confirm."
         )
+    # Locked, and read again: a webhook may just have stored a new subscription's customer
+    # (billing.sync_subscription locks the same row). If the webhook comes after this instead, it
+    # finds nobody and cancels the subscription itself.
+    user = db.scalar(
+        select(User)
+        .where(User.id == user.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if user is None:
+        return  # deleted by another request a moment ago
     if user.stripe_customer_id:
         if not get_settings().stripe_secret_key:
             raise HTTPException(

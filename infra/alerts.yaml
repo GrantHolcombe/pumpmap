@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   PumpMap: emails Grant when the production API breaks. Two metric filters on the API's log
-  group, three alarms and one SNS topic. Stack 4; deploy in us-west-2 after api.yaml, by hand
+  group, four alarms and one SNS topic. Stack 4; deploy in us-west-2 after api.yaml, by hand
   (GitHub's deploy role can't manage alarms or topics, on purpose). See infra/README.md.
 
 Parameters:
@@ -18,6 +18,10 @@ Parameters:
     Type: String
     Default: pumpmap-api
     Description: The Lambda function from api.yaml. Its log group is /aws/lambda/<name>.
+  FailedJobQueueName:
+    Type: String
+    Default: pumpmap-jobs-failed
+    Description: The dead-letter queue from api.yaml.
 
 Resources:
   # Not encrypted with a KMS key: AWS's own SNS key doesn't let CloudWatch publish, and an alert
@@ -113,6 +117,29 @@ Resources:
         - Name: FunctionName
           Value: !Ref FunctionName
       Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref Topic]
+
+  # Jobs that will never be done unless someone sends them again. Also the only alert for a message
+  # the app can't read (JwtSecret changed), which it logs as a warning because anyone can post one to
+  # /events. It stays in alarm, without more emails, until the queue is empty.
+  FailedJobAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: pumpmap-jobs-failed
+      AlarmDescription: >-
+        A job (sign-in email, Stripe event or Pro welcome) gave up and is waiting in
+        pumpmap-jobs-failed. See infra/README.md step 18.
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !Ref FailedJobQueueName
+      Statistic: Maximum
       Period: 300
       EvaluationPeriods: 1
       Threshold: 1

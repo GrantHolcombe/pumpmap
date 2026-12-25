@@ -172,6 +172,7 @@ test("someone asks for a demo on an exercise without one, and it stays asked unt
   };
   const ask = page.getByRole("button", { name: "Request a demo" });
   await openSteps("Kickboard Swimming");
+  expect((await ask.boundingBox())!.width).toBe(240); // as wide as "Show the demo"
   await ask.click();
   await expect(page.getByText("Demo requested. Thanks!")).toBeVisible();
 

@@ -8,8 +8,9 @@ import hashlib
 import hmac
 import json
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 import httpx
@@ -36,9 +37,47 @@ def client() -> httpx.Client:
     return httpx.Client(timeout=2, limits=httpx.Limits(max_keepalive_connections=0))
 
 
+class Credentials(NamedTuple):
+    key_id: str
+    secret: str
+    token: str | None
+    expires: datetime | None = None
+
+
+_from_container: Credentials | None = None
+
+
+def credentials() -> Credentials:
+    """From the environment (Lambda, or keys set by hand on any host), else from the address a
+    container service gives its tasks (Fargate), kept until shortly before they expire."""
+    global _from_container
+    env = os.environ
+    if "AWS_ACCESS_KEY_ID" in env and "AWS_SECRET_ACCESS_KEY" in env:
+        return Credentials(
+            env["AWS_ACCESS_KEY_ID"], env["AWS_SECRET_ACCESS_KEY"], env.get("AWS_SESSION_TOKEN")
+        )
+    path = env.get("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI")
+    if not path:
+        raise RuntimeError("no AWS credentials")
+    kept = _from_container
+    if kept and kept.expires and kept.expires - timedelta(minutes=5) > datetime.now(UTC):
+        return kept
+    res = client().get(f"http://169.254.170.2{path}")
+    res.raise_for_status()
+    given = res.json()
+    _from_container = Credentials(
+        given["AccessKeyId"],
+        given["SecretAccessKey"],
+        given["Token"],
+        datetime.fromisoformat(given["Expiration"]),
+    )
+    return _from_container
+
+
 def signed_headers(host: str, body: bytes, now: datetime) -> dict[str, str]:
     """AWS Signature Version 4 for this one kind of request (test_sqs.py compares it with
-    botocore's). The credentials are the ones Lambda puts in the environment."""
+    botocore's)."""
+    creds = credentials()
     region = host.split(".")[1]  # sqs.us-west-2.amazonaws.com
     stamp = now.strftime("%Y%m%dT%H%M%SZ")
     headers = {
@@ -47,8 +86,8 @@ def signed_headers(host: str, body: bytes, now: datetime) -> dict[str, str]:
         "x-amz-date": stamp,
         "x-amz-target": "AmazonSQS.SendMessage",
     }
-    if token := os.environ.get("AWS_SESSION_TOKEN"):
-        headers["x-amz-security-token"] = token
+    if creds.token:
+        headers["x-amz-security-token"] = creds.token
     names = sorted(headers)
     signed = ";".join(names)
     canonical = "\n".join(
@@ -56,12 +95,12 @@ def signed_headers(host: str, body: bytes, now: datetime) -> dict[str, str]:
     )
     scope = f"{stamp[:8]}/{region}/sqs/aws4_request"
     to_sign = "\n".join(["AWS4-HMAC-SHA256", stamp, scope, _sha256(canonical.encode())])
-    key = ("AWS4" + os.environ["AWS_SECRET_ACCESS_KEY"]).encode()
+    key = ("AWS4" + creds.secret).encode()
     for part in scope.split("/"):
         key = hmac.digest(key, part.encode(), "sha256")
     signature = hmac.digest(key, to_sign.encode(), "sha256").hex()
     headers["authorization"] = (
-        f"AWS4-HMAC-SHA256 Credential={os.environ['AWS_ACCESS_KEY_ID']}/{scope}, "
+        f"AWS4-HMAC-SHA256 Credential={creds.key_id}/{scope}, "
         f"SignedHeaders={signed}, Signature={signature}"
     )
     return headers

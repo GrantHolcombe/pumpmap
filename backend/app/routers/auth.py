@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app import auth, jobs
 from app.auth import DB, CurrentUser
-from app.email import EmailError, send_code
+from app.email import EmailError, EmailInProgress, send_code
 from app.models import User
 from app.schemas import CodeRequest, CodeVerify, TokenOut, UserOut, UserUpdate
 
@@ -32,6 +32,8 @@ def request_code(body: CodeRequest, request: Request, db: DB) -> dict:
         return {"sent": True}
     try:
         send_code(email, code, auth.CODE_MINUTES, key=message["key"])
+    except EmailInProgress:
+        pass  # SQS timed out but took the job after all, and it's sending this same email
     except EmailError as err:
         log.error("sign-in code email failed: %s", err)
         raise HTTPException(

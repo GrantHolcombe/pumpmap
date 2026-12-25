@@ -58,6 +58,8 @@ describe("canRequestDemo", () => {
     expect(canRequestDemo("Back Squat")).toBe(false); // has one
     expect(canRequestDemo("Swimming (Freestyle)")).toBe(true);
     expect(canRequestDemo("Neck Press")).toBe(false);
+    // Their steps put the bar behind the neck, or warn about the back.
+    for (const n of ["Rocky Pull-Up/Pulldown", "Seated Barbell Twist", "Plate Twist"]) expect(canRequestDemo(n)).toBe(false);
     const refused = Object.keys(STEPS_ONLY).filter((n) => !canRequestDemo(n));
     expect(new Set(refused.map((n) => STEPS_ONLY[n]!.split(/[:,]| about/)[0]))).toEqual(
       new Set(["warned", "often advised against", "behind the neck"]),

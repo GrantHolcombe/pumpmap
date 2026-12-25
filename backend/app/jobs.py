@@ -13,7 +13,8 @@ when SQS can't be reached, `enqueue` returns False and the caller does the work 
   are encrypted with a key made from JWT_SECRET. That also proves we wrote them: /events is
   reachable without Cloudflare's header.
 - **Alerts:** a failure that will be retried logs a warning; giving up logs a traceback, which
-  emails Grant (infra/alerts.yaml).
+  emails Grant, as does anything in the dead-letter queue (infra/alerts.yaml). Tracebacks include
+  the error's text, so an error raised by a job must not hold an email address.
 """
 
 import base64
@@ -106,10 +107,16 @@ def receive(db: Session, record: dict) -> bool:
     or replaced by a delayed one), False to leave it to the queue."""
     try:
         job = unseal(record["body"])
+    except Exception as err:
+        # JWT_SECRET changed, or a stranger posted it. Only a warning, so strangers can't send alert
+        # emails; a real one ends up in the dead-letter queue, which has its own alarm.
+        log.warning("unreadable job: %s", type(err).__name__)
+        return False
+    try:
         work = _handlers[job["kind"]]
-    except Exception:
-        # JWT_SECRET changed, or the job is from a version with other kinds. Keep it for a person.
-        log.exception("unreadable job")
+    except KeyError:
+        # Ours, but from a version with other kinds. Keep it for a person.
+        log.exception("unknown kind of job")
         return False
     try:
         work(db, job["data"])

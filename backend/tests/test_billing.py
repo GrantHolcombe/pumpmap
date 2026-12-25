@@ -29,6 +29,7 @@ class FakeStripe:
         self.portals: list[tuple[str, str]] = []
         self.subscriptions: dict[str, dict] = {}
         self.fail = False
+        self.deleted: list[str] = []
         # Pro welcome emails sent (filled by the fixture).
         self.welcomes: list[tuple] = []
 
@@ -50,6 +51,9 @@ class FakeStripe:
         if self.fail:
             raise RuntimeError("Stripe is down")
         return self.subscriptions[subscription_id]
+
+    def delete_customer(self, customer_id):
+        self.deleted.append(customer_id)
 
     def add_subscription(
         self, sub_id="sub_1", customer="cus_1", status="active", interval="month", **extra
@@ -479,3 +483,60 @@ def test_the_welcome_states_the_renewal_terms_and_how_to_cancel(monkeypatch):
         "$2.99",
         "24.00 CAD",
     )
+
+
+# Two things at once
+
+
+def test_the_user_is_locked_before_stripe_is_asked(client, signed_in, fake, monkeypatch):
+    """Else two events could read the subscription in one order and save it in the other."""
+    signed_in()
+    set_user(stripe_customer_id="cus_1")
+    fake.add_subscription()
+    locked = []
+    real = fake.subscription
+
+    def subscription(subscription_id):
+        with get_engine().connect() as other:
+            free = "SELECT id FROM app_user FOR NO KEY UPDATE SKIP LOCKED"
+            locked.append(other.execute(text(free)).first() is None)
+            # They can still log a set meanwhile (its foreign key takes this lock).
+            assert other.execute(text("SELECT id FROM app_user FOR KEY SHARE SKIP LOCKED")).first()
+        return real(subscription_id)
+
+    monkeypatch.setattr(fake, "subscription", subscription)
+    send(client, event("customer.subscription.updated", {"id": "sub_1", "customer": "cus_1"}))
+    assert locked == [True]
+    assert user_row().plan == "pro"
+
+    # Found only by the metadata Stripe answers with: asked again once locked.
+    locked.clear()
+    set_user(stripe_customer_id=None, stripe_subscription_id=None, plan="free")
+    fake.subscriptions["sub_1"]["metadata"] = {"app_user_id": str(user_row().id)}
+    send(client, event("customer.subscription.updated", {"id": "sub_1"}, "evt_2"))
+    assert locked == [False, True]
+    assert user_row().plan == "pro"
+
+
+@pytest.mark.parametrize("status, cancelled", [("active", ["cus_1"]), ("canceled", [])])
+def test_a_subscription_of_a_deleted_account_is_cancelled(
+    client, signed_in, fake, status, cancelled
+):
+    """Paid, then deleted the account before Stripe's first event arrived."""
+    headers = signed_in()
+    user_id = user_row().id
+    fake.add_subscription(status=status, metadata={"app_user_id": str(user_id)})
+    gone = client.request(
+        "DELETE", "/api/me", json={"email": "lifter@example.com"}, headers=headers
+    )
+    assert gone.status_code == 204
+    paid = {"subscription": "sub_1", "customer": "cus_1", "client_reference_id": str(user_id)}
+    assert send(client, event("checkout.session.completed", paid)).json() == {"received": True}
+    assert fake.deleted == cancelled
+    assert fake.welcomes == []
+
+
+def test_a_subscription_that_names_no_account_is_left_alone(client, fake):
+    fake.add_subscription()
+    send(client, event("customer.subscription.updated", {"id": "sub_1", "customer": "cus_1"}))
+    assert fake.deleted == []

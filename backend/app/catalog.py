@@ -40,10 +40,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, literal, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import Exercise, LogEntry, RoutineExercise
+from app.models import DemoRequest, Exercise, LogEntry, RoutineExercise
 from app.schemas import CARDIO, EQUIPMENT, MEASURES, MUSCLE_GROUPS, MUSCLES, check_load
 
 CATALOG_DIR = Path(__file__).resolve().parent.parent / "catalog"
@@ -263,9 +264,9 @@ def doubled_supersets(db: Session, ids: list[int]) -> list[tuple[int, int]]:
 
 def move_rows(db: Session, source: Exercise, target: Exercise) -> tuple[int, int]:
     """Points every log entry and routine row at `source` to `target` instead; returns how many
-    of each. Doesn't commit. Beta testers' demo flags aren't moved: they're about the source's own
-    demo, and go with its row. Nothing else refers to an exercise. Shared by merges and
-    app.fold.
+    of each. Requests for a demo move too (someone who asked for both keeps one). Doesn't commit.
+    Beta testers' demo flags aren't moved: they're about the source's own demo, and go with its row.
+    Nothing else refers to an exercise. Shared by merges and app.fold.
 
     A superset holding both would now have the same exercise twice, which the routine editor
     doesn't allow, so it's ungrouped: its exercises stay in the routine, in order. (Refusing
@@ -289,6 +290,19 @@ def move_rows(db: Session, source: Exercise, target: Exercise) -> tuple[int, int
         .values(exercise_id=target.id)
         .execution_options(synchronize_session=False)
     ).rowcount
+    asked = select(DemoRequest.user_id, literal(target.id), DemoRequest.requested_at).where(
+        DemoRequest.exercise_id == source.id
+    )
+    db.execute(
+        insert(DemoRequest)
+        .from_select(["user_id", "exercise_id", "requested_at"], asked)
+        .on_conflict_do_nothing()
+    )
+    db.execute(
+        delete(DemoRequest)
+        .where(DemoRequest.exercise_id == source.id)
+        .execution_options(synchronize_session=False)
+    )
     db.expire_all()
     return logs, routine_rows
 

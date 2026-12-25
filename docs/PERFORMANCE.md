@@ -79,7 +79,7 @@ For an alert email (`infra/alerts.yaml`; setup in [infra/README.md](../infra/REA
 Set the time range around the email. Newest first:
 
 ```
-filter @message like /Traceback \(most recent call last\)|Exception in ASGI application|Task timed out|Runtime\.|Error:/
+filter @message like /Traceback \(most recent call last\)|unreadable job|Exception in ASGI application|Task timed out|Runtime\.|Error:/
     or (type = "request" and status >= 500)
 | fields @timestamp, @message, @logStream
 | sort @timestamp desc
@@ -138,8 +138,8 @@ Two public responses are kept in Cloudflare's cache by the `pumpmap-edge` Worker
 list, recent exercises, today's logs, this week's workouts, routines and one exercise's history,
 then 1–3 s of reading. It only reads (GETs), so it changes no data.
 
-**Production limit:** the Lambda runs at most 5 copies at once (`ReservedConcurrency` in
-`infra/api.yaml`). The script refuses more than 4 virtual users against anything but
+**Production limit:** the Lambda runs at most 10 copies at once (`ReservedConcurrency` in
+`infra/api.yaml`), 4 of which its queues can take. The script refuses more than 4 virtual users against anything but
 localhost, so real visitors always have a copy free.
 
 ### Running it
@@ -181,7 +181,7 @@ itself once 10% of a step fails. The mix is `baseline.js`'s signed-in GETs, so i
 
 AWS refuses more than 10 requests a second per reserved copy on a Function URL
 ([docs](https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html)), whatever the API could
-do: 50 a second at the normal 5 copies, 250 at 25.
+do: 100 a second at the normal 10 copies, 250 at 25.
 
 Run it at a quiet time; real visitors share what's left. Turn off Cloudflare's rate limiting rule first
 (infra/README.md, step 17) and back on afterwards, or it blocks the test. `baseline.js` at 4 virtual users
@@ -194,7 +194,7 @@ sends about 120 requests in 10 seconds, just under the rule's 150.
    ```
 
 2. With `PUMPMAP_TOKEN` set as above: `k6 run bench/k6/capacity.js -e CONCURRENCY=25`
-3. **Put it back straight away:** the same command with `5`, the value in the stack, so nothing drifts.
+3. **Put it back straight away:** the same command with `10`, the value in the stack, so nothing drifts.
    Don't deploy the API in between.
 
 In the table, `refused_429` means Lambda said no, `errors_5xx` that the API or Neon broke, and `not_sent`
@@ -407,3 +407,4 @@ it's off. 404s are kept too (an inactive link never becomes active); a 429 or a 
   starts. Whether it would have settled is unknown.
 - **Production's real ceiling is 50 a second**, AWS's limit for a Function URL with 5 copies. The API
   handled three times that, so raising `ReservedConcurrency` is the first step if traffic grows.
+  (Raised to 10 on 2026-12-25, so 100 a second, because the two queues can use 4 copies.)

@@ -10,6 +10,7 @@ import json
 from urllib.parse import parse_qsl, urlsplit
 
 import pytest
+import requests
 import stripe
 from stripe.params import PriceListParams, checkout
 from stripe.params.billing_portal import SessionCreateParams as PortalParams
@@ -18,7 +19,7 @@ from test_billing import RENEWS, WEBHOOK_SECRET, checkout_completed, send, user_
 from test_billing import FakeStripe as BillingFake
 
 from app.config import get_settings
-from app.stripe_api import StripeApi
+from app.stripe_api import RETRIES, TIMEOUT, StripeApi
 
 
 class FakeHttp(stripe.HTTPClient):
@@ -70,6 +71,23 @@ REAL_FAILURES = [
     pytest.param(429, error(code="rate_limit"), stripe.RateLimitError, id="rate limited"),
     pytest.param(500, error("api_error"), stripe.APIError, id="Stripe is down"),
 ]
+
+
+def test_a_call_gives_up_before_the_function_does(monkeypatch):
+    asked = []
+
+    class Session:
+        def request(self, *args, timeout, **kw):
+            asked.append(timeout)
+            raise requests.exceptions.ReadTimeout("slow")
+
+    monkeypatch.setattr(requests, "Session", Session)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    with pytest.raises(stripe.APIConnectionError):
+        StripeApi("sk_test_fake").price_id("pro_monthly")
+    assert asked == [TIMEOUT] * (1 + RETRIES)
+    # The waits between tries are at most a second; the function stops at 15.
+    assert len(asked) * sum(TIMEOUT) + RETRIES < 15
 
 
 # ---- Prices ----

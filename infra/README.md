@@ -7,7 +7,7 @@ served by a Cloudflare Worker from an S3 bucket. Four CloudFormation stacks:
 | Stack | Template | Creates | Deployed by |
 | --- | --- | --- | --- |
 | `pumpmap-registry` | `registry.yaml` | ECR repo `pumpmap-api` (immutable tags, scan on push, keeps 10 images) and **every IAM role**: `pumpmap-github-deploy` (GitHub Actions on `main`), `pumpmap-cfn-deploy` (what CloudFormation uses for those deploys), `pumpmap-api-exec` (the running API: its own logs and its two queues, nothing else) | Grant, as root |
-| `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 5, kill switch), log group (30 days), public Function URL, SQS queues `pumpmap-rest-alerts`, `pumpmap-jobs` and `pumpmap-jobs-failed` | Grant once (secrets), then **GitHub Actions on every deploy** |
+| `pumpmap-api` | `api.yaml` | Lambda `pumpmap-api` (ARM64, 512 MB, reserved concurrency 10, kill switch), log group (30 days), public Function URL, SQS queues `pumpmap-rest-alerts`, `pumpmap-jobs` and `pumpmap-jobs-failed` | Grant once (secrets), then **GitHub Actions on every deploy** |
 | `pumpmap-web` | `web.yaml` | S3 bucket for the PWA (readable only from Cloudflare) + upload rights for the deploy role | Grant, as root |
 | `pumpmap-alerts` | `alerts.yaml` | Error emails: two metric filters on the API's log group, three alarms, SNS topic `pumpmap-alerts` | Grant, as root |
 
@@ -272,13 +272,14 @@ within the 1 million free a month, or cost cents past it. Emptying VapidPrivateK
 
 ### 16. 🧑 Error emails
 
-Three alarms on the production API, all emailing one address:
+Four alarms on the production API, all emailing one address:
 
 | Alarm | Trips when |
 | --- | --- |
 | `pumpmap-api-crash` | a traceback is logged: a request crashed, a caught error was logged, or the app didn't start |
 | `pumpmap-api-5xx` | a request was answered with a 5xx |
 | `pumpmap-api-lambda-errors` | Lambda itself failed: a timeout, out of memory, a failed start |
+| `pumpmap-jobs-failed` | a job gave up and is waiting in the queue of that name (step 18); OK again once it's empty |
 
 1. CloudFormation (**us-west-2**) → **Create stack** → *With new resources* → `infra/alerts.yaml` →
    stack name `pumpmap-alerts` → **AlertEmail**: your address → Submit. The address is a stack
@@ -301,14 +302,14 @@ Three alarms on the production API, all emailing one address:
    aws cloudwatch set-alarm-state --alarm-name pumpmap-api-lambda-errors --state-value ALARM --state-reason "Alert test"
    ```
 
-5. Expect three emails within a few minutes, and all three alarms back to **OK** soon after
+5. Expect three emails within a few minutes, and those three alarms back to **OK** soon after
    (CloudWatch → Alarms).
 
 An alarm emails when it trips, not once per error, and emails again only after going back to OK. The
 email has the alarm's name and numbers, never log lines or user data. To see what happened, run
 [What broke](../docs/PERFORMANCE.md#what-broke). Quiet hours count as OK.
 
-**Cost:** three alarms and two custom metrics, inside CloudWatch's free 10 of each.
+**Cost:** four alarms and two custom metrics, inside CloudWatch's free 10 of each.
 
 **Pausing them** (before a load test that's meant to break things, say): CloudWatch → Alarms → select
 → Actions → *Alarm actions* → Disable. Enable them again afterwards.
@@ -316,8 +317,8 @@ email has the alarm's name and numbers, never log lines or user data. To see wha
 ### 17. 🧑 API rate limit (Cloudflare)
 
 Cloudflare blocks an IP address that sends more than **150 API requests in 10 seconds**, before they
-reach the Worker or the Lambda. Production's ceiling is 50 requests a second (docs/PERFORMANCE.md,
-"Capacity"), so one address can use under a third of it, and a gym's shared Wi-Fi still has room.
+reach the Worker or the Lambda. Production's ceiling is 100 requests a second (docs/PERFORMANCE.md,
+"Capacity"), so one address can use under a sixth of it, and a gym's shared Wi-Fi still has room.
 
 Cloudflare dashboard → `pumpmap.app` → **Security → Security rules** → **Create rule → Rate limiting
 rules**:
@@ -346,12 +347,18 @@ Sign-in emails, Stripe's webhook events and the Pro welcome go through the SQS q
    sent and deleted, and `pumpmap-jobs-failed` stays empty.
 
 **When a job gives up** (about 75 minutes of retries; a sign-in code only while it still works), the
-`pumpmap-api-crash` email arrives and the message goes to `pumpmap-jobs-failed`, except an outdated
+`pumpmap-api-crash` email arrives and the message goes to `pumpmap-jobs-failed` (a second email), except an outdated
 sign-in code, which is dropped. Messages are encrypted, so the reason is in the log
 ([What broke](../docs/PERFORMANCE.md#what-broke)), not the queue. Fix the cause, then SQS →
 `pumpmap-jobs-failed` → **Start DLQ redrive** within 14 days: every job is safe to repeat (emails for 24
 hours; after that a welcome that did arrive would be sent again). Changing JwtSecret makes waiting
-messages unreadable, so do it when both queues are empty.
+messages unreadable, so do it when both queues are empty. (A message the app can't read only logs a
+warning, "unreadable job", since anyone can post one to `/events`; a real one still ends up in
+`pumpmap-jobs-failed`.)
+
+**Copies:** the two queues can use 4 of the function's copies at once (`ReservedConcurrency`), so it's 10
+rather than 5. Deploys keep a stack's current values, so a changed default doesn't reach production by
+itself: CloudFormation → `pumpmap-api` → Update → *Use existing template* → **ReservedConcurrency** `10`.
 
 ## Day to day
 
@@ -369,3 +376,8 @@ messages unreadable, so do it when both queues are empty.
   of the 10 newest images in ECR). It skips the build and migrations and deploys that image
   through the stack, so nothing drifts. Or revert the commit on `main` and push. (Migrations
   aren't undone; they're written to keep older code working.)
+- **Rollback to before the job queue** (an image older than PR 147, 2026-12-24): that code answers the
+  queue's messages without doing them, so SQS deletes them: sign-in codes and Stripe events are lost.
+  First, Lambda → `pumpmap-api` → Configuration → Triggers → `pumpmap-jobs` → **Disable**, and wait
+  until it says Disabled. Enable it again once a newer image is running, within 4 days: messages
+  don't wait longer than that.

@@ -86,10 +86,12 @@ Parameters:
     AllowedValues: [256, 512, 1024]
   ReservedConcurrency:
     Type: Number
-    Default: 5
+    Default: 10
     MinValue: 1
     MaxValue: 50
-    Description: Most copies of the function that can run at once (a cap on runaway traffic and cost).
+    Description: >-
+      Most copies of the function that can run at once (a cap on runaway traffic and cost). The two
+      queues below can use 4 of them, which leaves 6 for people using the app.
   ExecutionRoleName:
     Type: String
     Default: pumpmap-api-exec
@@ -135,7 +137,7 @@ Resources:
       MaximumBatchingWindowInSeconds: 0
       FunctionResponseTypes: [ReportBatchItemFailures]
       ScalingConfig:
-        # The minimum. Leaves the rest of ReservedConcurrency for people using the app.
+        # The minimum. This and JobQueue's 2 come out of ReservedConcurrency.
         MaximumConcurrency: 2
 
   # Sign-in emails, Stripe events and the Pro welcome (backend/app/jobs.py). The app does its own
@@ -151,8 +153,9 @@ Resources:
       SqsManagedSseEnabled: true
       RedrivePolicy:
         deadLetterTargetArn: !GetAtt FailedJobQueue.Arn
-        # For what the app couldn't put back itself: out of retries, crashed or timed out.
-        maxReceiveCount: 3
+        # For what the app couldn't put back itself: out of retries, crashed or timed out. At least
+        # 5, as AWS advises: a delivery the function had no free copy for counts too.
+        maxReceiveCount: 5
 
   # Jobs that never worked. Nothing reads it: look, fix the cause, then "Start DLQ redrive" in the
   # SQS console (infra/README.md step 18).
