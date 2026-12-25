@@ -440,5 +440,19 @@ gets; p50 of 4). Compare the rows; the seconds are not Lambda's.
 | The same, with 1 GB of memory (0.58 CPU after start) | 0.62 | 0.14 |
 
 **The fix** (Grant, 2026-12-24): compile everything while the image is built, for about 95 MB more image.
-CI's `image` job fails if starting the API compiles any file. 1 GB of memory waits until this has been
-measured in production.
+CI's `image` job fails if starting the API compiles any file. 1 GB of memory waits until it's
+clear whether this is enough.
+
+**In production after the deploy** (PR 154): 8 requests at once for shared routines that don't exist,
+which started 7 new copies. Seconds, p50 (slowest).
+
+| | Init Duration | first request | total |
+| --- | --- | --- | --- |
+| Before (Dec 17 to 24, all routes) | 4.5 | 1.7 | 6.4 |
+| After | 1.5 (1.6) | 0.8 (0.8) | 2.3 (2.5) |
+
+- **About 4 seconds less wait on a new copy.** From a home connection the 8 requests took 1.8 to 3.0 s.
+- **It's a small, kind sample:** one light route, minutes after a deploy. Real traffic will say more; the
+  "Cold starts" query above shows it.
+- **The very first copy of a new image is still slow** (6.4 s here), before Lambda has the image
+  cached. No visitor waited for this one.
