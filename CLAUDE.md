@@ -18,7 +18,8 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
 - `backend/Dockerfile` is the production image (Lambda Web Adapter 1.1.0, ARM64, non-root,
   `ENV=production` by default). The `image` job in
   `checks.yml` builds it on `ubuntu-24.04-arm` and smoke-tests migrate / catalog sync / serve.
-  Keep the app free of Lambda-specific code.
+  Keep the app free of Lambda-specific code. All Python is compiled during the build, and the `image` job
+  fails if anything is compiled at start: that doubled cold starts (docs/PERFORMANCE.md).
 - **Python dependencies are locked** in `backend/uv.lock` (2026-12-04, after opentelemetry-api
   1.46.0 broke FastAPI overnight). CI and the image install it with `uv sync --frozen`, and
   `uv lock --check` fails CI if it's out of step with `pyproject.toml`. Changing a dependency

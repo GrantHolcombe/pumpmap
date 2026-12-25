@@ -98,6 +98,16 @@ jobs:
           docker image inspect "$IMAGE" --format 'arch={{.Architecture}} size={{.Size}}'
           docker run --rm "$IMAGE" sh -c 'id -un; ls -l /opt/extensions; python --version'
           docker run --rm "$IMAGE" cat /venv/installed.txt
+      - name: Nothing is compiled at start
+        # Python that has to be compiled when the server starts doubled cold starts from 2026-12-04
+        # to 2026-12-24 (docs/PERFORMANCE.md). `python -v` names the file each module came from: a
+        # .pyc, or the .py it had to compile.
+        run: |
+          docker run --rm -e ENV=dev "$IMAGE" python -v -c "import app.main, uvicorn" 2> imports.txt
+          grep -q "code object from '/venv/.*\.pyc'" imports.txt
+          if grep -E "code object from '?[^']*\.py'?\s*$" imports.txt; then
+            echo "these were compiled at start: see the compile steps in backend/Dockerfile"; exit 1
+          fi
       - name: Refuses to start without a real secret
         run: |
           if docker run --rm -e ENV=production "$IMAGE" python -c "import app.main"; then

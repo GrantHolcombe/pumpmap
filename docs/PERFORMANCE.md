@@ -408,3 +408,37 @@ it's off. 404s are kept too (an inactive link never becomes active); a 429 or a 
 - **Production's real ceiling is 50 a second**, AWS's limit for a Function URL with 5 copies. The API
   handled three times that, so raising `ReservedConcurrency` is the first step if traffic grows.
   (Raised to 10 on 2026-12-25, so 100 a second, because the two queues can use 4 copies.)
+
+### Cold starts, 2026-12-24
+
+Production, from CloudWatch: Dec 17 up to the deploys that took boto3 out (PRs 147 and 148), against
+the hours since. Seconds, p50 / p95. Total is Init plus the first request on the same copy.
+
+| | copies | Init Duration | first request | total |
+| --- | --- | --- | --- | --- |
+| Before | 361 | 4.5 / 5.9 | 1.7 / 3.3 | 6.4 / 8.6 |
+| After | 18 | 4.4 / 6.2 | 1.9 / 5.3 | 6.4 / 9.6 |
+
+- **Taking boto3 out didn't change cold starts.** It was loaded on the first alert, not at start, so it
+  only helped that request. 18 copies is a small sample, but the middle hasn't moved.
+- **Opening the app can start several copies at once**, because Home sends its requests together.
+- **The cause is missing bytecode.** Init was about 2.1 s until the deploy of `6949e9a` (2026-12-04),
+  which swapped pip for uv in the `Dockerfile`, and about 4.4 s from that hour on. pip compiles
+  packages to `.pyc` as it installs; uv doesn't unless told to. The image had no `.pyc` files at all,
+  so every new copy compiled all its Python before it could answer.
+- **The database is a small part:** queries take about 0.05 s of a usual first request. The rest is
+  connecting, and code that loads or runs for the first time.
+
+Measured on a laptop with the same `Dockerfile` (x86, 1 CPU to start, then the 0.29 CPU that 512 MB
+gets; p50 of 4). Compare the rows; the seconds are not Lambda's.
+
+| Image | start to healthy | first request |
+| --- | --- | --- |
+| Nothing compiled | 2.19 | 0.61 |
+| Packages compiled (`UV_COMPILE_BYTECODE=1`) | 1.07 | 0.35 |
+| Packages, Python's own library and `app/` compiled | 0.64 | 0.29 |
+| The same, with 1 GB of memory (0.58 CPU after start) | 0.62 | 0.14 |
+
+**The fix** (Grant, 2026-12-24): compile everything while the image is built, for about 95 MB more image.
+CI's `image` job fails if starting the API compiles any file. 1 GB of memory waits until this has been
+measured in production.

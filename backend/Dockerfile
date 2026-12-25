@@ -19,6 +19,9 @@ FROM ${PYTHON_IMAGE} AS build
 # until a lock update (its own PR, tested by CI) brings it in.
 COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/venv UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_NO_CACHE=1
+# Unlike pip, uv doesn't compile packages unless told to, and then every new Lambda copy compiles them
+# all before it can answer (docs/PERFORMANCE.md, "Cold starts"). checks.yml fails if any are missed.
+ENV UV_COMPILE_BYTECODE=1
 WORKDIR /build
 COPY pyproject.toml uv.lock ./
 # Only the runtime dependencies (not the dev extra, and not the app itself: the source is
@@ -34,11 +37,14 @@ FROM ${PYTHON_IMAGE}
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
 
 COPY --from=build /venv /venv
+# The base image leaves out Python's own compiled files too.
+RUN python -m compileall -q -j 0 /usr/local/lib/python3.*
 WORKDIR /srv
 COPY alembic.ini ./
 COPY app ./app
 COPY migrations ./migrations
 COPY catalog ./catalog
+RUN python -m compileall -q app migrations
 
 RUN useradd --system --uid 10001 --no-create-home pumpmap
 USER pumpmap
