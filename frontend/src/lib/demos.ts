@@ -9488,6 +9488,61 @@ const mountainClimber: Demo = (() => {
 
 /** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
  * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
+// --- Cardio: jumping jacks ------------------------------------------------------------------------
+
+const LIFE_JACK = "Experience Life, How to Do Jumping Jacks: https://experiencelife.lifetime.life/article/break-it-down-the-jumping-jack/";
+const NASM_JACK = "NASM, Jumping Jacks: https://www.nasm.org/resource-center/exercise-library/jumping-jacks";
+/** One jack is half the loop: feet out over the first flight, back in over the second. */
+const JACK_OUT: [number, number] = [0.17, 0.33];
+const JACK_IN: [number, number] = [0.67, 0.83];
+const jumpingJack: Demo = (() => {
+  const dip = through([[0, 0.8], [0.1, 5], [0.17, 0.8], [0.33, 1], [0.42, 5], [0.5, 2.5], [0.6, 5], [0.67, 0.8], [0.83, 1], [0.92, 5], [1, 0.8]]);
+  const toes = through([[0, 0], [0.06, 0], [0.18, 20], [0.32, 20], [0.45, 0], [0.55, 0], [0.68, 20], [0.82, 20], [0.95, 0], [1, 0]]);
+  const at = (t: number): Pose => {
+    const u = (t * 2) % 1;
+    const wide = easeOver(u, ...JACK_OUT) - easeOver(u, ...JACK_IN);
+    const legs = jumpFeet(8 + 20 * wide, 6 * (flightAt(u, ...JACK_OUT) + flightAt(u, ...JACK_IN)), 0, toes(u));
+    const k = dip(u);
+    const across = legs.ankle[0] - BODY.hipSpan;
+    const up = (1 - Math.cos(2 * Math.PI * u)) / 2;
+    return {
+      torso: 2 + k / 3,
+      head: -2,
+      hip: [0, legs.ankle[1] + Math.sqrt((83.5 - k) ** 2 - across ** 2), -k / 3],
+      legs,
+      arms: { abd: 10 + 152 * up, flex: 4, turn: 0, elbow: 14 },
+    };
+  };
+  return {
+    ...timeline(80, at),
+    cycle: true,
+    frame: "pose",
+    prop: "none",
+    hands: "open",
+    palm: [
+      [-1, 0, 0.2],
+      [-0.6, 0, 1],
+      [-1, 0, 0.2],
+      [-0.6, 0, 1],
+      [-1, 0, 0.2],
+    ],
+    cues: [
+      { says: "Stand tall with your feet together and your arms at your sides.", source: NASM_JACK, check: (s, t) => (t === 0 && (s.arms[0]!.tip[1] > s.hip[1] || s.legs[0]!.end[0] > 12) ? "not standing with feet together, arms down" : undefined) },
+      {
+        says: "Jump your feet out a little wider than your shoulders as your arms go overhead, then jump back in as they come down.",
+        source: LIFE_JACK,
+        check: (s, t) => {
+          if (t !== 0.25 && t !== 0.75) return undefined;
+          if (s.legs[0]!.end[0] < BODY.shoulderSpan + 4) return "feet not wider than the shoulders";
+          return s.arms[0]!.tip[1] < s.head[1] ? "hands not overhead" : undefined;
+        },
+      },
+      { says: "Keep your body upright, shoulders over your hips.", source: LIFE_JACK, check: upright(8) },
+      { says: "Land softly with your knees a little bent, never locked.", source: NASM_JACK, check: (s) => (kneeBend(s) < 5 ? `knee bent only ${f1(kneeBend(s))}°` : undefined) },
+    ],
+  };
+})();
+
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -9844,6 +9899,9 @@ export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
     "Freehand Jump Squat": jumpSquat,
     "Mountain Climber": mountainClimber,
   },
+  cardio: {
+    "Jumping Jacks": jumpingJack,
+  },
 };
 
 /** Every demo, by catalog exercise name. */
@@ -9909,6 +9967,14 @@ export const STEPS_ONLY: Record<string, string> = {
   "Rowing Machine": "cardio",
   "Stair Climber": "cardio",
   "Ski Erg": "cardio",
+  "Air Bike": "cardio",
+  // The rest of the imported cardio and neck exercises (2026-12-24).
+  "Shadow Boxing": "warned about: overuse of the shoulders and arms",
+  "Lying Face-Down Plate Neck Resistance": "warned about: the neck",
+  "Lying Face-Up Plate Neck Resistance": "warned about: the neck",
+  "Seated Head Harness Neck Resistance": "warned about: the neck",
+  "Isometric Neck Hold (Front and Back)": "a hold against your own hands: nothing moves to show",
+  "Isometric Neck Hold (Sides)": "a hold against your own hands: nothing moves to show",
   "Alternating Kettlebell Row": "obscure, or close to one with a demo",
   "Bent-Arm Barbell Pullover": "obscure, or close to one with a demo",
   "Bent-Over One-Arm Long Bar Row": "obscure, or close to one with a demo",
