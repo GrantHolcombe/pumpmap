@@ -10,6 +10,8 @@ The webhook, not Checkout's return, is what turns Pro on or off. Its safety rule
 - The subscription is always re-read from Stripe rather than trusting the event's copy, so
   events arriving out of order can't leave a stale plan behind.
 - Comped accounts are never changed.
+- A subscription whose account was deleted before its first event is cancelled, so nobody pays for
+  an account that's gone.
 """
 
 import json
@@ -28,7 +30,7 @@ from sqlalchemy.orm import Session
 from app import jobs
 from app.auth import DB, CurrentUser
 from app.config import get_settings
-from app.email import send_pro_welcome
+from app.email import EmailInProgress, send_pro_welcome
 from app.models import StripeEvent, User
 from app.stripe_api import StripeApi, get_stripe
 
@@ -40,6 +42,8 @@ PRICE_LOOKUP_KEYS = {"month": "pro_monthly", "year": "pro_yearly"}
 # Statuses that keep Pro. past_due keeps it while Stripe retries the card; if every retry fails,
 # Stripe cancels the subscription and the deleted event moves the user to Free.
 PRO_STATUSES = {"active", "trialing", "past_due"}
+# Statuses that are over for good: nothing left to cancel.
+ENDED_STATUSES = {"canceled", "incomplete_expired"}
 
 HANDLED = {
     "checkout.session.completed",
@@ -151,24 +155,55 @@ def _stamp(seconds: int | None) -> datetime | None:
     return datetime.fromtimestamp(seconds, UTC) if seconds else None
 
 
+def customer_id_from(obj: dict) -> str | None:
+    """The customer on an event's object or a subscription: an id, or the whole customer."""
+    customer = obj.get("customer")
+    return customer.get("id") if isinstance(customer, dict) else customer
+
+
+def lock_user(db: Session, customer: str | None, user_id: str | None) -> User | None:
+    """The user with this Stripe customer, else with this id (put on the checkout), locked until
+    the transaction ends. The lock (NO KEY UPDATE) doesn't stop them logging sets meanwhile."""
+    matches = []
+    if customer:
+        matches.append(User.stripe_customer_id == customer)
+    if user_id and str(user_id).isdigit():
+        matches.append(User.id == int(user_id))
+    for match in matches:
+        user = db.scalar(
+            select(User)
+            .where(match)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if user is not None:
+            return user
+    return None
+
+
 def sync_subscription(
-    api: StripeApi, db: Session, subscription_id: str, hint: str | None
+    api: StripeApi, db: Session, subscription_id: str, customer: str | None, hint: str | None
 ) -> tuple[User, dict] | None:
     """Brings the user's plan in step with the subscription. Returns the user and subscription
     when it changed them, None when it left everything alone."""
+    # Locked before asking Stripe: with two events for one user at once, the second then reads the
+    # subscription after the first is done, so an older answer can't be saved over a newer one.
+    user = lock_user(db, customer, hint)
     sub = api.subscription(subscription_id)
-    customer = sub["customer"] if isinstance(sub["customer"], str) else sub["customer"]["id"]
-
-    # Find the user: by Stripe customer first, then the app_user_id put on the checkout.
-    # FOR UPDATE: two events for one user are applied one after the other.
-    user = db.scalar(select(User).where(User.stripe_customer_id == customer).with_for_update())
+    customer = customer_id_from(sub)
     if user is None:
         user_id = hint or (sub.get("metadata") or {}).get("app_user_id")
-        if user_id and str(user_id).isdigit():
-            user = db.scalar(select(User).where(User.id == int(user_id)).with_for_update())
-    if user is None:
-        log.warning("no user for subscription %s (customer %s)", sub["id"], customer)
-        return
+        user = lock_user(db, customer, user_id)
+        if user is None:
+            if user_id and customer and sub["status"] not in ENDED_STATUSES:
+                # Bought by an account deleted before this event came. Same as deleting an account
+                # that has a customer (account.py). An error: they may be owed a refund.
+                api.delete_customer(customer)
+                log.error("cancelled subscription %s: its account is deleted", sub["id"])
+            else:
+                log.warning("no user for subscription %s (customer %s)", sub["id"], customer)
+            return
+        sub = api.subscription(subscription_id)  # again, now that they're locked
 
     if user.plan_source == "comp":
         log.info("ignoring subscription %s for comped user %s", sub["id"], user.id)
@@ -255,6 +290,7 @@ def accept_event(event: dict, db: Session) -> dict:
         "id": event["id"],
         "type": event["type"],
         "subscription": subscription_id_from(event),
+        "customer": customer_id_from(event["data"]["object"]),
         "hint": event["data"]["object"].get("client_reference_id") if completed else None,
     }
     if jobs.enqueue("stripe_event", data):
@@ -282,7 +318,10 @@ def apply_event(db: Session, data: dict) -> bool:
         return False
     welcome = None
     if data["subscription"]:
-        synced = sync_subscription(get_stripe(), db, data["subscription"], data["hint"])
+        # .get: jobs queued before 2026-12-25 have no customer.
+        synced = sync_subscription(
+            get_stripe(), db, data["subscription"], data.get("customer"), data["hint"]
+        )
         # A new subscriber gets the acknowledgment with the renewal terms and how to cancel,
         # once: only for the completed checkout, and a repeat is a duplicate.
         if data["type"] == "checkout.session.completed" and synced and synced[0].plan == "pro":
@@ -295,6 +334,8 @@ def apply_event(db: Session, data: dict) -> bool:
     if welcome and not queued:
         try:
             pro_welcome_job(db, welcome)
+        except EmailInProgress:
+            pass  # it was queued after all, and is being sent
         except Exception:
             # Not raised: the plan change is saved, and a retry would be a duplicate.
             log.exception("couldn't send the Pro welcome email")

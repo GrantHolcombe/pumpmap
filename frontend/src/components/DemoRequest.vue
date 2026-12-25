@@ -44,6 +44,7 @@ async function ask() {
 <style scoped>
 /* The same width as "Show the demo" (ExerciseSteps.vue), which it stands in for. */
 .request {
+  box-sizing: content-box; /* ExerciseSteps.vue adds padding, which isn't part of the 240 */
   max-width: 240px;
   margin-inline: auto;
 }

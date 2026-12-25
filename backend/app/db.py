@@ -11,7 +11,9 @@ from app.timing import track_queries
 @lru_cache
 def get_engine() -> Engine:
     # pool_pre_ping: Neon suspends idle computes, so stale connections are common.
-    engine = create_engine(get_settings().sqlalchemy_url, pool_pre_ping=True)
+    # hide_parameters: a failed query's error, which ends up in the logs, would list its values
+    # (email addresses among them).
+    engine = create_engine(get_settings().sqlalchemy_url, pool_pre_ping=True, hide_parameters=True)
     track_queries(engine)
     return engine
 

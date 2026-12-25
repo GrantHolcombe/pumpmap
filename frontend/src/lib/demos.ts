@@ -9486,8 +9486,6 @@ const mountainClimber: Demo = (() => {
   };
 })();
 
-/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
- * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 // --- Cardio: jumping jacks ------------------------------------------------------------------------
 
 const LIFE_JACK = "Experience Life, How to Do Jumping Jacks: https://experiencelife.lifetime.life/article/break-it-down-the-jumping-jack/";
@@ -9543,6 +9541,8 @@ const jumpingJack: Demo = (() => {
   };
 })();
 
+/** The demos in the batches they were posed and reviewed in: the contact sheet draws one image
+ * per batch (`npm run poses:sheet -- <batch>`). A new batch gets its own key. */
 export const DEMO_BATCHES: Record<string, Record<string, Demo>> = {
   first: {
     "Back Squat": backSquat,
@@ -9993,7 +9993,7 @@ export const STEPS_ONLY: Record<string, string> = {
   "One-Arm Chin-Up": "obscure, or close to one with a demo",
   "Rack Pull with Bands": "obscure, or close to one with a demo",
   "Reverse Band Deadlift": "obscure, or close to one with a demo",
-  "Rocky Pull-Up/Pulldown": "obscure, or close to one with a demo",
+  "Rocky Pull-Up/Pulldown": "behind the neck",
   "Seated Good Morning": "obscure, or close to one with a demo",
   "Shotgun Row": "obscure, or close to one with a demo",
   "Side-to-Side Chin-Up": "obscure, or close to one with a demo",
@@ -10052,9 +10052,9 @@ export const STEPS_ONLY: Record<string, string> = {
   "One-Arm High-Pulley Cable Side Bend": "obscure, or close to one with a demo",
   "Otis-Up": "obscure, or close to one with a demo",
   "Pallof Press with Rotation": "obscure, or close to one with a demo",
-  "Plate Twist": "obscure, or close to one with a demo",
+  "Plate Twist": "warned about: the lower back",
   "Rope Crunch": "obscure, or close to one with a demo",
-  "Seated Barbell Twist": "obscure, or close to one with a demo",
+  "Seated Barbell Twist": "warned about: the back, with the bar behind the neck",
   "Seated Leg Tuck": "obscure, or close to one with a demo",
   "Smith Machine Hip Raise": "obscure, or close to one with a demo",
   "Spell Caster": "obscure, or close to one with a demo",

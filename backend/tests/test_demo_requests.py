@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.catalog import move_rows
 from app.db import get_engine
 from app.demo_requests import main as requests_cli
 from app.models import DemoRequest, Exercise
@@ -104,3 +105,21 @@ def test_requests_are_in_the_export_and_go_with_the_account(client, signed_in):
     res = client.request("DELETE", "/api/me", json={"email": "asker@example.com"}, headers=h)
     assert res.status_code == 204
     assert rows() == 0
+
+
+def test_requests_follow_a_merged_exercise(client, signed_in):
+    alice, bob = signed_in("alice@example.com"), signed_in("bob@example.com")
+    ask(client, alice)
+    ask(client, alice, "Aqua Jogging")
+    ask(client, bob)
+    with Session(get_engine()) as db:
+        source, target = (
+            db.scalar(select(Exercise).where(Exercise.name == n, Exercise.user_id.is_(None)))
+            for n in ("Jump Rope", "Aqua Jogging")
+        )
+        move_rows(db, source, target)
+        db.commit()
+    for person in (alice, bob):
+        assert asked(client, person, "Aqua Jogging") is True
+        assert asked(client, person) is False
+    assert rows() == 2

@@ -111,7 +111,7 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   in `app/routers/shares.py`): the longest a turned-off link can still be seen, so don't raise it.
   Per-user data never goes in that cache. Worker changes need Grant to paste and deploy them.
 - **Error emails** (`infra/alerts.yaml`, stack `pumpmap-alerts`, Grant deploys it): alarms on a logged
-  traceback, a 5xx, and Lambda's own errors. Anything logged with `log.exception` emails Grant, so
+  traceback, a 5xx, Lambda's own errors, and a job waiting in `pumpmap-jobs-failed`. Anything logged with `log.exception` emails Grant, so
   keep it for things worth waking up to; use `log.warning` for expected failures.
   `tests/test_alerts.py` ties the patterns to the real log output. The address never goes in the repo.
 - **Rate limits** (Grant, 2026-12-23): a Cloudflare rule blocks an IP address over 150 API requests in 10

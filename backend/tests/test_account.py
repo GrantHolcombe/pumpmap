@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app import auth
 from app.config import get_settings
 from app.db import get_engine
 from app.models import EmailLoginCode, Exercise, LogEntry, Routine, User, Workout
@@ -253,3 +254,18 @@ def test_everything_that_belongs_to_a_user_is_deleted_with_them():
         ).all()
     assert rules, "expected tables that reference app_user"
     assert {table: rule for table, rule in rules if rule != "CASCADE"} == {}
+
+
+def test_delete_sees_a_customer_stored_a_moment_ago(client, lifter, stripe_keys, monkeypatch):
+    """The webhook stores it after the request has read the user, before the delete."""
+    api = FakeStripe()
+    use_stripe(monkeypatch, api)
+    real = auth.normalize
+
+    def normalize(email):
+        set_user(plan="pro", plan_source="stripe", stripe_customer_id="cus_new")
+        return real(email)
+
+    monkeypatch.setattr("app.routers.account.auth.normalize", normalize)
+    assert delete(client, lifter).status_code == 204
+    assert api.deleted == ["cus_new"]

@@ -10,7 +10,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from test_billing import checkout_completed, fake, send, user_row  # noqa: F401
 
@@ -92,6 +93,8 @@ def resend(monkeypatch):
         status = sent.statuses.pop(0) if sent.statuses else 200
         if isinstance(status, Exception):
             raise status
+        if isinstance(status, httpx.Response):
+            return status
         return httpx.Response(status)
 
     monkeypatch.setattr("app.email.httpx.post", post)
@@ -191,6 +194,45 @@ def test_sent_now_and_failed_tells_the_person(client, resend):
     assert ask_for_code(client).status_code == 502
 
 
+def resend_error(status, name, message="") -> httpx.Response:
+    return httpx.Response(status, json={"statusCode": status, "name": name, "message": message})
+
+
+def test_sqs_took_it_after_all_and_is_sending_it(client, resend):
+    # SQS timed out, so we send it ourselves, but the queued job got to Resend first.
+    resend.statuses = [resend_error(409, "concurrent_idempotent_requests")]
+    assert ask_for_code(client).json() == {"sent": True}
+
+
+def test_another_409_still_tells_the_person(client, resend):
+    resend.statuses = [resend_error(409, "invalid_idempotent_request")]
+    assert ask_for_code(client).status_code == 502
+
+
+def test_a_job_told_its_email_is_in_progress_checks_again(client, sqs, resend):
+    ask_for_code(client)
+    resend.statuses = [resend_error(409, "concurrent_idempotent_requests")]
+    assert next_job(client, sqs)
+    assert len(sqs.waiting) == 1  # the other request may yet fail
+
+
+def test_giving_up_logs_the_reason_but_not_the_address(client, sqs, resend, caplog):
+    ask_for_code(client)
+    job = jobs.unseal(sqs.waiting.pop()[0])
+    job["expires_at"] = time.time() + 4
+    resend.statuses = [resend_error(422, "validation_error", f"Invalid `to`: {EMAIL}")]
+    assert arrive(client, jobs.seal(job))
+    assert "Traceback" in caplog.text
+    assert "validation_error" in caplog.text
+    assert EMAIL not in caplog.text
+
+
+def test_a_database_error_does_not_show_the_values():
+    with get_engine().connect() as conn, pytest.raises(DBAPIError) as err:
+        conn.execute(text("SELECT CAST(:n AS integer) / 0, :e"), {"n": 1, "e": EMAIL})
+    assert EMAIL not in str(err.value)
+
+
 # --- Stripe events ---------------------------------------------------------------------------
 
 
@@ -253,12 +295,13 @@ def test_a_failed_welcome_is_retried_with_the_same_key(client, buyer, fake, sqs,
 
 def test_only_ids_go_on_the_queue(client, buyer, fake, sqs):
     event = checkout_completed(buyer)
-    event["data"]["object"]["customer_details"] = {"name": "A Person"}
+    event["data"]["object"] |= {"customer": "cus_1", "customer_details": {"name": "A Person"}}
     send(client, event)
     assert jobs.unseal(sqs.waiting[0][0])["data"] == {
         "id": "evt_1",
         "type": "checkout.session.completed",
         "subscription": "sub_1",
+        "customer": "cus_1",
         "hint": str(buyer),
     }
 
@@ -299,13 +342,16 @@ def test_a_retry_that_cannot_be_queued_is_left_to_sqs(client, buyer, fake, sqs):
 
 
 @pytest.mark.parametrize("message", ["junk", None, 5, "unknown kind", "other key"])
-def test_an_unreadable_job_is_kept(client, sqs, message, monkeypatch):
+def test_an_unreadable_job_is_kept(client, sqs, message, monkeypatch, caplog):
+    ours = message == "unknown kind"
     if message == "unknown kind":
         message = jobs.seal({"kind": "from the future", "data": {}})
     if message == "other key":
         message = jobs.seal({"kind": "code_email", "data": {}})
         monkeypatch.setattr(get_settings(), "jwt_secret", "a new secret, long enough for hs256!")
     assert not arrive(client, message)
+    # Anyone can post to /events, so only a message we made may send an alert email.
+    assert ("Traceback" in caplog.text) is ours
 
 
 def test_a_job_only_counts_from_its_own_queue(client, sqs, resend):
@@ -332,3 +378,13 @@ def test_the_stack_has_what_the_code_expects():
     assert names == ["pumpmap-rest-alerts", "pumpmap-jobs", "pumpmap-jobs-failed"]
     assert re.search(r"JobQueueName:\n    Type: String\n    Default: pumpmap-jobs\n", registry)
     assert "${JobQueueName}-failed" in registry
+    alerts = (INFRA / "alerts.yaml").read_text(encoding="utf-8")
+    assert "Default: pumpmap-jobs-failed" in alerts
+
+
+def test_the_queues_leave_most_copies_for_people():
+    api = (INFRA / "api.yaml").read_text(encoding="utf-8")
+    reserved = int(re.search(r"ReservedConcurrency:\n    Type: Number\n    Default: (\d+)", api)[1])
+    queues = sum(int(n) for n in re.findall(r"MaximumConcurrency: (\d+)", api))
+    assert queues < reserved / 2
+    assert int(re.search(r"maxReceiveCount: (\d+)", api)[1]) >= 5

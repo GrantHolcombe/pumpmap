@@ -2,6 +2,7 @@
 printed instead (codes are also written for the Playwright tests)."""
 
 import logging
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -13,7 +14,11 @@ log = logging.getLogger("pumpmap.email")
 
 
 class EmailError(Exception):
-    pass
+    """Its text is logged, so it never holds Resend's own message, which can quote the address."""
+
+
+class EmailInProgress(EmailError):
+    """Resend is still working on an earlier request with the same key."""
 
 
 def code_email(email: str, code: str, minutes: int) -> dict:
@@ -102,7 +107,19 @@ def _deliver(payload: dict, dev_note: str, key: str) -> None:
     except httpx.HTTPError as err:
         raise EmailError(f"Resend unreachable: {type(err).__name__}") from err
     if res.status_code >= 300:
-        raise EmailError(f"Resend {res.status_code} {res.text[:200]}")
+        name = _error_name(res)
+        if name == "concurrent_idempotent_requests":
+            raise EmailInProgress(f"Resend {res.status_code} {name}")
+        raise EmailError(f"Resend {res.status_code} {name}")
+
+
+def _error_name(res: httpx.Response) -> str:
+    """Resend's name for the error, such as validation_error."""
+    try:
+        name = res.json()["name"]
+    except (ValueError, KeyError, TypeError):
+        return "(no error name)"
+    return name if isinstance(name, str) and re.fullmatch(r"\w{1,60}", name) else "(odd name)"
 
 
 def send_pro_welcome(
