@@ -24,6 +24,7 @@ from app.config import get_settings
 from app.models import (
     BodyStat,
     DemoFlag,
+    DemoRequest,
     EmailLoginCode,
     Exercise,
     LogEntry,
@@ -93,6 +94,12 @@ def export(user: CurrentUser, db: DB) -> dict:
         .where(DemoFlag.user_id == user.id)
         .order_by(DemoFlag.flagged_at, Exercise.name)
     ).all()
+    demo_requests = db.execute(
+        select(Exercise.name, DemoRequest.requested_at)
+        .join(Exercise, Exercise.id == DemoRequest.exercise_id)
+        .where(DemoRequest.user_id == user.id)
+        .order_by(DemoRequest.requested_at, Exercise.name)
+    ).all()
     body_stats = db.scalars(
         select(BodyStat)
         .where(BodyStat.user_id == user.id)
@@ -136,6 +143,10 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "resolved_at": f.resolved_at.isoformat() if f.resolved_at else None,
             }
             for f, name in demo_flags
+        ],
+        # "Request a demo" on exercises without one.
+        "demo_requests": [
+            {"exercise": name, "requested_at": at.isoformat()} for name, at in demo_requests
         ],
         # Health data, only kept while body stats are on: when they were turned on (and to
         # which consent wording) and every measurement. Null when they're off.

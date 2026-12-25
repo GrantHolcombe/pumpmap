@@ -10360,3 +10360,11 @@ export const STEPS_ONLY: Record<string, string> = {
   "Split Jerk": "an Olympic lift, or part of one",
   "Split Snatch": "an Olympic lift, or part of one",
 };
+
+/**
+ * Whether to offer "Request a demo" (DemoRequest.vue): there's none yet, and it isn't kept to its
+ * steps because it's hard on the body (Grant, 2026-12-24), since that one won't be made.
+ */
+export function canRequestDemo(name: string): boolean {
+  return !DEMOS[name] && !/^(warned about|often advised against|behind the neck)/.test(STEPS_ONLY[name] ?? "");
+}

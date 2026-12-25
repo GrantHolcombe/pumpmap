@@ -382,7 +382,7 @@ async function retrySteps() {
   retryingSteps.value = true;
   try {
     const fresh = await api.exercise(props.id);
-    if (exercise.value && fresh.steps) exercise.value = { ...exercise.value, steps: fresh.steps, demo_flag: fresh.demo_flag };
+    if (exercise.value && fresh.steps) exercise.value = { ...exercise.value, steps: fresh.steps, demo_flag: fresh.demo_flag, demo_requested: fresh.demo_requested };
   } catch {
     // still offline
   } finally {
@@ -619,6 +619,7 @@ const time = (iso: string) =>
       v-if="exercise"
       :exercise-id="exercise.id"
       :flag="exercise.demo_flag"
+      :requested="exercise.demo_requested"
       :name="exercise.name"
       :steps="exercise.steps"
       :custom="exercise.custom"

@@ -3,18 +3,21 @@
 // log form stays the first thing on the screen. Exercises with pose data (lib/demos.ts) offer
 // the demo (a 3D mannequin) under the steps, which are meant to be read first: it loads only
 // when someone taps "Show the demo" (Grant, 2026-12-17), and stops (freeing the GPU) on "Hide
-// the demo" or when the section closes.
+// the demo" or when the section closes. Without a demo they can ask for one (DemoRequest.vue).
 // The API always sends steps ([] for custom exercises), so none at all means this copy came
 // from the phone's offline cache, saved before steps existed: say so and offer to retry.
 import { computed, ref } from "vue";
 import type { DemoFlag, Muscle } from "../lib/api";
-import { DEMOS } from "../lib/demos";
+import { DEMOS, canRequestDemo } from "../lib/demos";
+import DemoRequest from "./DemoRequest.vue";
 import ExerciseDemo from "./ExerciseDemo.vue";
 
 const props = defineProps<{
   exerciseId: number;
   /** Beta testers: their flag on the demo (DemoFlag.vue). */
   flag?: DemoFlag | null;
+  /** Whether they asked for a demo; missing in copies saved offline before it existed. */
+  requested?: boolean | null;
   name: string;
   steps?: string[];
   custom: boolean;
@@ -26,6 +29,7 @@ const props = defineProps<{
 defineEmits<{ retry: [] }>();
 
 const demo = computed(() => (props.custom ? undefined : DEMOS[props.name]));
+const requestable = computed(() => !props.custom && props.requested != null && canRequestDemo(props.name));
 const open = ref(false);
 const showDemo = ref(false);
 </script>
@@ -68,6 +72,13 @@ const showDemo = ref(false);
         Show the demo
       </button>
     </div>
+    <DemoRequest
+      v-else-if="requestable"
+      :key="exerciseId"
+      class="ask"
+      :exercise-id="exerciseId"
+      :requested="requested!"
+    />
   </details>
 </template>
 
@@ -122,6 +133,9 @@ details[open] > summary .caret {
   display: flex;
   max-width: 240px;
   margin-inline: auto;
+}
+.ask {
+  padding: 0 16px 16px;
 }
 .hide {
   margin-top: 8px;

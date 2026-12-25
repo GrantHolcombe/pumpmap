@@ -77,6 +77,9 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   checkbox under the demo's views, "This animation needs review", only while the demo is showing.
   It saves on the tap; once ticked, an optional one-line "What looks wrong?". Unlike a logged
   set it isn't kept for later without signal: it unticks itself and says it needs a connection.
+- **Request a demo** (`components/DemoRequest.vue`, Grant 2026-12-24): where "Show the demo" would
+  be, on catalog exercises without one. One tap, then "Demo requested. Thanks!" in its place. Not
+  offered on exercises kept to their steps because they're hard on the body.
 - **Beta section** (`components/BetaSettings.vue`): one fieldset per experiment with radio
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.

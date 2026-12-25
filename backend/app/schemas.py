@@ -287,6 +287,8 @@ class ExerciseDetailOut(ExerciseOut):
     steps: list[str] = []
     # Beta testers only, on catalog exercises: whether they flagged its demo. Null = not offered.
     demo_flag: DemoFlagOut | None = None
+    # Catalog exercises: whether this person asked for a demo (the app knows which have one).
+    demo_requested: bool | None = None
 
 
 class ExerciseListOut(ExerciseOut):

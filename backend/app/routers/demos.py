@@ -7,6 +7,10 @@ keep strangers from filling the log.
 
 Flags: stored (demo_flag), one per beta tester per catalog exercise, for Grant to go through
 with `python -m app.demo_flags`. Flags and their notes never go in the logs.
+
+Requests: stored (demo_request), one per person per catalog exercise that has no demo, for Grant
+to read with `python -m app.demo_requests`. The API doesn't know which exercises have a demo (the
+app does, lib/demos.ts), so it takes a request for any of them.
 """
 
 import json
@@ -18,7 +22,7 @@ from sqlalchemy import case, delete, func
 from sqlalchemy.dialects.postgresql import insert
 
 from app.auth import DB, CurrentUser
-from app.models import DemoFlag, Exercise, User
+from app.models import DemoFlag, DemoRequest, Exercise, User
 from app.schemas import DemoFlagIn, DemoFlagOut, DemoReport
 
 router = APIRouter(tags=["demos"])
@@ -82,5 +86,18 @@ def set_flag(exercise_id: int, body: DemoFlagIn, user: BetaUser, db: DB) -> Demo
 def remove_flag(exercise_id: int, user: BetaUser, db: DB) -> None:
     db.execute(
         delete(DemoFlag).where(DemoFlag.user_id == user.id, DemoFlag.exercise_id == exercise_id)
+    )
+    db.commit()
+
+
+@router.put("/api/exercises/{exercise_id}/demo-request", status_code=status.HTTP_204_NO_CONTENT)
+def request_demo(exercise_id: int, user: CurrentUser, db: DB) -> None:
+    exercise = db.get(Exercise, exercise_id)
+    if exercise is None or exercise.user_id is not None:  # custom exercises never get a demo
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No such exercise")
+    db.execute(
+        insert(DemoRequest)
+        .values(user_id=user.id, exercise_id=exercise_id)
+        .on_conflict_do_nothing()  # asking twice is one request
     )
     db.commit()

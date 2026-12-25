@@ -66,4 +66,16 @@ describe("ExerciseSteps demo", () => {
     await openUp(none);
     expect(none.find("button").exists()).toBe(false);
   });
+
+  it("offers to request one only where a demo could be made", () => {
+    const offers = (name: string, more = {}) =>
+      mount(ExerciseSteps, { props: { exerciseId: 1, name, steps: ["Go."], custom: false, requested: false, ...more }, ...stubs })
+        .findComponent({ name: "DemoRequest" })
+        .exists();
+    expect(offers("Swimming (Freestyle)")).toBe(true);
+    expect(offers("Back Squat")).toBe(false); // has a demo
+    expect(offers("Neck Press")).toBe(false); // warned about
+    expect(offers("Swimming (Freestyle)", { custom: true })).toBe(false);
+    expect(offers("Swimming (Freestyle)", { requested: undefined })).toBe(false); // an old offline copy
+  });
 });
