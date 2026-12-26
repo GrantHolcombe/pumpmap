@@ -34,3 +34,29 @@ test("Back from the progress chart and then the log goes home", async ({ page, s
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(home).toBeVisible();
 });
+
+// On iPhone, Back from a scrolled exercise left the top of Home blank until you scrolled: the
+// screens swapped and the page jumped to the top in one step (lib/leave-screen.ts). Chrome paints
+// it fine either way, so this checks the order: at the top first, with the old screen still up.
+test("Back from a scrolled exercise goes to the top before the screens swap", async ({ page, signIn }) => {
+  await page.setViewportSize({ width: 402, height: 700 });
+  await signIn();
+  await page.getByLabel("Find an exercise").fill("Medicine Ball Crunch");
+  await page.getByRole("link", { name: /^Medicine Ball Crunch/ }).first().click();
+  await page.getByText("How to do it").click();
+  await expect(page.getByRole("button", { name: "Request a demo" })).toBeVisible();
+  await page.evaluate(() => {
+    window.scrollTo(0, 400);
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    addEventListener("scroll", () => {
+      const screen = document.querySelector("#app h1")?.textContent;
+      if (scrollY === 0) seen.push(screen ?? "");
+    });
+  });
+  expect(await page.evaluate(() => scrollY)).toBe(400);
+  // Not Playwright's click, which scrolls to the button first.
+  await page.getByRole("button", { name: "Back", exact: true }).evaluate((b: HTMLElement) => b.click());
+  await expect(page.getByLabel("Find an exercise")).toBeVisible();
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual(["Medicine Ball Crunch"]);
+});

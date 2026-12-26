@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { scrollUpBeforeLeaving } from "./lib/leave-screen";
 import { stopPhoneLinks } from "./lib/phone-links";
 import { session } from "./lib/session";
 import { routes } from "./routes";
@@ -11,6 +12,10 @@ router.beforeEach((to) => {
   if (!to.meta.public && !session.token) return { path: "/signin" };
   if (to.path === "/signin" && session.token) return { path: "/" };
 });
+
+// Screens open at the top (lib/leave-screen.ts), so the browser mustn't restore an old position too.
+history.scrollRestoration = "manual";
+router.beforeResolve(scrollUpBeforeLeaving);
 
 // Signed in (including just now): weights and reps must not become phone links on iOS.
 router.afterEach(() => {

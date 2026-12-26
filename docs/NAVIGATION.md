@@ -24,6 +24,12 @@ This came from a real bug: the progress chart's Back opened the exercise as a ne
 exercise's Back returned to the chart and the two looped (see `HUMAN_IN_THE_LOOP.md`,
 2026-12-02).
 
+## Every screen opens at the top
+
+Going to another screen, the router scrolls to the top while the old screen is still showing, then
+swaps (`frontend/src/lib/leave-screen.ts`). Doing both at once left the top of Home blank on
+iPhone after Back, until you scrolled.
+
 ## Adding or changing a screen
 
 1. While planning, add the route to `routes.ts` with `meta.screen` and `meta.back` first, then
