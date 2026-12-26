@@ -26,9 +26,9 @@ exercise's Back returned to the chart and the two looped (see `HUMAN_IN_THE_LOOP
 
 ## Every screen opens at the top
 
-Going to another screen, the router scrolls to the top while the old screen is still showing, then
-swaps (`frontend/src/lib/leave-screen.ts`). Doing both at once left the top of Home blank on
-iPhone after Back, until you scrolled.
+The browser's own scroll restoring is off, and going to another screen, the router scrolls to the
+top while the old screen is still showing, then swaps. Moving the page during the swap is the
+likely cause of Home staying blank on iPhone after Back (`frontend/src/lib/leave-screen.ts`).
 
 ## Adding or changing a screen
 

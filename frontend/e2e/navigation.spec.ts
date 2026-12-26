@@ -35,9 +35,20 @@ test("Back from the progress chart and then the log goes home", async ({ page, s
   await expect(home).toBeVisible();
 });
 
-// On iPhone, Back from a scrolled exercise left the top of Home blank until you scrolled: the
-// screens swapped and the page jumped to the top in one step (lib/leave-screen.ts). Chrome paints
-// it fine either way, so this checks the order: at the top first, with the old screen still up.
+// On iPhone, Back could leave Home blank until you scrolled (lib/leave-screen.ts). Chrome paints it
+// fine either way, so these check what causes it: the page moving while the screens swap.
+test("Back to a Home left far down opens at the top, with the browser restoring nothing", async ({ page, signIn }) => {
+  await page.setViewportSize({ width: 402, height: 874 });
+  await signIn();
+  await page.locator("summary", { hasText: /^Legs/ }).click();
+  await page.getByRole("link", { name: /^Hip Thrust/ }).click();
+  await page.getByText("How to do it").click();
+  expect(await page.evaluate(() => history.scrollRestoration)).toBe("manual");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("link", { name: /^Hip Thrust/ })).toBeAttached();
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+});
+
 test("Back from a scrolled exercise goes to the top before the screens swap", async ({ page, signIn }) => {
   await page.setViewportSize({ width: 402, height: 700 });
   await signIn();

@@ -1,9 +1,13 @@
-// Every screen opens at the top, and the scroll there happens before the screens swap, not with
-// it. Swapping a long, scrolled screen for a short "Loading…" one makes the browser jump to the
-// top in the same step as the page change, and iOS seems to go on painting for the old position:
-// Back from a scrolled exercise left exactly the first 512pt of Home (one of Safari's paint
-// tiles) blank until a scroll (Grant, 2026-12-25). WebKit bug 310087 describes the same stale
-// position. Only an iPhone shows it, so the tests check the order, not the paint.
+// Every screen opens at the top, and nothing moves the page while the screens swap.
+//
+// iPhone bug (Grant, 2026-12-25): pick an exercise from the lists low on Home, open its
+// instructions, press Back, and the top of Home (the first 512pt, one of Safari's paint tiles, or
+// the whole screen) stays blank until you scroll. Exercises near the top of Home were fine. The
+// likely cause: on Back the browser restores Home's old, far-down position while Home is still a
+// short "Loading…", and iOS goes on painting for a position the page no longer has. So
+// router.ts turns that restoring off. Leaving a scrolled screen has the same shape (the page
+// jumps to the top in the same step as the swap; see WebKit bug 310087), so the guard here
+// scrolls up first. Only an iPhone shows the bug: the tests check the setup, not the paint.
 
 /** iOS runs no frames while the app is hidden, so never wait on them for longer than this. */
 const MAX_WAIT_MS = 100;

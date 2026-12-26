@@ -13,7 +13,8 @@ router.beforeEach((to) => {
   if (to.path === "/signin" && session.token) return { path: "/" };
 });
 
-// Screens open at the top (lib/leave-screen.ts), so the browser mustn't restore an old position too.
+// Screens open at the top: the browser mustn't restore an old position on Back, which left Home
+// blank on iPhone (lib/leave-screen.ts).
 history.scrollRestoration = "manual";
 router.beforeResolve(scrollUpBeforeLeaving);
 
