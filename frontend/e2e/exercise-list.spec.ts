@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures";
 
 // The exercise list that scales to ~800 (components/ExerciseBrowser.vue): closed muscle-group
-// sections, a flat ranked search, Your exercises.
+// sections, a flat ranked search, Favorites.
 
 test("open a section, log from it, and come back to it still open", async ({ page, signIn }) => {
   await signIn();

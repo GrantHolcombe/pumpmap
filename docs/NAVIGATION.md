@@ -45,9 +45,9 @@ likely cause of Home staying blank on iPhone after Back (`frontend/src/lib/leave
 | --- | --- | --- | --- |
 | Sign in | `/signin` | `SignInView.vue` | none |
 | Home | `/` | `HomeView.vue` | none |
-| Your exercises | `/exercises` | `YourExercisesView.vue` | Home (default Home) |
+| Favorites | `/favorites` | `FavoritesView.vue` | Home (default Home) |
 | Recent | `/recent` | `RecentView.vue` | Home (default Home) |
-| Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Your exercises, Recent, Day summary (default depends on the page; see routes.ts) |
+| Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Favorites, Recent, Day summary (default depends on the page; see routes.ts) |
 | Progress chart | `/exercise/:id/progress` | `ProgressView.vue` | Exercise (default Exercise) |
 | Day summary | `/day/:date` | `DayView.vue` | Home, Week summary (default Home) |
 | Routines | `/routines` | `RoutinesView.vue` | Home (default Home) |
@@ -62,7 +62,7 @@ likely cause of Home staying blank on iPhone after Back (`frontend/src/lib/leave
 flowchart TD
   sign_in["Sign in<br/>/signin"]
   home["Home<br/>/"]
-  your_exercises["Your exercises<br/>/exercises"]
+  favorites["Favorites<br/>/favorites"]
   recent["Recent<br/>/recent"]
   exercise["Exercise<br/>/exercise/:id"]
   progress_chart["Progress chart<br/>/exercise/:id/progress"]
@@ -80,12 +80,12 @@ flowchart TD
   home --> routines
   home --> body_stats
   home --> settings
-  home --> your_exercises
+  home --> favorites
   home --> week_summary
   home --> day_summary
   home --> recent
   home --> home
-  your_exercises --> exercise
+  favorites --> exercise
   recent --> exercise
   exercise --> home
   exercise --> day_summary
@@ -103,10 +103,10 @@ flowchart TD
   settings --> sign_in
   settings --> go_pro
   go_pro --> settings
-  your_exercises -. Back .-> home
+  favorites -. Back .-> home
   recent -. Back .-> home
   exercise -. Back .-> home
-  exercise -. Back .-> your_exercises
+  exercise -. Back .-> favorites
   exercise -. Back .-> recent
   exercise -. Back .-> day_summary
   progress_chart -. Back .-> exercise

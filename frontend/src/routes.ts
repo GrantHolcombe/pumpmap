@@ -14,10 +14,10 @@ export const routes: RouteRecordRaw[] = [
   },
   { path: "/", component: () => import("./views/HomeView.vue"), meta: { screen: "Home" } },
   {
-    path: "/exercises",
-    component: () => import("./views/YourExercisesView.vue"),
+    path: "/favorites",
+    component: () => import("./views/FavoritesView.vue"),
     // "View all" on Home. Its equipment chip is in the URL (?equipment=Cable).
-    meta: { screen: "Your exercises", back: { parents: ["/"] } },
+    meta: { screen: "Favorites", back: { parents: ["/"] } },
   },
   {
     path: "/recent",
@@ -33,7 +33,7 @@ export const routes: RouteRecordRaw[] = [
       // Opened from Home (search, a day, a routine's progress), one of its "View all" screens, or
       // a day summary (?day=2026-12-10, also set while following a routine). Opened directly, back to Home's view of that day.
       back: {
-        parents: ["/", "/exercises", "/recent", "/day/:date"],
+        parents: ["/", "/favorites", "/recent", "/day/:date"],
         fallback: (route) => (isDay(route.query.day) ? `/?day=${route.query.day}` : "/"),
       },
     },

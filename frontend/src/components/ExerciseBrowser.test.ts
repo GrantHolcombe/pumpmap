@@ -128,25 +128,25 @@ describe("ExerciseBrowser", () => {
     expect(w.text()).toContain("Showing the best 50");
   });
 
-  it("shows Your exercises, most used first", () => {
+  it("shows Favorites, most used first", () => {
     const list = bigCatalog();
     list[10]!.logged = 2;
     list[20]!.logged = 9;
     list[30]!.logged = 5;
     const w = mountIt({}, list);
-    const mine = w.find('ul[aria-label="Your exercises"]');
+    const mine = w.find('ul[aria-label="Favorites"]');
     expect(mine.findAll("li").map((li) => li.text().slice(0, 8))).toEqual(["Lift 020", "Lift 030", "Lift 010"]);
-    expect(w.findAll("h2").map((h) => h.text())).toEqual(["Your exercises", "Browse all"]);
+    expect(w.findAll("h2").map((h) => h.text())).toEqual(["Favorites", "Browse all"]);
   });
 
-  describe("the top 5 of Your exercises", () => {
+  describe("the top 5 of Favorites", () => {
     /** The first `n` logged, Lift 000 the most. */
     const logged = (n: number) => {
       const list = bigCatalog();
       for (let i = 0; i < n; i++) list[i]!.logged = 100 - i;
       return list;
     };
-    const mine = (w: W) => w.findAll('ul[aria-label="Your exercises"] > li');
+    const mine = (w: W) => w.findAll('ul[aria-label="Favorites"] > li');
     const showAll = (w: W) => w.findAll("button").find((b) => b.text().startsWith("Show all"));
     const viewAll = (w: W) => rows(w).find((r) => r.text().startsWith("View all"));
 
@@ -164,22 +164,22 @@ describe("ExerciseBrowser", () => {
     });
 
     it("links to the screen with all of them when there is one", () => {
-      const w = mountIt({ viewAll: "/exercises" }, logged(33));
+      const w = mountIt({ viewAll: "/favorites" }, logged(33));
       expect(mine(w)).toHaveLength(5);
       expect(showAll(w)).toBeUndefined();
       expect(viewAll(w)!.text()).toBe("View all 33");
-      expect(viewAll(w)!.props("to")).toBe("/exercises");
+      expect(viewAll(w)!.props("to")).toBe("/favorites");
     });
 
     it("takes the equipment chip along, so that screen has the number promised", () => {
-      const w = mountIt({ viewAll: "/exercises", chip: "Cable" }, logged(33)); // every fourth lift
+      const w = mountIt({ viewAll: "/favorites", chip: "Cable" }, logged(33)); // every fourth lift
       expect(viewAll(w)!.text()).toBe("View all 8");
-      expect(viewAll(w)!.props("to")).toEqual({ path: "/exercises", query: { equipment: "Cable" } });
+      expect(viewAll(w)!.props("to")).toEqual({ path: "/favorites", query: { equipment: "Cable" } });
     });
 
     it("offers neither when they all fit", () => {
       expect(showAll(mountIt({}, logged(5)))).toBeUndefined();
-      const w = mountIt({ viewAll: "/exercises" }, logged(5));
+      const w = mountIt({ viewAll: "/favorites" }, logged(5));
       expect(mine(w)).toHaveLength(5);
       expect(viewAll(w)).toBeUndefined();
     });
@@ -199,7 +199,7 @@ describe("ExerciseBrowser", () => {
     });
   });
 
-  it("puts Recent between Your exercises and Browse all, or first when asked", () => {
+  it("puts Recent between Favorites and Browse all, or first when asked", () => {
     const list = bigCatalog();
     list[0]!.logged = 1;
     const headings = (recentFirst: boolean) => {
@@ -214,8 +214,8 @@ describe("ExerciseBrowser", () => {
       w.unmount();
       return texts;
     };
-    expect(headings(false)).toEqual(["Your exercises", "Recent", "Browse all"]);
-    expect(headings(true)).toEqual(["Recent", "Your exercises", "Browse all"]);
+    expect(headings(false)).toEqual(["Favorites", "Recent", "Browse all"]);
+    expect(headings(true)).toEqual(["Recent", "Favorites", "Browse all"]);
   });
 
   it("in pick mode, rows are buttons and Enter picks the top match", async () => {

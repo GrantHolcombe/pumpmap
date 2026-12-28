@@ -25,7 +25,7 @@ async function logAll(page: Page, names: string[], daysAgo = 0) {
 }
 const SEVEN = ["Back Squat", "Barbell Curl", "Barbell Row", "Bench Press", "Hip Thrust", "Overhead Press", "Romanian Deadlift"];
 
-const yours = (page: Page) => page.getByRole("list", { name: "Your exercises" });
+const favorites = (page: Page) => page.getByRole("list", { name: "Favorites" });
 const recent = (page: Page) => page.getByRole("list", { name: "Recent" });
 
 test("both summaries are always there; today's opens once something is logged today", async ({ page, signIn }) => {
@@ -48,26 +48,26 @@ test("the summaries and the top 5 fit on a phone's first screen", async ({ page,
   await logAll(page, SEVEN);
   await page.reload();
   await expect(page.getByRole("link", { name: "Today's summary" })).toBeInViewport({ ratio: 1 });
-  await expect(yours(page).getByRole("listitem")).toHaveCount(5);
-  await expect(yours(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  await expect(favorites(page).getByRole("listitem")).toHaveCount(5);
+  await expect(favorites(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
 });
 
-test("View all opens every one of your exercises, and Back returns there, then Home", async ({ page, signIn }) => {
+test("View all opens every favorite, and Back returns there, then Home", async ({ page, signIn }) => {
   await signIn();
   await logAll(page, SEVEN);
   await page.reload();
   // Logged once each, so A–Z. The ones in Recent are listed too.
-  await expect(yours(page).getByRole("link").first()).toHaveAccessibleName(/^Back Squat/);
-  await page.getByRole("link", { name: "View all 7 of your exercises" }).click();
-  await expect(page).toHaveURL("/exercises");
-  await expect(yours(page).getByRole("listitem")).toHaveCount(7);
+  await expect(favorites(page).getByRole("link").first()).toHaveAccessibleName(/^Back Squat/);
+  await page.getByRole("link", { name: "View all 7 favorites" }).click();
+  await expect(page).toHaveURL("/favorites");
+  await expect(favorites(page).getByRole("listitem")).toHaveCount(7);
 
   await page.getByRole("button", { name: "Barbell", exact: true }).click();
-  await expect(page).toHaveURL("/exercises?equipment=Barbell");
-  await yours(page).getByRole("link", { name: /^Romanian Deadlift/ }).click();
+  await expect(page).toHaveURL("/favorites?equipment=Barbell");
+  await favorites(page).getByRole("link", { name: /^Romanian Deadlift/ }).click();
   await expect(page.getByRole("heading", { name: "Romanian Deadlift" })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
-  await expect(page).toHaveURL("/exercises?equipment=Barbell");
+  await expect(page).toHaveURL("/favorites?equipment=Barbell");
   await expect(page.getByRole("button", { name: "Barbell", exact: true })).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL("/");
@@ -95,12 +95,12 @@ test("Home opened on a day leads with it; switching tabs moves nothing", async (
   await logAll(page, SEVEN);
   await page.reload();
   const headings = page.getByRole("heading", { level: 2 });
-  await expect(headings).toHaveText(["Your exercises", "Recent", "Browse all"]);
+  await expect(headings).toHaveText(["Favorites", "Recent", "Browse all"]);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page).toHaveURL(/\/\?day=/);
-  await expect(headings.first()).toHaveText("Your exercises");
+  await expect(headings.first()).toHaveText("Favorites");
   await page.reload();
-  await expect(headings.nth(1)).toHaveText("Your exercises");
+  await expect(headings.nth(1)).toHaveText("Favorites");
   await expect(page.getByRole("button", { name: "Today", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -120,14 +120,14 @@ test("something logged without signal counts for today's summary", async ({ page
   await expect(page.getByRole("link", { name: "Today's summary" })).toBeVisible();
 });
 
-test("the routine editor shows 5 of your exercises, and the rest in place", async ({ page, signIn }) => {
+test("the routine editor shows 5 favorites, and the rest in place", async ({ page, signIn }) => {
   await signIn();
   await logAll(page, SEVEN);
   await page.goto("/routines/new");
   await page.getByLabel("Name").fill("Unsaved");
-  await expect(yours(page).getByRole("listitem")).toHaveCount(5);
+  await expect(favorites(page).getByRole("listitem")).toHaveCount(5);
   await page.getByRole("button", { name: "Show all 7" }).click();
-  await expect(yours(page).getByRole("listitem")).toHaveCount(7);
+  await expect(favorites(page).getByRole("listitem")).toHaveCount(7);
   await expect(page.getByLabel("Name")).toHaveValue("Unsaved");
 });
 
@@ -144,24 +144,23 @@ test("the day summary button follows the day picked, and the tab names it", asyn
   const date = day.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   await expect(summaries.getByRole("button", { name: `${date} summary` })).toBeDisabled();
   const tabs = page.getByRole("group", { name: "Show" }).getByRole("button");
-  await expect(tabs).toHaveText(["This week", new RegExp(`^\\s*\\w{3}, ${date}\\s*$`)]);
+  await expect(tabs).toHaveText(["Last 7 days", new RegExp(`^\\s*\\w{3}, ${date}\\s*$`)]);
   await tabs.first().click();
-  await expect(tabs).toHaveText(["This week", /^\s*Today\s*$/]);
+  await expect(tabs).toHaveText(["Last 7 days", /^\s*Today\s*$/]);
   await expect(summaries.getByRole("link", { name: "Today's summary" })).toBeVisible();
 });
 
-test("This week lists only this week's, and what came before while the week is empty", async ({ page, signIn }) => {
+test("Recent covers the last 7 days, today included; View all goes further back", async ({ page, signIn }) => {
   await signIn();
-  await logAll(page, ["Back Squat"], 8);
+  await logAll(page, ["Back Squat"], 7);
   await page.reload();
-  await expect(page.getByText("Nothing logged yet this week.")).toBeVisible();
-  await expect(recent(page).getByRole("link", { name: /^Back Squat/ })).toBeVisible();
+  await expect(page.getByText("Nothing logged in the last 7 days.")).toBeVisible();
+  await expect(favorites(page)).toContainText("Back Squat");
 
-  await logAll(page, ["Bench Press"]);
+  await logAll(page, ["Bench Press"], 6);
   await page.reload();
   await expect(recent(page).getByRole("listitem")).toHaveCount(1);
   await expect(recent(page)).toContainText("Bench Press");
-  await expect(page.getByText("Nothing logged yet this week.")).toHaveCount(0);
   await page.getByRole("link", { name: "View all recent exercises" }).click();
   await expect(recent(page).getByRole("listitem")).toHaveCount(2);
 });

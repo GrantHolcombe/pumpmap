@@ -1,4 +1,4 @@
-// The shared exercise list (components/ExerciseBrowser.vue): search ranking, Your exercises and
+// The shared exercise list (components/ExerciseBrowser.vue): search ranking, Favorites and
 // the collapsed muscle-group sections. Pure functions, so the catalog import can add a ranking tier
 // (our own exercises before imported ones), and abbreviations (RDL, OHP) expand before matching.
 import { matches } from "./lifting";
@@ -131,14 +131,14 @@ export function rankSearch<T extends ListExercise>(
 }
 
 /** Everything you've logged, most used first (ties A–Z). */
-export function yourExercises<T extends ListExercise>(exercises: T[]): T[] {
+export function favorites<T extends ListExercise>(exercises: T[]): T[] {
   return exercises
     .filter((e) => (e.logged ?? 0) > 0)
     .sort((a, b) => (b.logged ?? 0) - (a.logged ?? 0) || a.name.localeCompare(b.name));
 }
 
-/** How many of Your exercises show before "View all" (Grant, 2026-12-28, after a beta trial). */
-export const YOUR_EXERCISES_SHOWN = 5;
+/** How many of Favorites show before "View all" (Grant, 2026-12-28, after a beta trial). */
+export const FAVORITES_SHOWN = 5;
 
 export interface Section<T> {
   group: string;

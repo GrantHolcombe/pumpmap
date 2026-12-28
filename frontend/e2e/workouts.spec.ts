@@ -65,7 +65,7 @@ test("build a routine, start it, and log through it in order", async ({ page, si
   await expect(page).toHaveURL(/\/\?day=\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByRole("region", { name: "Routine: Day 1" })).toContainText("Routine done.");
   // Finished, so Home's Recent has nothing to continue.
-  await page.getByRole("button", { name: "This week" }).click();
+  await page.getByRole("button", { name: "Last 7 days" }).click();
   await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Continue Day 1/ })).toHaveCount(0);
 

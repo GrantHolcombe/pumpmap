@@ -8,12 +8,12 @@ const shownAll = new Set<string>();
 
 <script setup lang="ts">
 // The one exercise list (Home and the routine editor): search and equipment chips; while
-// searching, one flat ranked list of hits; otherwise Your exercises (logged before, most used
+// searching, one flat ranked list of hits; otherwise Favorites (logged before, most used
 // first; the top 5, then "View all" on its own screen or "Show all" in place) and every exercise in
 // collapsed muscle-group sections. Rows are links to the exercise (mode "link") or buttons that
 // emit `pick` (mode "pick"). Logic lives in lib/exercise-list.ts.
 //
-// Slots: the default sits under the chips; `recent` between Your exercises and Browse all (or
+// Slots: the default sits under the chips; `recent` between Favorites and Browse all (or
 // above both with `recentFirst`); `create` beside the Browse all and search headings; `empty` when
 // a search finds nothing.
 import { computed, nextTick, ref } from "vue";
@@ -24,8 +24,8 @@ import {
   passesChip,
   rankSearch,
   sectionsOf,
-  YOUR_EXERCISES_SHOWN,
-  yourExercises,
+  FAVORITES_SHOWN,
+  favorites,
 } from "../lib/exercise-list";
 
 const props = withDefaults(
@@ -37,7 +37,7 @@ const props = withDefaults(
     inputId: string;
     label: string;
     placeholder?: string;
-    /** The screen with all of Your exercises. Without it, "Show all" opens the rest in place. */
+    /** The screen with all of Favorites. Without it, "Show all" opens the rest in place. */
     viewAll?: string;
     recentFirst?: boolean;
   }>(),
@@ -54,11 +54,11 @@ const chips = computed(() => chipsFor(props.exercises));
 const filtered = computed(() => props.exercises.filter((e) => passesChip(e, chip.value)));
 const searching = computed(() => query.value.trim() !== "");
 const hits = computed(() => (searching.value ? rankSearch(query.value, filtered.value, [oursFirst]) : []));
-const mine = computed(() => yourExercises(filtered.value));
+const mine = computed(() => favorites(filtered.value));
 const sections = computed(() => sectionsOf(filtered.value));
 
 const expanded = ref(shownAll.has(props.listKey));
-const mineShown = computed(() => (expanded.value ? mine.value : mine.value.slice(0, YOUR_EXERCISES_SHOWN)));
+const mineShown = computed(() => (expanded.value ? mine.value : mine.value.slice(0, FAVORITES_SHOWN)));
 // The full screen opens on the same chip, so it holds the number "View all" promised.
 const viewAllLink = computed(() =>
   props.viewAll && chip.value ? { path: props.viewAll, query: { equipment: chip.value } } : props.viewAll,
@@ -155,17 +155,17 @@ function enter() {
 
     <template v-if="mine.length">
       <div class="section-head">
-        <h2>Your exercises</h2>
+        <h2>Favorites</h2>
         <RouterLink
-          v-if="viewAllLink && mine.length > YOUR_EXERCISES_SHOWN"
+          v-if="viewAllLink && mine.length > FAVORITES_SHOWN"
           :to="viewAllLink"
           class="btn btn-ghost section-link"
-          :aria-label="`View all ${mine.length} of your exercises`"
+          :aria-label="`View all ${mine.length} favorites`"
         >
           View all {{ mine.length }}
         </RouterLink>
       </div>
-      <ul ref="mineList" class="list" aria-label="Your exercises">
+      <ul ref="mineList" class="list" aria-label="Favorites">
         <li v-for="e in mineShown" :key="e.id">
           <RouterLink v-if="mode === 'link'" :to="`/exercise/${e.id}`" class="list-row">
             <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }} · {{ e.muscle_group }}</small></span>

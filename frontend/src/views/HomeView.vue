@@ -11,7 +11,6 @@ import { api, type Exercise, type ExerciseFields, type RecentExercise, type Work
 import { askPro, needsPro } from "../lib/pro";
 import { outbox, pendingForRun, waitingFor } from "../lib/outbox";
 import { session } from "../lib/session";
-import { weekStart } from "../lib/summary";
 import { byExercise, nextStep, routineSteps } from "../lib/workout";
 import {
   dayKey,
@@ -45,12 +44,11 @@ async function refreshRecent() {
     // Offline or a hiccup: keep what's shown.
   }
 }
-// The This week tab: this week's exercises, or the latest from before while the week is still empty,
-// so there's always something to tap on a Monday (Grant, 2026-12-28).
-const thisWeek = computed(() =>
-  recent.value.filter((r) => dayKey(r.last.performed_at) >= weekStart(today())).slice(0, RECENT_SHOWN),
+// Recent is the last 7 days, today included, like the body map's (Grant, 2026-12-28): rolling, so a
+// Monday still has last week's sessions. "View all" has everything.
+const recentRows = computed(() =>
+  recent.value.filter((r) => dayKey(r.last.performed_at) >= shiftDay(today(), -6)).slice(0, RECENT_SHOWN),
 );
-const recentRows = computed(() => (thisWeek.value.length ? thisWeek.value : recent.value.slice(0, RECENT_SHOWN)));
 
 onMounted(async () => {
   try {
@@ -227,7 +225,7 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
       list-key="home"
       input-id="search"
       label="Find an exercise"
-      view-all="/exercises"
+      view-all="/favorites"
       :recent-first="dayFirst"
     >
       <nav class="summaries" aria-label="Summaries">
@@ -258,7 +256,7 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
           </RouterLink>
         </div>
         <div class="segmented tabs" role="group" aria-label="Show">
-          <button type="button" :aria-pressed="!viewDay" @click="openDay(null)">This week</button>
+          <button type="button" :aria-pressed="!viewDay" @click="openDay(null)">Last 7 days</button>
           <button type="button" :aria-pressed="!!viewDay" @click="viewDay || openDay(today())">
             {{ viewDay && viewDay !== today() ? formatDay(viewDay) : "Today" }}
           </button>
@@ -333,10 +331,8 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
             <span aria-hidden="true" class="muted">›</span>
           </RouterLink>
         </template>
-        <p v-if="!viewDay && recent.length && !thisWeek.length" class="muted week-note">
-          Nothing logged yet this week. Before that:
-        </p>
-        <ul v-if="!viewDay && recent.length" class="list" aria-label="Recent">
+        <p v-if="!viewDay && !recentRows.length" class="muted">Nothing logged in the last 7 days.</p>
+        <ul v-else-if="!viewDay" class="list" aria-label="Recent">
           <li v-for="r in recentRows" :key="r.exercise.id">
             <RouterLink :to="`/exercise/${r.exercise.id}`" class="list-row">
               <span class="grow">
@@ -379,9 +375,6 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
 }
 .tabs {
   margin: 4px 0 12px;
-}
-.week-note {
-  margin: 0 0 8px;
 }
 .day-list {
   margin-top: 12px;

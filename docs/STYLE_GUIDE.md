@@ -143,7 +143,7 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   (`appearance: none; min-width: 0`), which pushed the picker off narrow dialogs. The primary
   button names a non-today date ("Log for Fri, Nov 20"), and a ghost "Today" button resets it.
 - **Exercise list** (`components/ExerciseBrowser.vue`, logic in `lib/exercise-list.ts`; Home and
-  the routine editor): search and equipment chips on top; **Your exercises** (the 5
+  the routine editor): search and equipment chips on top; **Favorites** (the 5
   you've logged most; Home's "View all 33" opens the rest on their own screen, the editor's ghost
   "Show all 33" in place, so unsaved changes stay); Home's Recent; and every exercise in
   collapsed muscle-group sections, native `<details>`/`<summary>` rows reading "Legs (26)" with a
@@ -181,16 +181,16 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   isn't there in time, the text stands alone. Reduced motion: no confetti, the mannequin holds its
   last pose, the text fades in.
 - **Home's order** (Grant, 2026-12-28): search and chips, **Weekly summary** and
-  **Today's summary** side by side, Your exercises, Recent, Browse all with "+ New custom exercise" beside it. The
+  **Today's summary** side by side, Favorites, Recent, Browse all with "+ New custom exercise" beside it. The
   summaries and the top 5 should fit an iPhone's first screen (`e2e/home.spec.ts` checks), so think
   twice before adding anything above them. The second button follows the day picked
   below ("Dec 26 summary"), so there's never a second summary link; it's disabled while that day has
   nothing logged. Weekly summary never is.
 - **Section heads** (`.section-head`, `.section-link`): a list's heading with one ghost link on the
   right ("View all"), which costs no extra row. A short list shows 5 and links to a screen of its own.
-- **Day view:** the segmented **This week / Today** above Home's Recent. The second tab shows one day and
-  is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). This week lists
-  only this week's exercises; while it's empty, a line says so above the latest from before. When
+- **Day view:** the segmented **Last 7 days / Today** above Home's Recent. The second tab shows one day and
+  is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). The first is
+  rolling, so it isn't empty on a Monday; "View all" goes back to the start. When
   Home opens on a day (a routine just started, Back from an exercise), that section comes before Your
   exercises, so the routine's Next is on the first screen. The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so

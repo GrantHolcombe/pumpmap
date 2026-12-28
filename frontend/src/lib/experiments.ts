@@ -5,7 +5,7 @@
 // dropped the next time the tester saves a choice.
 //
 // The first three were decided 2026-12-15 (confirmation card after logging, quick-pick weights
-// scaled to the exercise, PR celebration clears itself). How long Your exercises is was
+// scaled to the exercise, PR celebration clears itself). How long Favorites (then "Your exercises") is was
 // decided 2026-12-28 (5, then "View all"). Running: how the plate calculator shows and what warm-up
 // suggestions do (Grant, 2026-12-15). With none, Settings hides Beta. To start one, add it here and read it with
 // `useExperiment("its-id")`.

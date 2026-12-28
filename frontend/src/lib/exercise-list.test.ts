@@ -11,7 +11,7 @@ import {
   passesChip,
   rankSearch,
   sectionsOf,
-  yourExercises,
+  favorites,
   type ListExercise,
 } from "./exercise-list";
 
@@ -146,13 +146,13 @@ describe("rankSearch", () => {
   });
 });
 
-describe("yourExercises", () => {
+describe("favorites", () => {
   it("lists only what you've logged, most used first", () => {
     const a = ex("Row", { logged: 3 });
     const b = ex("Squat", { logged: 7 });
     const c = ex("Curl", { logged: 3 });
     const d = ex("Never");
-    expect(yourExercises([a, b, c, d]).map((x) => x.name)).toEqual([
+    expect(favorites([a, b, c, d]).map((x) => x.name)).toEqual([
       "Squat",
       "Curl",
       "Row",
