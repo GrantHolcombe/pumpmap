@@ -1,8 +1,5 @@
 <script lang="ts">
-// Which sections are open, per list, for the rest of the visit (survives going into an exercise
-// and Back, which remounts the screen; a reload starts closed).
-const openSections = new Map<string, Set<string>>();
-// Lists where "Show all" was tapped, kept the same way.
+// Lists where "Show all" was tapped, for the rest of the visit.
 const shownAll = new Set<string>();
 </script>
 
@@ -27,6 +24,7 @@ import {
   FAVORITES_SHOWN,
   favorites,
 } from "../lib/exercise-list";
+import MuscleGroupSections from "./MuscleGroupSections.vue";
 
 const props = withDefaults(
   defineProps<{
@@ -72,19 +70,6 @@ async function showAll() {
   await nextTick();
   // The button is gone: carry on from the first exercise it revealed, not the top of the page.
   mineList.value?.children[firstNew]?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
-}
-
-if (!openSections.has(props.listKey)) openSections.set(props.listKey, new Set());
-const open = ref(new Set(openSections.get(props.listKey)));
-
-function toggled(group: string, event: Event) {
-  const isOpen = (event.target as HTMLDetailsElement).open;
-  if (isOpen === open.value.has(group)) return;
-  const next = new Set(open.value);
-  if (isOpen) next.add(group);
-  else next.delete(group);
-  open.value = next;
-  openSections.set(props.listKey, next);
 }
 
 function toggleChip(type: string) {
@@ -193,28 +178,18 @@ function enter() {
       <h2>{{ mine.length ? "Browse all" : "All exercises" }}</h2>
       <slot name="create" />
     </div>
-    <ul v-if="sections.length" class="list sections">
-      <li v-for="s in sections" :key="s.group">
-        <details :open="open.has(s.group)" @toggle="toggled(s.group, $event)">
-          <summary class="list-row section-row">
-            <span class="grow">{{ s.group }} <span class="muted">({{ s.exercises.length }})</span></span>
-            <span aria-hidden="true" class="muted caret">›</span>
-          </summary>
-          <ul v-if="open.has(s.group)" class="sub" :aria-label="s.group">
-            <li v-for="e in s.exercises" :key="e.id">
-              <RouterLink v-if="mode === 'link'" :to="`/exercise/${e.id}`" class="list-row">
-                <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }}</small></span>
-                <span aria-hidden="true" class="muted">›</span>
-              </RouterLink>
-              <button v-else type="button" class="list-row pick" @click="emit('pick', e)">
-                <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }}</small></span>
-                <span class="plus" aria-hidden="true">+</span>
-              </button>
-            </li>
-          </ul>
-        </details>
-      </li>
-    </ul>
+    <MuscleGroupSections v-if="sections.length" :sections="sections" :list-key="listKey">
+      <template #row="{ exercise: e }">
+        <RouterLink v-if="mode === 'link'" :to="`/exercise/${e.id}`" class="list-row">
+          <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }}</small></span>
+          <span aria-hidden="true" class="muted">›</span>
+        </RouterLink>
+        <button v-else type="button" class="list-row pick" @click="emit('pick', e)">
+          <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }}</small></span>
+          <span class="plus" aria-hidden="true">+</span>
+        </button>
+      </template>
+    </MuscleGroupSections>
     <p v-else class="muted">No exercises use {{ chip }}.</p>
   </template>
 </template>
@@ -225,34 +200,6 @@ function enter() {
 }
 .more {
   margin: 8px 0 0;
-}
-.section-row {
-  cursor: pointer;
-  list-style: none;
-  font-weight: 600;
-}
-.section-row::-webkit-details-marker {
-  display: none;
-}
-.section-row:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: -3px;
-}
-.section-row .muted {
-  font-weight: 400;
-}
-.caret {
-  transition: transform 0.15s;
-}
-details[open] > .section-row .caret {
-  transform: rotate(90deg);
-}
-.sub {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border-top: 1px solid var(--border);
-  background: var(--surface-2);
 }
 .pick {
   all: unset;
@@ -273,10 +220,5 @@ details[open] > .section-row .caret {
   color: var(--accent);
   font-size: 1.4rem;
   font-weight: 600;
-}
-@media (prefers-reduced-motion: reduce) {
-  .caret {
-    transition: none;
-  }
 }
 </style>

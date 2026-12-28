@@ -425,6 +425,10 @@ export function shiftDay(day: string, n: number): string {
   return dayKey(new Date(y, m - 1, d + n, 12).toISOString());
 }
 
+/** Logged in the last 7 local days, today included: what Recent shows (Grant, 2026-12-28). Rolling, so a
+ * Monday still has last week's sessions. */
+export const inLastWeek = (iso: string, day = today()): boolean => dayKey(iso) >= shiftDay(day, -6);
+
 export function formatDay(day: string): string {
   return new Date(`${day}T12:00:00`).toLocaleDateString(undefined, {
     weekday: "short",

@@ -18,6 +18,7 @@ import {
   formatDay,
   formatEntry,
   formatShort,
+  inLastWeek,
   relativeDay,
   shiftDay,
   today,
@@ -44,11 +45,10 @@ async function refreshRecent() {
     // Offline or a hiccup: keep what's shown.
   }
 }
-// Recent is the last 7 days, today included, like the body map's (Grant, 2026-12-28): rolling, so a
-// Monday still has last week's sessions. "View all" has everything.
-const recentRows = computed(() =>
-  recent.value.filter((r) => dayKey(r.last.performed_at) >= shiftDay(today(), -6)).slice(0, RECENT_SHOWN),
-);
+// The last 7 days, like the body map's. "View all" covers the same days, so it's only offered when
+// there are more than fit here.
+const recentWeek = computed(() => recent.value.filter((r) => inLastWeek(r.last.performed_at)));
+const recentRows = computed(() => recentWeek.value.slice(0, RECENT_SHOWN));
 
 onMounted(async () => {
   try {
@@ -247,7 +247,7 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
         <div class="section-head">
           <h2>Recent</h2>
           <RouterLink
-            v-if="!viewDay && recent.length > recentRows.length"
+            v-if="!viewDay && recentWeek.length > recentRows.length"
             to="/recent"
             class="btn btn-ghost section-link"
             aria-label="View all recent exercises"

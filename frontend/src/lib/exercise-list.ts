@@ -148,8 +148,9 @@ export interface Section<T> {
 // Upper body, then lower, then the rest; Cardio last.
 const GROUP_ORDER = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Full body", "Cardio"];
 
-/** One section per muscle group, in GROUP_ORDER (unknown groups after it, A–Z), each ours first, then imported. */
-export function sectionsOf<T extends ListExercise>(exercises: T[]): Section<T>[] {
+/** One section per muscle group, in GROUP_ORDER (unknown groups after it, A–Z), each ours first, then
+ * imported. With "given", each keeps the order it came in (most used, latest). */
+export function sectionsOf<T extends ListExercise>(exercises: T[], order: "browse" | "given" = "browse"): Section<T>[] {
   const groups = new Map<string, T[]>();
   for (const e of exercises) {
     const list = groups.get(e.muscle_group) ?? [];
@@ -166,6 +167,9 @@ export function sectionsOf<T extends ListExercise>(exercises: T[]): Section<T>[]
       group,
       // Our own (and your custom) exercises first, then imported ones, each A–Z (Grant, 2026-12-16),
       // so an open Legs starts at Back Squat, not the dataset's long tail.
-      exercises: list.sort((a, b) => oursFirst(a) - oursFirst(b) || a.name.localeCompare(b.name)),
+      exercises:
+        order === "given"
+          ? list
+          : list.sort((a, b) => oursFirst(a) - oursFirst(b) || a.name.localeCompare(b.name)),
     }));
 }
