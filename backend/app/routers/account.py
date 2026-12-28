@@ -28,6 +28,7 @@ from app.models import (
     EmailLoginCode,
     Exercise,
     LogEntry,
+    LogImport,
     PushSubscription,
     Routine,
     RoutineShare,
@@ -106,6 +107,11 @@ def export(user: CurrentUser, db: DB) -> dict:
         .where(BodyStat.user_id == user.id)
         .order_by(BodyStat.measured_at, BodyStat.id)
     ).all()
+    imports = db.scalars(
+        select(LogImport)
+        .where(LogImport.user_id == user.id, LogImport.status != "uploading")
+        .order_by(LogImport.id)
+    ).all()
     entries = db.scalars(
         select(LogEntry)
         .where(LogEntry.user_id == user.id)
@@ -174,6 +180,7 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "primary_muscles": e.primary_muscles,
                 "secondary_muscles": e.secondary_muscles,
                 "measure": e.measure,
+                "imported_from": e.from_app,
             }
             for e in custom
         ],
@@ -186,6 +193,16 @@ def export(user: CurrentUser, db: DB) -> dict:
                 "shared_links": links.get(r.id, []),
             }
             for r in routines
+        ],
+        # Logs brought over from another app.
+        "imports": [
+            {
+                "app": i.source,
+                "entries_added": i.added,
+                "started_at": i.created_at.isoformat(),
+                "finished_at": i.finished_at.isoformat() if i.finished_at else None,
+            }
+            for i in imports
         ],
         "entries": [
             {

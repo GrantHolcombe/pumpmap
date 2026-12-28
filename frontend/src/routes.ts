@@ -94,6 +94,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { screen: "Settings", back: { parents: ["/"] } },
   },
   {
+    // From Settings > Your data.
+    path: "/import",
+    component: () => import("./views/ImportView.vue"),
+    meta: { screen: "Import history", back: { parents: ["/settings"] } },
+  },
+  {
     path: "/body",
     component: () => import("./views/BodyView.vue"),
     // From Home's header, or Settings > Body stats.

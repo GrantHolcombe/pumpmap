@@ -202,7 +202,7 @@ def create_exercise(body: ExerciseIn, user: CurrentUser, db: DB) -> ExerciseOut:
     """A custom exercise only this user sees. It may share a name with a catalog exercise."""
     limit = plans.custom_exercise_limit(user)
     if limit is not None:
-        count = db.scalar(select(func.count()).where(Exercise.user_id == user.id))
+        count = db.scalar(select(func.count()).where(plans.counted_customs(user)))
         if count >= limit:
             raise plans.needs_pro(f"Free includes {limit} custom exercises. Go Pro for unlimited.")
     if _name_taken(db, user, body.name):
@@ -229,11 +229,11 @@ def update_exercise(
 ) -> ExerciseOut:
     exercise = _own_custom_or_404(db, user, exercise_id)
     limit = plans.custom_exercise_limit(user)
-    if limit is not None:
+    if limit is not None and exercise.from_app is None:
         # Over the limit (Pro lapsed): the oldest ones stay editable, the rest are read-only.
         editable = db.scalars(
             select(Exercise.id)
-            .where(Exercise.user_id == user.id)
+            .where(plans.counted_customs(user))
             .order_by(Exercise.id)
             .limit(limit)
         ).all()
@@ -264,7 +264,7 @@ def update_exercise(
         raise HTTPException(
             status.HTTP_409_CONFLICT, f"You already have an exercise called {changes['name']}."
         )
-    if _kind(muscle, changes.get("measure", exercise.measure)) != _kind(
+    if entry_kind(muscle, changes.get("measure", exercise.measure)) != entry_kind(
         exercise.muscle_group, exercise.measure
     ):
         # Its entries are all one kind (time, reps, a hold or a carry); switching would strand them.
@@ -358,11 +358,11 @@ def _set_details(db: DB, entry: LogEntry, sets: list[SetIn]) -> None:
     if entry.set_details:
         entry.set_details.clear()
         db.flush()  # delete the old sets first, so positions can be reused
-    entry.set_details = _log_sets(sets)
-    _summarize(entry)
+    entry.set_details = log_sets(sets)
+    summarize(entry)
 
 
-def _log_sets(sets: list[SetIn], after: int = 0, client_id: UUID | None = None) -> list[LogSet]:
+def log_sets(sets: list[SetIn], after: int = 0, client_id: UUID | None = None) -> list[LogSet]:
     """Rows for these sets, numbered on from set `after`."""
     return [
         LogSet(
@@ -380,7 +380,7 @@ def _log_sets(sets: list[SetIn], after: int = 0, client_id: UUID | None = None) 
     ]
 
 
-def _summarize(entry: LogEntry) -> None:
+def summarize(entry: LogEntry) -> None:
     sets = entry.set_details
     working = [s for s in sets if s.kind != "warmup"] or sets
     if sets[0].reps is not None:
@@ -465,9 +465,9 @@ def _superset_round(
         # An entry's time is when it was finished, as when all its sets are logged at once.
         entry.performed_at = max(entry.performed_at, body.performed_at or datetime.now(UTC))
     entry.set_details.extend(
-        _log_sets(body.set_details, after=len(entry.set_details), client_id=body.client_id)
+        log_sets(body.set_details, after=len(entry.set_details), client_id=body.client_id)
     )
-    _summarize(entry)
+    summarize(entry)
     db.commit()
     db.refresh(entry)
     return entry, True
@@ -530,7 +530,7 @@ def add_log(exercise_id: int, body: LogIn, user: CurrentUser, db: DB, response: 
     return LogOut.model_validate(entry)
 
 
-def _kind(muscle_group: str, measure: str) -> str:
+def entry_kind(muscle_group: str, measure: str) -> str:
     """What an exercise's entries hold: cardio (one total time), reps, time (holds) or distance."""
     return "cardio" if muscle_group == CARDIO else measure
 
@@ -538,7 +538,7 @@ def _kind(muscle_group: str, measure: str) -> str:
 def _check_kind(exercise: Exercise, sent: str) -> None:
     """Cardio exercises log a total time; everything else logs weight x sets and the amount its
     measure counts: reps, seconds (a hold) or distance (a carry)."""
-    wanted = _kind(exercise.muscle_group, exercise.measure)
+    wanted = entry_kind(exercise.muscle_group, exercise.measure)
     if wanted == sent:
         return
     if wanted == "cardio":
@@ -641,6 +641,7 @@ def update_log(log_id: int, body: LogUpdate, user: CurrentUser, db: DB) -> LogOu
     for field in ("unit", "performed_at"):
         if field in changes:
             setattr(entry, field, changes[field])
+    entry.edited_at = func.now()
     db.commit()
     db.refresh(entry)
     return LogOut.model_validate(entry)

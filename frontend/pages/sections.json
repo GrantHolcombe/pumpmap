@@ -75,6 +75,11 @@
         "description": "Log your weight, body fat % and height, chart how they change, and turn them off."
       },
       {
+        "slug": "import-history",
+        "title": "Importing from another app",
+        "description": "Bring your workouts over from Strong, Hevy or FitNotes: exporting them, what comes across, and undoing it."
+      },
+      {
         "slug": "your-data",
         "title": "Your data",
         "description": "What PumpMap stores about you, and how to get a copy or have it deleted."

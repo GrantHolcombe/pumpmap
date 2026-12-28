@@ -6,6 +6,8 @@ import type { View } from "./pose3d";
 import type { QueuedLog, SendResult } from "./outbox";
 import type { Grouped } from "./superset";
 import type { AccountExport } from "./export";
+import type { ImportEntry, ImportSource } from "./import-file";
+import type { ImportExercise } from "./import-run";
 import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
 import { session, signOut, type BodyShape, type LogMode, type User } from "./session";
@@ -231,6 +233,22 @@ export interface Passkey {
   last_used_at: string | null;
 }
 
+/** A log being imported from another app, or one that was (backend/app/routers/imports.py). */
+export interface ImportStatus {
+  id: number;
+  source: ImportSource;
+  status: "uploading" | "saving" | "done";
+  /** Entries sent, gone through so far, and new to the log (the rest were there already). */
+  total: number;
+  saved: number;
+  added: number;
+  created_at: string;
+  finished_at: string | null;
+  /** Its entries still in the log, and how many of them were edited since. */
+  entries: number;
+  edited: number;
+}
+
 export const api = {
   requestCode: (email: string) =>
     request<{ sent: boolean }>("/api/auth/request-code", { method: "POST", body: { email } }),
@@ -267,6 +285,17 @@ export const api = {
   me: () => request<User>("/api/me"),
   /** A copy of everything: the account, custom exercises, routines and the whole log. */
   exportData: () => request<AccountExport>("/api/me/export"),
+  /** Imports saved or being saved, newest first. */
+  imports: () => request<ImportStatus[]>("/api/imports"),
+  createImport: (body: { source: ImportSource; total: number; exercises: ImportExercise[] }) =>
+    request<ImportStatus>("/api/imports", { method: "POST", body }),
+  sendImportRows: (id: number, start: number, entries: ImportEntry[]) =>
+    request<void>(`/api/imports/${id}/rows`, { method: "POST", body: { start, entries } }),
+  /** Starts saving; while it's saving, gives it another push. */
+  saveImport: (id: number) => request<ImportStatus>(`/api/imports/${id}/save`, { method: "POST" }),
+  importStatus: (id: number) => request<ImportStatus>(`/api/imports/${id}`),
+  /** Deletes every entry the import added, edited ones too. */
+  undoImport: (id: number) => request<void>(`/api/imports/${id}`, { method: "DELETE" }),
   /** Deletes the account and everything in it, cancelling any subscription. `email` is the
    *  account's address typed again to confirm. */
   deleteAccount: (email: string) => request<void>("/api/me", { method: "DELETE", body: { email } }),

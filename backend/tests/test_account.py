@@ -91,6 +91,7 @@ def test_export_has_everything_in_order(client, lifter):
             "primary_muscles": [],
             "secondary_muscles": [],
             "measure": "reps",
+            "imported_from": None,
         }
     ]
     assert data["routines"] == [

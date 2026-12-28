@@ -1,5 +1,6 @@
-"""Emails through Resend: sign-in codes and the Pro welcome. In dev without a key, they're
-printed instead (codes are also written for the Playwright tests)."""
+"""Emails through Resend: sign-in codes, the Pro welcome, and a note to ourselves about exercises an
+import brought that the catalog doesn't have. In dev without a key, they're printed instead (codes
+are also written for the Playwright tests)."""
 
 import logging
 import re
@@ -136,6 +137,25 @@ def send_pro_welcome(
         f"Pro welcome to {email} ({interval})",
         key,
     )
+
+
+def send_import_review(lines: list[str], count: int, *, key: str) -> None:
+    """To us, not to a person using the app: exercises an import brought that the catalog doesn't
+    have (app/import_review.py). Names and counts only, never whose."""
+    settings = get_settings()
+    what = "1 exercise" if count == 1 else f"{count} exercises"
+    payload = {
+        "from": settings.signin_email_from,
+        "to": [settings.support_email],
+        "subject": f"PumpMap: {what} to review from an import",
+        "text": (
+            "An import brought exercises the catalog doesn't have. They're custom for now.\n\n"
+            + "\n".join(f"- {line}" for line in lines)
+            + "\n\nAdd the good ones to backend/catalog/exercises.csv. The whole list: "
+            "python -m app.import_review\n"
+        ),
+    }
+    _deliver(payload, f"{what} to review from an import:\n  " + "\n  ".join(lines), key)
 
 
 def send_code(email: str, code: str, minutes: int, *, key: str) -> None:

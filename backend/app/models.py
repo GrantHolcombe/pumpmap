@@ -261,8 +261,18 @@ class Exercise(Base):
     source_id: Mapped[str | None] = mapped_column(String(80))
     # True for rows the import added (search ranks our own first on the same match).
     imported: Mapped[bool] = mapped_column(Boolean, server_default=false(), default=False)
+    # Migration 0030: a custom exercise that came with someone's log from this app (strong, hevy,
+    # fitnotes) because the catalog doesn't have it. It doesn't count toward Free's limit, and it
+    # waits for a review (app/import_review.py); reviewed_at is set when it's turned down.
+    from_app: Mapped[str | None] = mapped_column(String(8))
+    from_app_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
+        CheckConstraint(
+            "from_app IS NULL"
+            " OR (user_id IS NOT NULL AND from_app IN ('strong', 'hevy', 'fitnotes'))",
+            name="exercise_from_app",
+        ),
         CheckConstraint("measure IN ('reps', 'time', 'distance')", name="exercise_measure"),
         CheckConstraint(
             "muscle_group <> 'Cardio' OR measure = 'time'", name="exercise_cardio_is_time"
@@ -359,6 +369,10 @@ class LogEntry(Base):
     # Migration 0024: the superset of that run this entry is for (routine_exercise.superset). Each
     # round adds its set to the entry instead of making a new one.
     superset: Mapped[int | None] = mapped_column(SmallInteger)
+    # Migration 0030: the import that added it (undoing that import deletes it), and when it was
+    # last changed, so undo can say how many edited entries would go.
+    import_id: Mapped[int | None] = mapped_column(ForeignKey("log_import.id", ondelete="SET NULL"))
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     exercise: Mapped[Exercise] = relationship()
     # Empty for a quick entry (every set the same). Otherwise one row per set, and the columns
@@ -386,6 +400,7 @@ class LogEntry(Base):
         ),
         Index("log_entry_user_exercise_time", "user_id", "exercise_id", "performed_at"),
         Index("log_entry_workout", "workout_id"),
+        Index("log_entry_import", "import_id", postgresql_where=text("import_id IS NOT NULL")),
         Index(
             "log_entry_user_client_id",
             "user_id",
@@ -431,6 +446,45 @@ class LogSet(Base):
         CheckConstraint("distance > 0 AND distance <= 10000", name="log_set_distance"),
         CheckConstraint("num_nonnulls(reps, seconds, distance) = 1", name="log_set_amount"),
     )
+
+
+class LogImport(Base):
+    """A log brought over from another app (app/imports.py). `exercises` is what the rows point
+    into by index: {"id", "kind"}, or {"create", "kind"} until saving makes that custom exercise,
+    then {"id", "kind", "created": true}. `saved` counts the rows handled, `added` the ones that
+    weren't in the log already."""
+
+    __tablename__ = "log_import"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(String(8))
+    status: Mapped[str] = mapped_column(String(9), server_default="uploading")
+    total: Mapped[int] = mapped_column(Integer)
+    saved: Mapped[int] = mapped_column(Integer, server_default="0")
+    added: Mapped[int] = mapped_column(Integer, server_default="0")
+    exercises: Mapped[list[dict]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint("source IN ('strong', 'hevy', 'fitnotes')", name="log_import_source"),
+        CheckConstraint("status IN ('uploading', 'saving', 'done')", name="log_import_status"),
+        CheckConstraint("added BETWEEN 0 AND saved AND saved <= total", name="log_import_counts"),
+    )
+
+
+class LogImportRow(Base):
+    """One entry of an import, waiting to be saved (an ImportEntry as JSON). Deleted in the same
+    transaction that adds it to the log."""
+
+    __tablename__ = "log_import_row"
+
+    import_id: Mapped[int] = mapped_column(
+        ForeignKey("log_import.id", ondelete="CASCADE"), primary_key=True
+    )
+    position: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    entry: Mapped[dict] = mapped_column(JSONB)
 
 
 class Routine(Base):

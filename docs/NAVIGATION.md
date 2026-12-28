@@ -55,6 +55,7 @@ likely cause of Home staying blank on iPhone after Back (`frontend/src/lib/leave
 | Shared routine | `/r/:token` | `SharedRoutineView.vue` | Home (default Home) |
 | Week summary | `/summary` | `SummaryView.vue` | Home (default Home) |
 | Settings | `/settings` | `SettingsView.vue` | Home (default Home) |
+| Import history | `/import` | `ImportView.vue` | Settings (default Settings) |
 | Body stats | `/body` | `BodyView.vue` | Home, Settings (default Home) |
 | Go Pro | `/pro` | `ProView.vue` | Settings, Home, Routines, Progress chart (default Settings) |
 
@@ -72,6 +73,7 @@ flowchart TD
   shared_routine["Shared routine<br/>/r/:token"]
   week_summary["Week summary<br/>/summary"]
   settings["Settings<br/>/settings"]
+  import_history["Import history<br/>/import"]
   body_stats["Body stats<br/>/body"]
   go_pro["Go Pro<br/>/pro"]
   sign_in --> shared_routine
@@ -102,6 +104,7 @@ flowchart TD
   settings --> body_stats
   settings --> sign_in
   settings --> go_pro
+  settings --> import_history
   go_pro --> settings
   favorites -. Back .-> home
   recent -. Back .-> home
@@ -117,6 +120,7 @@ flowchart TD
   shared_routine -. Back .-> home
   week_summary -. Back .-> home
   settings -. Back .-> home
+  import_history -. Back .-> settings
   body_stats -. Back .-> home
   body_stats -. Back .-> settings
   go_pro -. Back .-> settings

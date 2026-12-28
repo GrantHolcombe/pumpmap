@@ -13,6 +13,23 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-28: A missing exercise is our gap, not the user's limit
+
+**Situation:** People can now import their history from Strong, Hevy and FitNotes. Those apps have
+exercises PumpMap doesn't, and Free allows five custom ones. The agent's plan kept every log but made
+imported exercises past the fifth read-only, and I'd first agreed to it.
+
+**Decision:**
+- **An unmatched exercise is a miss on our side.** It comes in as a custom exercise so no history is
+  lost, and never counts against the Free limit.
+- **Each one is flagged for me.** An email and one command show what's waiting, by how many people
+  brought it, never who. I review them and make the good ones official as a priority.
+
+**Why:** Someone moving years of training over shouldn't hit a paywall because our list is short. It also
+turns every import into a ranked list of what the catalog is missing, better than guessing.
+
+---
+
 ## 2026-12-28: The PR table I decided not to build
 
 **Situation:** The backlog had a planned upgrade: a small table holding each lifter's last entry and

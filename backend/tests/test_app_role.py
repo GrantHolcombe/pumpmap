@@ -33,6 +33,8 @@ def test_rows_in_app_tables_only():
         "push_subscription",
         "demo_flag",
         "demo_request",
+        "log_import",
+        "log_import_row",
     ):
         for priv in ("SELECT", "INSERT", "UPDATE", "DELETE"):
             assert query("SELECT has_table_privilege(:r, :t, :p)", r=ROLE, t=table, p=priv), (
