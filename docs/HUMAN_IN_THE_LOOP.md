@@ -13,6 +13,27 @@ Newest first. Each entry: the situation, what I decided, and why.
 
 ---
 
+## 2026-12-28: The PR table I decided not to build
+
+**Situation:** The backlog had a planned upgrade: a small table holding each lifter's last entry and
+best lifts per exercise, updated with every log. The agent suggested it as a coming ticket. I
+doubted it: storing the same facts twice looked riskier than a cache, and it would add work to every
+write. I asked for the trade-offs before going further.
+
+**Decision:**
+- **On hold.** PRs and "last time" are still worked out from the logs, so there's one source of truth.
+- **The ticket says what would reopen it:** that read getting slow for people with long histories, or
+  a feature that needs PRs across many exercises at once.
+
+**Why:** The read it was meant to speed up took about 19 ms on the server in the last benchmark, and
+the exercise screen needs the full history anyway, so the table wouldn't even replace the request.
+A cache that goes wrong expires; a table that misses an update stays wrong until someone repairs it.
+Edits, deletes, routine runs and catalog merges all change logs, and a new weigh-in can change past
+PRs on bodyweight lifts without touching one. The trade-off is that the read grows with a lifter's
+history, so it's the number to watch.
+
+---
+
 ## 2026-12-23: Rate limiting without Redis
 
 **Situation:** The plan was to move rate limiting to Cloudflare or Redis and add a general API limit. A
