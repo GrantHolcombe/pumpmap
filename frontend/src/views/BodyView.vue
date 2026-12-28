@@ -470,10 +470,6 @@ const chartOptions = computed(() => {
   height: 260px;
   padding: 12px 8px;
   margin-bottom: 12px;
-  /* Holding and sliding reads the chart; without this, iPhones start selecting text and magnify. */
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 .stats small {
   font-size: 0.75rem;
