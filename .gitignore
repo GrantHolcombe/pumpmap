@@ -33,3 +33,9 @@ frontend/playwright-report/
 # free-exercise-db download (backend/catalog/README.md)
 backend/catalog/fedb-data/
 frontend/pose-sheet*.png
+
+# Graphify (local code graph): its output, caches, ignore list and Claude skill
+graphify-out/
+.graphify*
+.graphifyignore
+.claude/skills/graphify/
