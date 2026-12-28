@@ -241,6 +241,25 @@ a:focus-visible {
   font-size: 0.85rem;
 }
 
+/* A list's heading with its action on the right ("View all"). Tight: Home's first screen counts. */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  margin-top: 12px;
+}
+.section-head h2 {
+  margin: 0;
+}
+.section-link {
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--accent);
+  font-size: 0.95rem;
+}
+
 .chips {
   display: flex;
   gap: 8px;

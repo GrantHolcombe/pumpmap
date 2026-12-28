@@ -66,6 +66,25 @@ def test_recent_has_one_row_per_exercise(client, signed_in):
     assert [r["exercise"]["name"] for r in recent] == ["Bench Press", "Back Squat"]
 
 
+def test_recent_goes_past_fifty_exercises(client, signed_in):
+    """Home's "View all" screen lists every exercise someone has logged; it used to stop at 50."""
+    headers = signed_in()
+    exercises = client.get("/api/exercises", headers=headers).json()
+    lifts = [e["id"] for e in exercises if e["equipment"] == "Barbell"][:55]
+    assert len(lifts) == 55
+    for i in lifts:
+        entry = {"weight": 50, "reps": 5, "sets": 1}
+        assert (
+            client.post(f"/api/exercises/{i}/logs", json=entry, headers=headers).status_code == 201
+        )
+
+    def recent(limit):
+        return client.get(f"/api/exercises/recent?limit={limit}", headers=headers).json()
+
+    assert len(recent(1000)) == 55
+    assert len(recent(6)) == 6
+
+
 def test_logs_are_private(client, signed_in):
     alice = signed_in("alice@example.com")
     bob = signed_in("bob@example.com")

@@ -291,7 +291,10 @@ def delete_exercise(exercise_id: int, user: CurrentUser, db: DB) -> None:
 
 @router.get("/exercises/recent")
 def recent_exercises(user: CurrentUser, db: DB, limit: int = 8) -> list[RecentExercise]:
-    """Exercises this user logged most recently, each with its latest entry."""
+    """Exercises this user logged most recently, each with its latest entry.
+
+    Home asks for a handful, its "View all" screen for everything: one row per exercise, so the
+    list is only ever as long as the number of exercises someone has tried."""
     latest = (
         select(LogEntry.id)
         .ext(distinct_on(LogEntry.exercise_id))
@@ -304,7 +307,7 @@ def recent_exercises(user: CurrentUser, db: DB, limit: int = 8) -> list[RecentEx
         .where(LogEntry.id.in_(select(latest.c.id)))
         .options(selectinload(LogEntry.exercise))
         .order_by(LogEntry.performed_at.desc())
-        .limit(min(max(limit, 1), 50))
+        .limit(min(max(limit, 1), 1000))
     )
     return [
         RecentExercise(
