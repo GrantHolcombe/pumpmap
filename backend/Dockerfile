@@ -11,7 +11,10 @@
 #   docker run ... pumpmap-api alembic upgrade head
 #   docker run ... pumpmap-api python -m app.catalog --apply
 
-ARG PYTHON_IMAGE=public.ecr.aws/docker/library/python:3.14-slim
+# From Docker Hub, which GitHub's docs say doesn't limit public pulls on its runners. Amazon's mirror
+# has the same image but limits data per address, which GitHub's runners share: it stopped two builds
+# on 2026-12-28.
+ARG PYTHON_IMAGE=python:3.14-slim
 
 # --- build: install the dependencies into a virtualenv -------------------------------------
 FROM ${PYTHON_IMAGE} AS build
