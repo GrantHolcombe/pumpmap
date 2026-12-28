@@ -373,6 +373,14 @@ a:focus-visible {
   color: var(--text);
 }
 
+/* Holding and sliding on a chart reads its points; without this, iPhones start selecting text and
+   magnify. */
+.chart {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /* Small label before a row's text: "Custom", "PR". */
 .tag {
   display: inline-block;

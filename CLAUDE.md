@@ -98,7 +98,9 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   `CONSENT_VERSION` (`src/lib/body-stats.ts`) and `BODY_STATS_CONSENT_VERSION` (`schemas.py`)
   together, so everyone is asked again, and updating the Consumer Health Data Notice
   (`pages/legal/health-data.html`, linked from the landing page footer as the Act asks) and its
-  effective date in the same change.
+  effective date in the same change. The screen shows a week, month or year at a time
+  (`src/lib/periods.ts`). BMI is worked out on the phone (`bmiSeries`), never stored or sent, and shown
+  without a category (Grant, 2026-12-28); the notice says so.
 - Production lives in `infra/` (registry, api and web stacks in us-west-2; step-by-step in
   `infra/README.md`). All IAM is in the registry stack, which only Grant deploys as root; GitHub's
   role can't change IAM. The API connects to Neon as `pumpmap_app` (migration 0004, renamed in 0009), never the

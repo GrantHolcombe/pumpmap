@@ -3,7 +3,7 @@
 //   warnings and real bugs get fixed instead of piling up;
 // - every test gets its own made-up client IP (the API's per-IP sign-in limit) and a
 //   `signIn()` that signs in as a brand-new user, so tests never share data.
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { resolve } from "node:path";
 import { CODE_DIR } from "../playwright.config";
@@ -58,6 +58,21 @@ export const test = base.extend<{
     await use(() => signInAsNewUser(page));
   },
 });
+
+/** Pointing at a chart shows the nearest point's detail, without having to hit the point. */
+export async function expectPointDetail(page: Page, chart: Locator) {
+  const drawn = () => chart.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  await expect
+    .poll(async () => {
+      const before = await drawn();
+      await page.waitForTimeout(200);
+      return before === (await drawn()); // the opening animation has finished
+    })
+    .toBe(true);
+  const still = await drawn();
+  await chart.hover({ position: { x: 80, y: 30 } });
+  await expect.poll(drawn).not.toBe(still);
+}
 
 /** Signs in through the real screens as a new user; returns the email. */
 export async function signInAsNewUser(page: Page): Promise<string> {

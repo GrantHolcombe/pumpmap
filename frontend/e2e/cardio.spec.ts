@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, expectPointDetail, test } from "./fixtures";
 
 test("log a distance too: pace, records and charts", async ({ page, signIn }) => {
   await signIn();
@@ -33,6 +33,7 @@ test("log a distance too: pace, records and charts", async ({ page, signIn }) =>
   await dialog.getByRole("button", { name: "Cancel" }).click();
 
   await page.getByRole("link", { name: "View progress chart" }).click();
+  await expectPointDetail(page, page.getByRole("img", { name: "Progress chart" }));
   const metric = page.getByRole("group", { name: "Chart metric" });
   await metric.getByRole("button", { name: "Distance" }).click();
   await expect(page.locator(".stats")).toContainText("10 km");

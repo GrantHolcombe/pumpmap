@@ -225,14 +225,22 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   with "Optional" in it (`Stepper`'s `optional`). Entries read "5 km in 25 min · 5:00 /km"; short
   lists leave the pace off. A chart where lower is better (pace) is turned upside down, so up is
   always progress, and its hint says so.
+- **Charts** (Grant, 2026-12-28): touching anywhere shows the nearest point's detail, and sliding
+  sideways moves between points (Chart.js `interaction`). The shared `.chart` class stops iPhones
+  selecting text or magnifying on the long press.
 - **Body stats** (`views/BodyView.vue`, `/body`; Grant, 2026-12-08): opt-in health data. Until
   someone agrees, the screen is only the consent card (`BodyStatsConsent.vue`): what's kept, why,
   who stores it, how to undo it, a link to the Consumer Health Data Notice, then **Not now**
   (ghost) and **Turn on body stats** (primary). Nothing else asks for consent, and nothing is
   stored first. Once on: a segmented Weight / Body fat / Height, the add form (a value box with
-  its unit beside it, height as feet + inches for lb users, a DateField and Save), stat cards
-  (Latest, Since first, Entries), the progress chart's style for weight and body fat (no chart
-  for height), and History rows that edit on tap with × to delete, like an exercise's.
+  its unit beside it, height as feet + inches for lb users, a DateField and Save), then
+  `PeriodPicker.vue` (Grant, 2026-12-28): a segmented Week / Month / Year and ‹ › one period at a
+  time, shared by the three tabs. Everything under it covers that period, and each stat card says
+  what it counts in a small last line: Latest (its date), Change and Entries (the period). The chart
+  has the progress chart's style with points placed by date; a year shows monthly averages. The
+  Height tab charts BMI, the number only with no category or colour, and always lists every height.
+  History rows edit on tap with × to delete, like an exercise's; a year's are folded under
+  their months ("December (9)", the month's average, and the exercise list's ›), all closed at first (Grant, 2026-12-28).
   Settings has a **Body stats** switch: on opens the consent card, off is a danger
   `ConfirmDialog` ("Turn off and delete"). That deletes more than one item, but it's the
   person's way to withdraw consent, so it's one confirm, not the type-your-email dialog.
