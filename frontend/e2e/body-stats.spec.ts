@@ -57,6 +57,9 @@ test("body stats: consent, log, chart, edit, download, then turn off", async ({ 
   await expect(page.getByText("Latest").locator("..")).toContainText("180 lb");
   await expect(page.getByRole("button", { name: "Previous month" })).toBeDisabled();
   await page.getByRole("button", { name: "Year", exact: true }).click();
+  // A year's history is folded under its months.
+  await expect(row("182.5")).toBeHidden();
+  await page.locator("summary", { hasText: lastMonthName.split(" ")[0] }).click();
   await expect(row("182.5")).toBeVisible();
   await expect(page.getByText("Each point is a month's average.")).toBeVisible();
   await page.getByRole("button", { name: "Month", exact: true }).click();

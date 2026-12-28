@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { Line } from "vue-chartjs";
 import BackButton from "../components/BackButton.vue";
 import BodyStatDialog from "../components/BodyStatDialog.vue";
+import BodyStatRow from "../components/BodyStatRow.vue";
 import BodyStatsConsent from "../components/BodyStatsConsent.vue";
 import BodyValueField from "../components/BodyValueField.vue";
 import ConfirmDialog from "../components/ConfirmDialog.vue";
@@ -131,16 +132,18 @@ const bmiNeeds = computed(() => {
     : "Add your height above, and your weight on the Weight tab, to see your BMI.";
 });
 
-// History, newest first: the period's measurements (a year's under its months), or every height.
-const history = computed(() => {
-  if (isHeight.value) return [{ title: "", rows: [...all.value].reverse() }];
-  const rows = [...inView.value].reverse();
-  if (view.value !== "year") return [{ title: "", rows }];
-  return groupByMonth(rows, (s) => dayKey(s.measured_at)).map(({ month, items }) => ({
-    title: monthName(`${month}-01`),
-    rows: items,
-  }));
-});
+// History, newest first: the period's measurements, or every height.
+const rows = computed(() => [...(isHeight.value ? all.value : inView.value)].reverse());
+// A year's are folded under their months, each with the average its chart point shows.
+const months = computed(() =>
+  isHeight.value || view.value !== "year"
+    ? null
+    : groupByMonth(rows.value, (s) => dayKey(s.measured_at)).map(({ month, items }) => ({
+        month,
+        items,
+        average: points.value.find((p) => p.day.startsWith(month))?.value ?? 0,
+      })),
+);
 const monthName = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: "long" });
 
 /** "Mon, Dec 28", with the year when it isn't this one. */
@@ -361,33 +364,40 @@ const chartOptions = computed(() => {
           </p>
         </template>
 
-        <h2 v-if="history.some((g) => g.rows.length)" class="section-title">
-          {{ isHeight ? "All heights" : "History" }}
-        </h2>
-        <template v-for="group in history" :key="group.title">
-          <h3 v-if="group.title" class="month">{{ group.title }}</h3>
-          <ul v-if="group.rows.length" class="list">
-            <li v-for="s in group.rows" :key="s.id" class="list-row">
-              <button
-                type="button"
-                class="grow edit"
-                :aria-label="`Edit ${formatStat(inUnit(s, unit), unit)} from ${dayLabel(dayKey(s.measured_at))}`"
-                @click="edit(s)"
-              >
-                <span>{{ formatStat(inUnit(s, unit), unit) }}</span>
-                <small>{{ dayLabel(dayKey(s.measured_at)) }} · tap to edit</small>
-              </button>
-              <button
-                type="button"
-                class="btn btn-ghost icon-btn"
-                :aria-label="`Delete ${formatStat(inUnit(s, unit), unit)} from ${dayLabel(dayKey(s.measured_at))}`"
-                @click="pendingDelete = s"
-              >
-                ×
-              </button>
-            </li>
-          </ul>
-        </template>
+        <h2 v-if="rows.length" class="section-title">{{ isHeight ? "All heights" : "History" }}</h2>
+        <ul v-if="months?.length" class="list" aria-label="Months">
+          <li v-for="m in months" :key="m.month">
+            <details>
+              <summary class="list-row month">
+                <span class="grow">
+                  {{ monthName(`${m.month}-01`) }} <span class="muted">({{ m.items.length }})</span>
+                </span>
+                <span class="muted">avg {{ format(m.average) }}</span>
+                <span aria-hidden="true" class="muted caret">›</span>
+              </summary>
+              <ul class="sub">
+                <BodyStatRow
+                  v-for="s in m.items"
+                  :key="s.id"
+                  :value="formatStat(inUnit(s, unit), unit)"
+                  :day="dayLabel(dayKey(s.measured_at))"
+                  @edit="edit(s)"
+                  @delete="pendingDelete = s"
+                />
+              </ul>
+            </details>
+          </li>
+        </ul>
+        <ul v-else-if="rows.length" class="list">
+          <BodyStatRow
+            v-for="s in rows"
+            :key="s.id"
+            :value="formatStat(inUnit(s, unit), unit)"
+            :day="dayLabel(dayKey(s.measured_at))"
+            @edit="edit(s)"
+            @delete="pendingDelete = s"
+          />
+        </ul>
       </template>
 
       <p class="muted small footnote">
@@ -466,28 +476,41 @@ const chartOptions = computed(() => {
   margin: 0 0 12px;
 }
 .month {
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  margin: 12px 0 6px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.month::-webkit-details-marker {
+  display: none;
+}
+.month:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.month .muted {
+  font-weight: 400;
+}
+.caret {
+  transition: transform 0.15s;
+}
+details[open] > .month .caret {
+  transform: rotate(90deg);
+}
+.sub {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    transition: none;
+  }
 }
 .section-title {
   font-size: 1rem;
   margin: 16px 0 8px;
-}
-.edit {
-  all: unset;
-  cursor: pointer;
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-}
-.edit:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 6px;
 }
 .small {
   font-size: 0.9rem;

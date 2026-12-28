@@ -236,7 +236,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   what it counts in a small last line: Latest (its date), Change and Entries (the period). The chart
   has the progress chart's style with points placed by date; a year shows monthly averages. The
   Height tab charts BMI, the number only with no category or colour, and always lists every height.
-  History rows edit on tap with × to delete, like an exercise's; a year's sit under month headings.
+  History rows edit on tap with × to delete, like an exercise's; a year's are folded under
+  their months ("December (9)", the month's average, and the exercise list's ›), all closed at first (Grant, 2026-12-28).
   Settings has a **Body stats** switch: on opens the consent card, off is a danger
   `ConfirmDialog` ("Turn off and delete"). That deletes more than one item, but it's the
   person's way to withdraw consent, so it's one confirm, not the type-your-email dialog.
