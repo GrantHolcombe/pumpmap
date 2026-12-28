@@ -257,6 +257,8 @@ const chartOptions = computed(() => {
   return {
     responsive: true,
     maintainAspectRatio: false,
+    // Touch anywhere above or below a point for its detail, and slide sideways between points.
+    interaction: { mode: "index" as const, intersect: false },
     plugins: {
       tooltip: {
         callbacks: {

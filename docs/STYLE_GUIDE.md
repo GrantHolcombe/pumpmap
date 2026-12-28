@@ -234,7 +234,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   `PeriodPicker.vue` (Grant, 2026-12-28): a segmented Week / Month / Year and ‹ › one period at a
   time, shared by the three tabs. Everything under it covers that period, and each stat card says
   what it counts in a small last line: Latest (its date), Change and Entries (the period). The chart
-  has the progress chart's style with points placed by date; a year shows monthly averages. The
+  has the progress chart's style with points placed by date; a year shows monthly averages. Touching anywhere on it shows the nearest
+  point's detail, and sliding sideways moves between points (Chart.js `interaction`). The
   Height tab charts BMI, the number only with no category or colour, and always lists every height.
   History rows edit on tap with × to delete, like an exercise's; a year's are folded under
   their months ("December (9)", the month's average, and the exercise list's ›), all closed at first (Grant, 2026-12-28).

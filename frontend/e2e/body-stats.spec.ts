@@ -42,7 +42,21 @@ test("body stats: consent, log, chart, edit, download, then turn off", async ({ 
   await page.getByLabel("Weight (lb)").fill("180");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Latest").locator("..")).toContainText("180 lb");
-  await expect(page.getByRole("img", { name: "Weight chart" })).toBeVisible();
+  const chart = page.getByRole("img", { name: "Weight chart" });
+  await expect(chart).toBeVisible();
+
+  // Pointing at the chart shows the nearest point's detail, without having to hit the point.
+  const drawn = () => chart.evaluate((c: HTMLCanvasElement) => c.toDataURL());
+  await expect
+    .poll(async () => {
+      const before = await drawn();
+      await page.waitForTimeout(200);
+      return before === (await drawn()); // the opening animation has finished
+    })
+    .toBe(true);
+  const still = await drawn();
+  await chart.hover({ position: { x: 80, y: 30 } });
+  await expect.poll(drawn).not.toBe(still);
 
   // Each view's chart, numbers and history cover the same dates; › stops at the current one.
   const row = (value: string) => page.getByRole("button", { name: new RegExp(`^Edit ${value} lb`) });
