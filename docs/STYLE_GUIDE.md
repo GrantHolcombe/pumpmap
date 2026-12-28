@@ -84,9 +84,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.
 - **Day view** (Grant, 2026-12-10; replaced the per-workout boxes of 2026-12-01): one list of
-  the day's exercises, each row opening its exercise. The header links read "Daily summary" and
-  "Back to recent", in the spots where Recent has "Weekly summary" and "View a day".
-  "Daily summary" is disabled on a day with nothing logged. Home's ‹ › step one day at a time;
+  the day's exercises, each row opening its exercise. The summary button at the
+  top of Home follows the day shown, and is disabled on a day with nothing logged. Home's ‹ › step one day at a time;
   only the day summary's arrows skip to the nearest day with logs (Grant, 2026-12-10).
   There's no grouping: every day gets its summary (`/day/:date`) automatically.
 - **Summaries look the same** (Grant, 2026-12-01): the week summary and a day summary share
@@ -144,10 +143,9 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   (`appearance: none; min-width: 0`), which pushed the picker off narrow dialogs. The primary
   button names a non-today date ("Log for Fri, Nov 20"), and a ghost "Today" button resets it.
 - **Exercise list** (`components/ExerciseBrowser.vue`, logic in `lib/exercise-list.ts`; Home and
-  the routine editor): search and equipment chips on top; Home's Recent; then **Your exercises**
-  (everything you've logged, most used first, minus what Recent shows; a beta trial since
-  2026-12-22 cuts it to 5, 10 or 20 with a ghost "Show all 33" under it that opens the rest in
-  place) and every exercise in
+  the routine editor): search and equipment chips on top; **Favorites** (the 5
+  you've logged most; Home's "View all 33" opens the rest on their own screen, the editor's ghost
+  "Show all 33" in place, so unsaved changes stay); Home's Recent; and every exercise in
   collapsed muscle-group sections, native `<details>`/`<summary>` rows reading "Legs (26)" with a
   › that turns down when open. Chips narrow the sections and their counts. Open sections are
   remembered per list until a reload, and a closed section renders no rows. Typing switches to one
@@ -182,8 +180,19 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   ahead of time (`npm run celebration`), fetched when the form says "New PR if you log this"; if it
   isn't there in time, the text stands alone. Reduced motion: no confetti, the mannequin holds its
   last pose, the text fades in.
-- **Day view:** "View a day" next to the Recent heading switches it to one day (heading shows
-  the day; date field plus ‹ › arrows, › disabled on today; "Back to recent" returns). The day is
+- **Home's order** (Grant, 2026-12-28): search and chips, **Weekly summary** and
+  **Today's summary** side by side, Favorites, Recent, Browse all with "+ New custom exercise" beside it. The
+  summaries and the top 5 should fit an iPhone's first screen (`e2e/home.spec.ts` checks), so think
+  twice before adding anything above them. The second button follows the day picked
+  below ("Dec 26 summary"), so there's never a second summary link; it's disabled while that day has
+  nothing logged. Weekly summary never is.
+- **Section heads** (`.section-head`, `.section-link`): a list's heading with one ghost link on the
+  right ("View all"), which costs no extra row. A short list shows 5 and links to a screen of its own.
+- **Day view:** the segmented **Last 7 days / Today** above Home's Recent. The second tab shows one day and
+  is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). The first is
+  rolling, so it isn't empty on a Monday; "View all" goes back to the start. When
+  Home opens on a day (a routine just started, Back from an exercise), that section comes before Your
+  exercises, so the routine's Next is on the first screen. The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so
   leaving an exercise returns to the same day. Use `hide-label` on a DateField when a heading
   already names it (`.sr-only` keeps it for screen readers).

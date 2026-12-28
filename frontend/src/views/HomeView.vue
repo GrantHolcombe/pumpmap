@@ -9,10 +9,11 @@ import RoutineProgress from "../components/RoutineProgress.vue";
 import { track } from "../lib/loading";
 import { api, type Exercise, type ExerciseFields, type RecentExercise, type Workout } from "../lib/api";
 import { askPro, needsPro } from "../lib/pro";
-import { outbox, pendingForRun } from "../lib/outbox";
+import { outbox, pendingForRun, waitingFor } from "../lib/outbox";
 import { session } from "../lib/session";
 import { byExercise, nextStep, routineSteps } from "../lib/workout";
 import {
+  dayKey,
   dayRange,
   formatDay,
   formatEntry,
@@ -33,9 +34,25 @@ const equipment = ref<string | null>(null);
 const error = ref("");
 const loading = ref(true);
 
+// Recent shows 5; one more is asked for, to know whether "View all" has anything to add.
+const RECENT_SHOWN = 5;
+const loadRecent = () => api.recent(RECENT_SHOWN + 1);
+async function refreshRecent() {
+  try {
+    recent.value = await loadRecent();
+  } catch {
+    // Offline or a hiccup: keep what's shown.
+  }
+}
+// Recent is the last 7 days, today included, like the body map's (Grant, 2026-12-28): rolling, so a
+// Monday still has last week's sessions. "View all" has everything.
+const recentRows = computed(() =>
+  recent.value.filter((r) => dayKey(r.last.performed_at) >= shiftDay(today(), -6)).slice(0, RECENT_SHOWN),
+);
+
 onMounted(async () => {
   try {
-    [exercises.value, recent.value] = await track(Promise.all([api.exercises(), api.recent()]));
+    [exercises.value, recent.value] = await track(Promise.all([api.exercises(), loadRecent()]));
   } catch (e) {
     error.value = (e as Error).message;
   } finally {
@@ -65,13 +82,16 @@ const unfinished = computed(() =>
     .filter((r) => r.next),
 );
 
-
 // Day view: the Recent area can show everything logged on one day instead. The day lives in the
 // URL (?day=2026-11-20), so going into an exercise and back returns to the same day.
 const viewDay = computed(() => {
   const day = route.query.day;
   return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today() ? day : null;
 });
+// Opened on a day (starting a routine, or Back from an exercise in one), the day leads and Your
+// exercises comes after it, so the routine's Next is on the first screen. Fixed until Home is opened
+// again: switching tabs mustn't move the tabs.
+const dayFirst = viewDay.value !== null;
 const dayEntries = ref<(LogEntry & { exercise: Exercise })[]>([]);
 // Routines run that day, with their progress (components/RoutineProgress.vue).
 const dayRuns = ref<Workout[]>([]);
@@ -100,10 +120,11 @@ async function loadDay(day: string | null) {
 }
 watch(viewDay, loadDay, { immediate: true });
 
-// A run deleted from the day: reload it (its entries may have gone too), and Recent's shortcut.
+// A run deleted from the day: reload it (its entries may have gone too), Recent and its shortcut.
 function runDeleted() {
   loadDay(viewDay.value);
   loadTodayRuns();
+  refreshRecent();
 }
 
 // Something logged without signal just synced: it has left the queue, so fetch it back.
@@ -112,15 +133,31 @@ watch(
   () => {
     loadDay(viewDay.value);
     loadTodayRuns();
+    refreshRecent();
   },
 );
 
 // The arrows here step one day at a time, empty days included (Grant, 2026-12-10); only the
-// day summary's arrows skip to days with logs. Daily summary is greyed out until the day has something in it.
-const dayHasEntries = computed(() => !dayLoading.value && !dayError.value && dayEntries.value.length > 0);
+// day summary's arrows skip to days with logs.
+// The day summary button follows the day picked in the tabs, otherwise it's today's (Grant,
+// 2026-12-28: one button, not one for today and one for the day shown). Greyed out until that day
+// has something logged, counting entries still waiting to sync.
+const summaryDay = computed(() => viewDay.value ?? today());
+const summaryLabel = computed(() => {
+  if (summaryDay.value === today()) return "Today's summary";
+  const date = new Date(`${summaryDay.value}T12:00:00`);
+  return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })} summary`;
+});
+const canSummarize = computed(() => {
+  const onDay = (at: string) => dayKey(at) === summaryDay.value;
+  return (
+    recent.value.some((r) => onDay(r.last.performed_at)) ||
+    waitingFor(session.user?.id).some((i) => onDay(i.body.performed_at)) ||
+    (viewDay.value !== null && !dayLoading.value && !dayError.value && dayEntries.value.length > 0)
+  );
+});
 
-// One row per exercise, in the order first done. "Daily summary" in the header opens the day's
-// summary, where "Weekly summary" sits on Recent.
+// One row per exercise, in the order first done.
 const dayRows = computed(() => byExercise(dayEntries.value));
 
 const creating = ref(false);
@@ -150,11 +187,6 @@ async function create(fields: ExerciseFields) {
 }
 
 const searching = computed(() => query.value.trim() !== "" || equipment.value !== null);
-
-// While Recent is on screen, Your exercises leaves its exercises out.
-const recentIds = computed(() =>
-  searching.value || viewDay.value ? [] : recent.value.map((r) => r.exercise.id),
-);
 </script>
 
 <template>
@@ -193,27 +225,41 @@ const recentIds = computed(() =>
       list-key="home"
       input-id="search"
       label="Find an exercise"
-      :except="recentIds"
+      view-all="/favorites"
+      :recent-first="dayFirst"
     >
-      <button type="button" class="btn btn-ghost add" @click="openCreate">
-        + New custom exercise
-      </button>
+      <nav class="summaries" aria-label="Summaries">
+        <RouterLink to="/summary" class="btn">Weekly summary</RouterLink>
+        <RouterLink v-if="canSummarize" :to="`/day/${summaryDay}`" class="btn">{{ summaryLabel }}</RouterLink>
+        <button v-else type="button" class="btn" disabled>{{ summaryLabel }}</button>
+      </nav>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <p v-else-if="loading" class="muted">Loading…</p>
 
-      <template v-else-if="!searching && (recent.length || viewDay || unfinished.length)">
+      <template #create>
+        <button type="button" class="btn btn-ghost section-link" @click="openCreate">
+          + New custom exercise
+        </button>
+      </template>
+
+      <template v-if="!searching && (recent.length || viewDay || unfinished.length)" #recent>
         <div class="section-head">
-          <h2>{{ viewDay ? formatDay(viewDay) : "Recent" }}</h2>
-          <span v-if="!viewDay" class="links">
-            <RouterLink to="/summary" class="btn btn-ghost link">Weekly summary</RouterLink>
-            <button type="button" class="btn btn-ghost link" @click="openDay(today())">View a day</button>
-          </span>
-          <span v-else class="links">
-            <RouterLink v-if="dayHasEntries" :to="`/day/${viewDay}`" class="btn btn-ghost link">Daily summary</RouterLink>
-            <button v-else type="button" class="btn btn-ghost link" disabled>Daily summary</button>
-            <button type="button" class="btn btn-ghost link" @click="openDay(null)">Back to recent</button>
-          </span>
+          <h2>Recent</h2>
+          <RouterLink
+            v-if="!viewDay && recent.length > recentRows.length"
+            to="/recent"
+            class="btn btn-ghost section-link"
+            aria-label="View all recent exercises"
+          >
+            View all
+          </RouterLink>
+        </div>
+        <div class="segmented tabs" role="group" aria-label="Show">
+          <button type="button" :aria-pressed="!viewDay" @click="openDay(null)">Last 7 days</button>
+          <button type="button" :aria-pressed="!!viewDay" @click="viewDay || openDay(today())">
+            {{ viewDay && viewDay !== today() ? formatDay(viewDay) : "Today" }}
+          </button>
         </div>
 
         <template v-if="viewDay">
@@ -285,8 +331,9 @@ const recentIds = computed(() =>
             <span aria-hidden="true" class="muted">›</span>
           </RouterLink>
         </template>
-        <ul v-if="!viewDay" class="list">
-          <li v-for="r in recent" :key="r.exercise.id">
+        <p v-if="!viewDay && !recentRows.length" class="muted">Nothing logged in the last 7 days.</p>
+        <ul v-else-if="!viewDay" class="list" aria-label="Recent">
+          <li v-for="r in recentRows" :key="r.exercise.id">
             <RouterLink :to="`/exercise/${r.exercise.id}`" class="list-row">
               <span class="grow">
                 {{ r.exercise.name }}
@@ -320,24 +367,14 @@ const recentIds = computed(() =>
 </template>
 
 <style scoped>
-.section-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+.summaries {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 8px;
+  margin-top: 8px;
 }
-.section-head h2 {
-  margin-bottom: 8px;
-}
-.link {
-  min-height: 44px;
-  padding: 0 4px;
-  color: var(--accent);
-  font-size: 0.95rem;
-}
-.links {
-  display: flex;
-  gap: 8px;
+.tabs {
+  margin: 4px 0 12px;
 }
 .day-list {
   margin-top: 12px;
@@ -358,12 +395,6 @@ const recentIds = computed(() =>
   flex: 1;
   display: grid;
   gap: 2px;
-}
-.add {
-  margin-top: 4px;
-  padding: 0 4px;
-  min-height: 44px;
-  color: var(--accent);
 }
 .empty p {
   margin: 0 0 10px;

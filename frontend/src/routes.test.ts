@@ -50,6 +50,10 @@ describe("backTarget", () => {
     expect(backTarget(at("/exercise/1"), at("/?day=2026-12-01"))).toBe("history");
     expect(backTarget(at("/exercise/1?workout=4&day=2026-12-01"), at("/day/2026-12-01"))).toBe("history");
     expect(backTarget(at("/day/2026-12-01"), at("/summary"))).toBe("history");
+    // Home's "View all" screens (2026-12-28).
+    expect(backTarget(at("/exercise/1"), at("/favorites?equipment=Cable"))).toBe("history");
+    expect(backTarget(at("/exercise/1"), at("/recent"))).toBe("history");
+    expect(backTarget(at("/favorites"), at("/exercise/1"))).toBe("/");
     // A routine started from Routines opens Home's day view, not the summary (2026-12-15).
     expect(backTarget(at("/day/2026-12-01"), at("/routines"))).toBe("/");
   });

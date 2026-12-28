@@ -316,7 +316,8 @@ export const api = {
   updateExercise: (id: number, body: Partial<ExerciseFields>) =>
     request<Exercise>(`/api/exercises/${id}`, { method: "PATCH", body }),
   deleteExercise: (id: number) => request<void>(`/api/exercises/${id}`, { method: "DELETE" }),
-  recent: () => request<RecentExercise[]>("/api/exercises/recent"),
+  /** The exercises logged most recently, newest first, each with its latest entry. */
+  recent: (limit: number) => request<RecentExercise[]>(`/api/exercises/recent?limit=${limit}`),
   /** Entries with start <= performed_at < end, oldest first (a local day: see dayRange). */
   logsBetween: (start: string, end: string) =>
     request<(LogEntry & { exercise: Exercise })[]>(
