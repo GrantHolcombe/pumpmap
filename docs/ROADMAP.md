@@ -56,8 +56,10 @@ billing in Phase 2:
    - **After logging**, a confirmation card with "Log another" (won the beta trial 2026-12-15).
    - **Quick-pick weights**: one-tap chips, scaled to the exercise and your history.
    - **Full-screen loader** with the logo animated, for slow page loads only.
-7. Plate calculator and warm-up set suggestions (Pro)
-8. On hold until there are other users: merge two catalog exercises (move everyone's logs,
+7. [x] Import history from Strong, Hevy and FitNotes, Free (2026-12-28). Exercises we don't have are
+   flagged for review, to be made official.
+8. Plate calculator and warm-up set suggestions (Pro)
+9. On hold until there are other users: merge two catalog exercises (move everyone's logs,
    retire the duplicate); "suggest for everyone" (promote a popular custom exercise)
 
 ## Phase 2: Ship it
@@ -110,7 +112,7 @@ privacy law).
 | Offline logging, per-set logging | ✅ | ✅ |
 | PR badges, "beat last time" nudges | ✅ | ✅ |
 | Progress chart: top weight, all time | ✅ | ✅ |
-| Custom exercises | Up to 5 | Unlimited |
+| Custom exercises | Up to 5, plus any that came in with an import | Unlimited |
 | Charts: est. 1RM and volume, date ranges, compare exercises | — | ✅ |
 | Day and week summaries, volume by muscle group | ✅ | ✅ |
 | Muscle-group heat map (body outline shaded by recency) | ✅ | ✅ |
@@ -120,6 +122,7 @@ privacy law).
 | Share a routine by link | — | ✅ |
 | Add and log a routine someone shared | ✅ | ✅ |
 | Plate calculator, warm-up set suggestions | — | ✅ |
+| Import from Strong, Hevy or FitNotes | ✅ | ✅ |
 | Data export (CSV), account deletion | ✅ always | ✅ |
 
 Rules (carried over from Setups.Bike):

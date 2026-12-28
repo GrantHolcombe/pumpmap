@@ -55,6 +55,7 @@ export interface AccountExport {
     primary_muscles?: string[];
     secondary_muscles?: string[];
     measure?: string;
+    imported_from?: string | null;
   }[];
   routines: {
     name: string;

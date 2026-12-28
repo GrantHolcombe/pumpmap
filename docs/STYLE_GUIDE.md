@@ -244,6 +244,10 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   Settings has a **Body stats** switch: on opens the consent card, off is a danger
   `ConfirmDialog` ("Turn off and delete"). That deletes more than one item, but it's the
   person's way to withdraw consent, so it's one confirm, not the type-your-email dialog.
+- **Import history** (`views/ImportView.vue`, `/import`; Grant, 2026-12-28): a preview before anything is
+  saved. Exercises we don't have come first, titled "Not in our list yet": it's our gap, so never worded as
+  the person's mistake or a limit. Every row opens `ImportMatchDialog.vue`. The Import button names what it
+  will add and stays in reach at the bottom; a missing unit is asked for, never guessed.
 - **Feedback:** errors in `.error` with `role="alert"`; success as a short `.toast`
   (`role="status"`).
 - **Landing page** (`frontend/pages/landing.html`, signed out at `/`): the app's tokens, and the

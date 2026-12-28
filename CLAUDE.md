@@ -236,6 +236,14 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   exercise without one, except those kept to their steps for safety (`canRequestDemo` in
   `lib/demos.ts`). `python -m app.demo_requests` lists the most asked for; once a demo is live,
   `python -m app.demo_requests clear "<exercise>"` deletes its requests.
+- **Importing a log** (migration 0030, Grant 2026-12-28): Settings > Your data > Import from another app;
+  Strong, Hevy and FitNotes CSVs, Free. The phone reads the file (`src/lib/import-file.ts`), matches names
+  (`import-match.ts`: only sure matches, plus the `KNOWN` list) and sends entries, which `app/imports.py`
+  saves on the job queue. An entry's `key` must never change for the same workout: it's what stops a second
+  import from adding it twice. A name we don't have becomes a custom exercise (`exercise.from_app`) outside
+  the Free limit, and is flagged so it can be made official: `python -m app.import_review`
+  (`backend/catalog/README.md`; against prod the same way as the beta script; Grant runs it). Real export files are other people's logs:
+  never commit one; test with small made-up rows.
 - UI follows `docs/STYLE_GUIDE.md`.
 - **Performance** (`docs/PERFORMANCE.md`, 2026-12-16): every API request logs one JSON line
   (`app/timing.py`: route template, ms, db_ms, queries, bytes, cold) and a `Server-Timing` header.

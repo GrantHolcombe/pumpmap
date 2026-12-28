@@ -147,6 +147,21 @@ It writes nothing and never shows who made what; names only one person made stay
 Privacy Policy promises this). Customs that already match a catalog exercise are left to
 `app.fold` and only counted. Run it against production the same way as the catalog sync.
 
+### Exercises people import that we don't have
+
+A log imported from Strong, Hevy or FitNotes turns a name we don't know into a custom exercise, and
+flags it: a missing exercise is our gap, so adding it is a priority (Grant, 2026-12-28). An email to the
+support address says when new names arrive. To see everything waiting, most people first:
+
+```powershell
+.venv\Scripts\python -m app.import_review                      # names, people, logs, apps; never who
+.venv\Scripts\python -m app.import_review dismiss "Lu Raise"   # not one for the catalog
+```
+
+For each: add it to `exercises.csv` (with its demo or a reason, like any new row), or, if we have the
+lift under another name, add that name to `KNOWN` in `frontend/src/lib/import-match.ts`. Once that's
+deployed and synced, `app.fold` (below) moves people's logs onto our row, which takes it off the list.
+
 ### Custom exercises the catalog now covers
 
 Someone may have made their own "Wall Ball" before the catalog had one. `app/fold.py` moves a

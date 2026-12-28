@@ -413,6 +413,8 @@ async function leave() {
         <p class="muted small">
           Every set you've logged, as a spreadsheet (CSV). Free, any time.
         </p>
+        <RouterLink to="/import" class="btn btn-block">Import from another app</RouterLink>
+        <p class="muted small">Bring your history over from Strong, Hevy or FitNotes.</p>
         <template v-if="bodyOn">
           <button type="button" class="btn btn-block" :disabled="exportingBody" @click="downloadBodyStats">
             {{ exportingBody ? "Preparing…" : "Download body stats" }}

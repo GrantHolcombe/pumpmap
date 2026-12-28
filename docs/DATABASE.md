@@ -26,6 +26,9 @@ erDiagram
     exercise ||--o{ demo_flag : "demo needs review"
     app_user ||--o{ demo_request : "asks for a demo"
     exercise ||--o{ demo_request : "demo wanted"
+    app_user ||--o{ log_import : "imports from another app"
+    log_import ||--o{ log_import_row : "waiting to be saved"
+    log_import |o--o{ log_entry : added
 
     app_user {
         int id PK
@@ -95,6 +98,23 @@ erDiagram
         int exercise_id PK,FK "cascade delete"
         timestamptz requested_at
     }
+    log_import {
+        int id PK
+        int user_id FK "cascade delete"
+        varchar source "strong | hevy | fitnotes"
+        varchar status "uploading | saving | done"
+        int total "entries sent"
+        int saved "entries gone through"
+        int added "entries that were new"
+        jsonb exercises "what each exercise in the file became"
+        timestamptz created_at
+        timestamptz finished_at
+    }
+    log_import_row {
+        int import_id PK,FK "cascade delete"
+        int position PK
+        jsonb entry "deleted once saved"
+    }
     webauthn_challenge {
         int id PK
         bytea challenge UK "32 random bytes, single use"
@@ -133,6 +153,8 @@ erDiagram
         varchar[] secondary_muscles "names from MUSCLES; none also primary"
         varchar source_id "free-exercise-db id; unique when set"
         boolean imported "added by the free-exercise-db import"
+        varchar from_app "custom only: strong | hevy | fitnotes, made by an import"
+        timestamptz from_app_reviewed_at "dismissed in app.import_review"
     }
     log_entry {
         int id PK
@@ -150,6 +172,8 @@ erDiagram
         uuid client_id "app-picked; unique per user when set"
         int workout_id FK "routine run; SET NULL"
         smallint superset "which superset of the run it grows for"
+        int import_id FK "came in with an import; SET NULL"
+        timestamptz edited_at "last edit; NULL = never"
     }
     workout {
         int id PK
@@ -259,6 +283,16 @@ erDiagram
   `python -m app.demo_flags` lists the open ones without saying whose they are, and
   `python -m app.demo_flags resolve "<exercise>"`, once a fix is live, sets `resolved_at`, which
   clears the checkboxes. `build` tells whether a flag is older than a fix.
+- **Imports** (migration `0030`; `backend/app/imports.py`, `routers/imports.py`): a log brought over from
+  Strong, Hevy or FitNotes. The phone reads the file and sends its entries to **log_import_row**; saving
+  moves them into `log_entry` in batches, on the job queue, deleting the rows as it goes. Each entry's
+  `client_id` is made from the app and the workout's own time and exercise name, so importing a file again
+  finds them there already. Undo deletes the entries by `import_id`, then the custom exercises the import
+  made that nothing else uses, then the import. `edited_at` is only there so undo can say how many entries
+  were changed since. Imports never finished are cleared after about a day, by the next import anyone starts.
+- **Missing exercises** (`backend/app/import_review.py`): `exercise.from_app` marks a custom an import made
+  because the catalog had no match. These don't count toward the Free limit. `python -m app.import_review`
+  lists them for review (never who has them); `backend/catalog/README.md` has the steps.
 - **Demo requests** (migration `0029`; `backend/app/demo_requests.py`): a **demo_request** is one
   person's "Request a demo" on one catalog exercise without a demo. Whether they asked comes with
   `GET /api/exercises/{id}` (`demo_requested`); PUT `/api/exercises/{id}/demo-request` asks, and

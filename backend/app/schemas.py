@@ -510,6 +510,67 @@ class LogIn(BaseModel):
         return _amount(self.__dict__)
 
 
+ImportSource = Literal["strong", "hevy", "fitnotes"]
+MAX_IMPORT_ENTRIES = 20_000
+
+
+class ImportExercise(BaseModel):
+    """What one exercise in the file becomes: an exercise that exists, or a new custom one."""
+
+    id: int | None = None
+    create: ExerciseIn | None = None
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.id is None) == (self.create is None):
+            raise ValueError("send an id or an exercise to create")
+        return self
+
+
+class ImportIn(BaseModel):
+    source: ImportSource
+    total: int = Field(ge=1, le=MAX_IMPORT_ENTRIES)
+    exercises: list[ImportExercise] = Field(min_length=1, max_length=1000)
+
+
+class ImportEntry(LogIn):
+    """An entry from the file. `key` names it within its app (when the workout was, the exercise's
+    name there); the entry's client_id is worked out from it, so importing it again adds nothing.
+    `exercise` is its place in the import's list of exercises."""
+
+    model_config = ConfigDict(extra="forbid")
+    key: str = Field(min_length=1, max_length=300)
+    exercise: int = Field(ge=0, lt=1000)
+    performed_at: PerformedAt
+    unit: Unit
+    client_id: None = None
+    workout_id: None = None
+    superset: None = None
+
+
+class ImportRows(BaseModel):
+    """A slice of the entries; `start` is the first one's position. Sending it again is safe."""
+
+    start: int = Field(ge=0, lt=MAX_IMPORT_ENTRIES)
+    entries: list[ImportEntry] = Field(min_length=1, max_length=500)
+
+
+class ImportOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    source: ImportSource
+    status: Literal["uploading", "saving", "done"]
+    # Entries in the import, handled so far, and added (the rest were in the log already).
+    total: int
+    saved: int
+    added: int
+    created_at: datetime
+    finished_at: datetime | None
+    # Its entries still in the log, and how many of those were changed since.
+    entries: int = 0
+    edited: int = 0
+
+
 class LogUpdate(BaseModel):
     """Any subset of an entry's fields; omitted fields stay as they are.
 
