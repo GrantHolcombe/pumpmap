@@ -11,6 +11,7 @@ import { api, type Exercise, type ExerciseFields, type RecentExercise, type Work
 import { askPro, needsPro } from "../lib/pro";
 import { outbox, pendingForRun, waitingFor } from "../lib/outbox";
 import { session } from "../lib/session";
+import { weekStart } from "../lib/summary";
 import { byExercise, nextStep, routineSteps } from "../lib/workout";
 import {
   dayKey,
@@ -37,6 +38,19 @@ const loading = ref(true);
 // Recent shows 5; one more is asked for, to know whether "View all" has anything to add.
 const RECENT_SHOWN = 5;
 const loadRecent = () => api.recent(RECENT_SHOWN + 1);
+async function refreshRecent() {
+  try {
+    recent.value = await loadRecent();
+  } catch {
+    // Offline or a hiccup: keep what's shown.
+  }
+}
+// The This week tab: this week's exercises, or the latest from before while the week is still empty,
+// so there's always something to tap on a Monday (Grant, 2026-12-28).
+const thisWeek = computed(() =>
+  recent.value.filter((r) => dayKey(r.last.performed_at) >= weekStart(today())).slice(0, RECENT_SHOWN),
+);
+const recentRows = computed(() => (thisWeek.value.length ? thisWeek.value : recent.value.slice(0, RECENT_SHOWN)));
 
 onMounted(async () => {
   try {
@@ -69,15 +83,6 @@ const unfinished = computed(() =>
     })
     .filter((r) => r.next),
 );
-
-// Daily summary opens once something is logged today, counting entries still waiting to sync.
-const loggedToday = computed(() => {
-  const isToday = (at: string) => dayKey(at) === today();
-  return (
-    (recent.value[0] !== undefined && isToday(recent.value[0].last.performed_at)) ||
-    waitingFor(session.user?.id).some((i) => isToday(i.body.performed_at))
-  );
-});
 
 // Day view: the Recent area can show everything logged on one day instead. The day lives in the
 // URL (?day=2026-11-20), so going into an exercise and back returns to the same day.
@@ -117,29 +122,42 @@ async function loadDay(day: string | null) {
 }
 watch(viewDay, loadDay, { immediate: true });
 
-// A run deleted from the day: reload it (its entries may have gone too), and Recent's shortcut.
+// A run deleted from the day: reload it (its entries may have gone too), Recent and its shortcut.
 function runDeleted() {
   loadDay(viewDay.value);
   loadTodayRuns();
+  refreshRecent();
 }
 
 // Something logged without signal just synced: it has left the queue, so fetch it back.
 watch(
   () => outbox.version,
-  async () => {
+  () => {
     loadDay(viewDay.value);
     loadTodayRuns();
-    try {
-      recent.value = await loadRecent();
-    } catch {
-      // Offline again: keep what's shown.
-    }
+    refreshRecent();
   },
 );
 
 // The arrows here step one day at a time, empty days included (Grant, 2026-12-10); only the
-// day summary's arrows skip to days with logs. The day's summary is greyed out until the day has something in it.
-const dayHasEntries = computed(() => !dayLoading.value && !dayError.value && dayEntries.value.length > 0);
+// day summary's arrows skip to days with logs.
+// The day summary button follows the day picked in the tabs, otherwise it's today's (Grant,
+// 2026-12-28: one button, not one for today and one for the day shown). Greyed out until that day
+// has something logged, counting entries still waiting to sync.
+const summaryDay = computed(() => viewDay.value ?? today());
+const summaryLabel = computed(() => {
+  if (summaryDay.value === today()) return "Today's summary";
+  const date = new Date(`${summaryDay.value}T12:00:00`);
+  return `${date.toLocaleDateString(undefined, { month: "short", day: "numeric" })} summary`;
+});
+const canSummarize = computed(() => {
+  const onDay = (at: string) => dayKey(at) === summaryDay.value;
+  return (
+    recent.value.some((r) => onDay(r.last.performed_at)) ||
+    waitingFor(session.user?.id).some((i) => onDay(i.body.performed_at)) ||
+    (viewDay.value !== null && !dayLoading.value && !dayError.value && dayEntries.value.length > 0)
+  );
+});
 
 // One row per exercise, in the order first done.
 const dayRows = computed(() => byExercise(dayEntries.value));
@@ -214,8 +232,8 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
     >
       <nav class="summaries" aria-label="Summaries">
         <RouterLink to="/summary" class="btn">Weekly summary</RouterLink>
-        <RouterLink v-if="loggedToday" :to="`/day/${today()}`" class="btn">Daily summary</RouterLink>
-        <button v-else type="button" class="btn" disabled>Daily summary</button>
+        <RouterLink v-if="canSummarize" :to="`/day/${summaryDay}`" class="btn">{{ summaryLabel }}</RouterLink>
+        <button v-else type="button" class="btn" disabled>{{ summaryLabel }}</button>
       </nav>
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -229,15 +247,9 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
 
       <template v-if="!searching && (recent.length || viewDay || unfinished.length)" #recent>
         <div class="section-head">
-          <h2>{{ viewDay ? formatDay(viewDay) : "Recent" }}</h2>
-          <template v-if="viewDay">
-            <RouterLink v-if="dayHasEntries" :to="`/day/${viewDay}`" class="btn btn-ghost section-link">
-              This day's summary
-            </RouterLink>
-            <button v-else type="button" class="btn btn-ghost section-link" disabled>This day's summary</button>
-          </template>
+          <h2>Recent</h2>
           <RouterLink
-            v-else-if="recent.length > RECENT_SHOWN"
+            v-if="!viewDay && recent.length > recentRows.length"
             to="/recent"
             class="btn btn-ghost section-link"
             aria-label="View all recent exercises"
@@ -246,8 +258,10 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
           </RouterLink>
         </div>
         <div class="segmented tabs" role="group" aria-label="Show">
-          <button type="button" :aria-pressed="!viewDay" @click="openDay(null)">Recent</button>
-          <button type="button" :aria-pressed="!!viewDay" @click="viewDay || openDay(today())">Day</button>
+          <button type="button" :aria-pressed="!viewDay" @click="openDay(null)">This week</button>
+          <button type="button" :aria-pressed="!!viewDay" @click="viewDay || openDay(today())">
+            {{ viewDay && viewDay !== today() ? formatDay(viewDay) : "Today" }}
+          </button>
         </div>
 
         <template v-if="viewDay">
@@ -319,8 +333,11 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
             <span aria-hidden="true" class="muted">›</span>
           </RouterLink>
         </template>
+        <p v-if="!viewDay && recent.length && !thisWeek.length" class="muted week-note">
+          Nothing logged yet this week. Before that:
+        </p>
         <ul v-if="!viewDay && recent.length" class="list" aria-label="Recent">
-          <li v-for="r in recent.slice(0, RECENT_SHOWN)" :key="r.exercise.id">
+          <li v-for="r in recentRows" :key="r.exercise.id">
             <RouterLink :to="`/exercise/${r.exercise.id}`" class="list-row">
               <span class="grow">
                 {{ r.exercise.name }}
@@ -362,6 +379,9 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
 }
 .tabs {
   margin: 4px 0 12px;
+}
+.week-note {
+  margin: 0 0 8px;
 }
 .day-list {
   margin-top: 12px;

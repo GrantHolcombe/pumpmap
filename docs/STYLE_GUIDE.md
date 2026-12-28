@@ -84,8 +84,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   buttons, "(default)" marked, and "Reset to defaults". Add experiments in `lib/experiments.ts`;
   retire them by making the winner the default and deleting the rest.
 - **Day view** (Grant, 2026-12-10; replaced the per-workout boxes of 2026-12-01): one list of
-  the day's exercises, each row opening its exercise. Its header link, "This day's
-  summary", is disabled on a day with nothing logged. Home's ‹ › step one day at a time;
+  the day's exercises, each row opening its exercise. The summary button at the
+  top of Home follows the day shown, and is disabled on a day with nothing logged. Home's ‹ › step one day at a time;
   only the day summary's arrows skip to the nearest day with logs (Grant, 2026-12-10).
   There's no grouping: every day gets its summary (`/day/:date`) automatically.
 - **Summaries look the same** (Grant, 2026-12-01): the week summary and a day summary share
@@ -180,15 +180,17 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   ahead of time (`npm run celebration`), fetched when the form says "New PR if you log this"; if it
   isn't there in time, the text stands alone. Reduced motion: no confetti, the mannequin holds its
   last pose, the text fades in.
-- **Home's order** (Grant, 2026-12-28): search and chips, **Weekly summary** and **Daily summary**
-  side by side, Your exercises, Recent, Browse all with "+ New custom exercise" beside it. The
+- **Home's order** (Grant, 2026-12-28): search and chips, **Weekly summary** and
+  **Today's summary** side by side, Your exercises, Recent, Browse all with "+ New custom exercise" beside it. The
   summaries and the top 5 should fit an iPhone's first screen (`e2e/home.spec.ts` checks), so think
-  twice before adding anything above them. Daily summary is today's, disabled until something is
-  logged; Weekly summary never is.
+  twice before adding anything above them. The second button follows the day picked
+  below ("Dec 26 summary"), so there's never a second summary link; it's disabled while that day has
+  nothing logged. Weekly summary never is.
 - **Section heads** (`.section-head`, `.section-link`): a list's heading with one ghost link on the
   right ("View all"), which costs no extra row. A short list shows 5 and links to a screen of its own.
-- **Day view:** the segmented **Recent / Day** above Home's Recent switches it to one day (heading
-  shows the day; date field plus ‹ › arrows, › disabled on today). The tabs change only the list. When
+- **Day view:** the segmented **This week / Today** above Home's Recent. The second tab shows one day and
+  is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). This week lists
+  only this week's exercises; while it's empty, a line says so above the latest from before. When
   Home opens on a day (a routine just started, Back from an exercise), that section comes before Your
   exercises, so the routine's Next is on the first screen. The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so

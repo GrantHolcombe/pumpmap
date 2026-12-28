@@ -65,7 +65,7 @@ test("build a routine, start it, and log through it in order", async ({ page, si
   await expect(page).toHaveURL(/\/\?day=\d{4}-\d{2}-\d{2}$/);
   await expect(page.getByRole("region", { name: "Routine: Day 1" })).toContainText("Routine done.");
   // Finished, so Home's Recent has nothing to continue.
-  await page.getByRole("button", { name: "Recent", exact: true }).click();
+  await page.getByRole("button", { name: "This week" }).click();
   await expect(page.getByRole("heading", { name: "Recent" })).toBeVisible();
   await expect(page.getByRole("link", { name: /^Continue Day 1/ })).toHaveCount(0);
 
@@ -179,10 +179,10 @@ test("a day's summary builds itself from what was logged", async ({ page, signIn
   await signIn();
   for (const name of ["Lat Pulldown", "Seated Cable Row", "Bench Press"]) await logOne(page, name);
 
-  // Home's Day tab lists the exercises; Daily summary is up top, whichever tab is on.
-  await page.getByRole("button", { name: "Day", exact: true }).click();
+  // Home's Today tab lists the exercises; the day's summary is up top.
+  await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page.getByRole("button", { name: /Group into a workout/ })).toHaveCount(0);
-  await page.getByRole("link", { name: "Daily summary" }).click();
+  await page.getByRole("link", { name: "Today's summary" }).click();
 
   // No routine today, so it's named by the date.
   await expect(page).toHaveURL(/\/day\/\d{4}-\d{2}-\d{2}$/);
@@ -227,17 +227,16 @@ test("the day summary's arrows skip empty days; Home's step one day; an empty da
   await logOn("Barbell Row", seven);
 
   // Home's day view steps one day at a time, empty days included.
-  await page.getByRole("button", { name: "Day", exact: true }).click();
+  await page.getByRole("button", { name: "Today", exact: true }).click();
   await page.getByRole("button", { name: "Previous day", exact: true }).click();
   await expect(page).toHaveURL(`/?day=${daysAgo(1)}`);
-  // Nothing logged that day: its summary is greyed out. Daily summary is always today's.
-  await expect(page.getByRole("button", { name: "This day's summary" })).toBeDisabled();
-  await expect(page.getByRole("link", { name: "Daily summary" })).toHaveAttribute("href", `/day/${today}`);
+  // Nothing logged that day: the summary button follows, greyed out.
+  await expect(page.getByRole("button", { name: /^\w{3} \d+ summary$/ })).toBeDisabled();
   await page.getByLabel("Day to show").fill(three);
   await expect(page).toHaveURL(`/?day=${three}`);
 
   // The day summary's arrows skip to days with logs, and stop at the ends.
-  await page.getByRole("link", { name: "This day's summary" }).click();
+  await page.getByRole("link", { name: /^\w{3} \d+ summary$/ }).click();
   await expect(page).toHaveURL(`/day/${three}`);
   await page.getByRole("button", { name: "Next day with logs" }).click();
   await expect(page).toHaveURL(`/day/${today}`);
