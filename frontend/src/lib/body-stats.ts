@@ -117,31 +117,41 @@ export interface StatPoint {
   value: number;
 }
 
-/** One point per local day, oldest first: the day's last measurement, in `to`. */
+/** One point per local day, oldest first: the day's last measurement, in `to`. Not rounded, so
+ *  averages and BMI are worked out from what was entered. */
 export function statSeries(stats: BodyStat[], kind: BodyStatKind, to: BodyStatUnit): StatPoint[] {
   const byDay = new Map<string, number>();
   for (const s of ofKind(stats, kind)) byDay.set(dayKey(s.measured_at), inUnit(s, to));
-  return [...byDay.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([day, value]) => ({ day, value: Math.round(value * 10) / 10 }));
+  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, value]) => ({ day, value }));
 }
 
-/** Latest value and the change since the first, in `to` (null with no measurements). */
-export function statSummary(
-  stats: BodyStat[],
-  kind: BodyStatKind,
-  to: BodyStatUnit,
-): { latest: number; change: number; count: number } | null {
-  const rows = ofKind(stats, kind);
-  if (!rows.length) return null;
-  const latest = inUnit(rows.at(-1)!, to);
-  return { latest, change: latest - inUnit(rows[0]!, to), count: rows.length };
+/** Body mass index (kg / m²) for every day with a weigh-in, using the latest height on or before
+ *  that day (the first height for earlier ones). Worked out here on the phone, never stored or
+ *  sent. Empty until there's a height and a weight. The number only: no "overweight" or other
+ *  labels, since muscle pushes it up (Grant, 2026-12-28). */
+export function bmiSeries(stats: BodyStat[]): StatPoint[] {
+  const heights = statSeries(stats, "height", "cm");
+  if (!heights.length) return [];
+  return statSeries(stats, "weight", "kg").map(({ day, value }) => {
+    const height = heights.findLast((h) => h.day <= day) ?? heights[0]!;
+    return { day, value: value / (height.value / 100) ** 2 };
+  });
 }
 
-/** "+1.2 lb", "−0.5%", "No change". Height changes read in plain inches ("+0.5 in"). */
-export function formatChange(change: number, unit: BodyStatUnit): string {
+/** "25.8": BMI has no unit people would know. */
+export function formatBmi(value: number): string {
+  return value.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+}
+
+/** The change from the first to the last of a list in date order; null with fewer than two. */
+export function changeOver(values: number[]): number | null {
+  return values.length > 1 ? values.at(-1)! - values[0]! : null;
+}
+
+/** "+1.2 lb", "−0.5%", "No change"; BMI has no unit ("+0.3"). */
+export function formatChange(change: number, unit: BodyStatUnit | ""): string {
   const rounded = Math.round(change * 10) / 10;
   if (rounded === 0) return "No change";
   const sign = rounded > 0 ? "+" : "−";
-  return `${sign}${plain(Math.abs(rounded))}${unit === "%" ? "%" : ` ${unit}`}`;
+  return `${sign}${plain(Math.abs(rounded))}${unit === "%" || !unit ? unit : ` ${unit}`}`;
 }

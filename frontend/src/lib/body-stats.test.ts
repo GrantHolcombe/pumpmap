@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  bmiSeries,
   bodyStatsOn,
+  changeOver,
   checkValue,
   CONSENT_VERSION,
   convertStat,
   feetAndInches,
+  formatBmi,
   formatChange,
   formatStat,
   needsNewConsent,
   statSeries,
-  statSummary,
   unitFor,
   type BodyStat,
 } from "./body-stats";
@@ -71,6 +73,7 @@ describe("units", () => {
     expect(formatChange(1.25, "%")).toBe("+1.3%");
     expect(formatChange(0.5, "in")).toBe("+0.5 in");
     expect(formatChange(0.01, "kg")).toBe("No change");
+    expect(formatChange(-0.31, "")).toBe("−0.3");
   });
 });
 
@@ -89,7 +92,7 @@ describe("checkValue", () => {
   });
 });
 
-describe("series and summary", () => {
+describe("series and change", () => {
   const stats = [
     stat("weight", 82, "kg", "2026-12-01T07:00:00"),
     stat("weight", 181, "lb", "2026-12-03T07:00:00"),
@@ -99,19 +102,57 @@ describe("series and summary", () => {
   ];
 
   it("is one point per day, in the display unit, oldest first", () => {
-    expect(statSeries(stats, "weight", "lb")).toEqual([
-      { day: "2026-12-01", value: 180.8 },
-      { day: "2026-12-03", value: 180 },
-    ]);
+    const weight = statSeries(stats, "weight", "lb");
+    expect(weight.map((p) => p.day)).toEqual(["2026-12-01", "2026-12-03"]);
+    expect(weight[0]!.value).toBeCloseTo(180.78, 2);
+    expect(weight[1]!.value).toBe(180);
     expect(statSeries(stats, "body_fat", "%")).toEqual([{ day: "2026-12-02", value: 20 }]);
     expect(statSeries(stats, "height", "in")).toEqual([]);
   });
 
-  it("sums up latest, change since first and count", () => {
-    const s = statSummary(stats, "weight", "lb")!;
-    expect(s.latest).toBe(180);
-    expect(s.change).toBeCloseTo(-0.78, 2);
-    expect(s.count).toBe(3);
-    expect(statSummary(stats, "height", "in")).toBeNull();
+  it("measures change from the first to the last, and needs two", () => {
+    expect(changeOver([182, 185, 180])).toBe(-2);
+    expect(changeOver([182])).toBeNull();
+    expect(changeOver([])).toBeNull();
+  });
+});
+
+describe("BMI", () => {
+  it("needs a height and a weight", () => {
+    expect(bmiSeries([])).toEqual([]);
+    expect(bmiSeries([stat("weight", 80, "kg", "2026-12-01T07:00:00")])).toEqual([]);
+    expect(bmiSeries([stat("height", 180, "cm", "2026-12-01T07:00:00")])).toEqual([]);
+  });
+
+  it("is the same whichever units were entered", () => {
+    const [metric] = bmiSeries([
+      stat("height", 177.8, "cm", "2026-12-01T07:00:00"),
+      stat("weight", 81.6466, "kg", "2026-12-01T07:00:00"),
+    ]);
+    const [mixed] = bmiSeries([
+      stat("height", 70, "in", "2026-12-01T07:00:00"),
+      stat("weight", 180, "lb", "2026-12-01T07:00:00"),
+    ]);
+    expect(metric!.value).toBeCloseTo(25.83, 2);
+    expect(mixed!.value).toBeCloseTo(metric!.value, 3);
+    expect(formatBmi(mixed!.value)).toBe("25.8");
+    expect(formatBmi(25)).toBe("25.0");
+  });
+
+  it("uses the latest height on or before each weigh-in, and the first for earlier ones", () => {
+    const series = bmiSeries([
+      stat("weight", 80, "kg", "2026-01-01T07:00:00"),
+      stat("height", 160, "cm", "2026-02-01T20:00:00"),
+      stat("weight", 80, "kg", "2026-02-01T07:00:00"), // same day, earlier in it
+      stat("weight", 80, "kg", "2026-05-31T07:00:00"),
+      stat("height", 200, "cm", "2026-06-01T07:00:00"),
+      stat("weight", 80, "kg", "2026-06-02T07:00:00"),
+    ]);
+    expect(series.map((p) => [p.day, Number(p.value.toFixed(2))])).toEqual([
+      ["2026-01-01", 31.25],
+      ["2026-02-01", 31.25],
+      ["2026-05-31", 31.25],
+      ["2026-06-02", 20],
+    ]);
   });
 });
