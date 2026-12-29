@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // What you've logged in the last 7 days, by muscle group, latest first in each ("View all" on Home's
-// Recent).
+// Recent). A week is short, so the groups start open.
 import { computed, onMounted, ref } from "vue";
 import BackButton from "../components/BackButton.vue";
 import MuscleGroupSections from "../components/MuscleGroupSections.vue";
@@ -41,7 +41,7 @@ const sections = computed(() =>
     <p v-else-if="loading" class="muted">Loading…</p>
     <template v-else-if="sections.length">
       <p class="muted span">Last 7 days</p>
-      <MuscleGroupSections :sections="sections" list-key="recent" aria-label="Recent">
+      <MuscleGroupSections :sections="sections" list-key="recent" start-open aria-label="Recent">
         <template #row="{ exercise: e }">
           <RouterLink :to="`/exercise/${e.id}`" class="list-row">
             <span class="grow">
