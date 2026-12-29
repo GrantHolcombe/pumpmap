@@ -5,6 +5,7 @@ import {
   compareToLast,
   convert,
   dayKey,
+  inLastWeek,
   dayRange,
   describeDiff,
   shiftDay,
@@ -435,4 +436,11 @@ describe("bodyweight and assisted exercises", () => {
     );
     expect(describeDiff(c, "kg")).toBe("least-assist set −5 kg assist · same total reps · same sets");
   });
+});
+
+it("counts the last 7 local days, today included", () => {
+  const at = (day: string, time: string) => inLastWeek(new Date(`${day}T${time}`).toISOString(), "2026-12-28");
+  expect(at("2026-12-28", "23:59:00")).toBe(true);
+  expect(at("2026-12-22", "00:01:00")).toBe(true);
+  expect(at("2026-12-21", "23:59:00")).toBe(false);
 });

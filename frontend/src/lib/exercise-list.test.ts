@@ -186,6 +186,13 @@ describe("sectionsOf", () => {
     expect(sections.map((s) => s.group)).toEqual(["Chest", "Legs", "Cardio", "Neck"]);
     expect(sections[0]!.exercises.map((e) => e.name)).toEqual(["Bench", "Fly"]);
   });
+  it("keeps the order given within each group when asked", () => {
+    const sections = sectionsOf([ex("Squat", { muscle_group: "Legs" }), ex("Fly", { imported: true }), ex("Bench")], "given");
+    expect(sections.map((s) => [s.group, s.exercises.map((e) => e.name)])).toEqual([
+      ["Chest", ["Fly", "Bench"]],
+      ["Legs", ["Squat"]],
+    ]);
+  });
   it("handles a catalog of ~800", () => {
     const groups = ["Chest", "Back", "Legs", "Arms"];
     const big = Array.from({ length: 800 }, (_, i) => ex(`Lift ${i}`, { muscle_group: groups[i % 4]! }));
