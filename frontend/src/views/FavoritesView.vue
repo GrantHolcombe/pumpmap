@@ -1,12 +1,11 @@
 <script setup lang="ts">
-// Everything you've logged, by muscle group, most used first in each ("View all" on Home's Favorites). The equipment
+// Everything you've logged, most used first ("View all" on Home's Favorites). The equipment
 // chip is in the URL, so it's still on after going into an exercise and back.
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import BackButton from "../components/BackButton.vue";
-import MuscleGroupSections from "../components/MuscleGroupSections.vue";
 import { api, type Exercise } from "../lib/api";
-import { chipsFor, passesChip, favorites, sectionsOf } from "../lib/exercise-list";
+import { chipsFor, passesChip, favorites } from "../lib/exercise-list";
 import { track } from "../lib/loading";
 
 const route = useRoute();
@@ -29,7 +28,7 @@ onMounted(async () => {
 const chips = computed(() => chipsFor(mine.value));
 // A chip none of your favorites has (an old link) counts as none chosen.
 const chip = computed(() => chips.value.find((c) => c === route.query.equipment) ?? null);
-const sections = computed(() => sectionsOf(mine.value.filter((e) => passesChip(e, chip.value)), "given"));
+const shown = computed(() => mine.value.filter((e) => passesChip(e, chip.value)));
 
 function toggleChip(type: string) {
   router.replace({ query: chip.value === type ? {} : { equipment: type } });
@@ -58,14 +57,14 @@ function toggleChip(type: string) {
           {{ type }}
         </button>
       </div>
-      <MuscleGroupSections :sections="sections" list-key="favorites" aria-label="Favorites">
-        <template #row="{ exercise: e }">
+      <ul class="list" aria-label="Favorites">
+        <li v-for="e in shown" :key="e.id">
           <RouterLink :to="`/exercise/${e.id}`" class="list-row">
-            <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }}</small></span>
+            <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }} · {{ e.muscle_group }}</small></span>
             <span aria-hidden="true" class="muted">›</span>
           </RouterLink>
-        </template>
-      </MuscleGroupSections>
+        </li>
+      </ul>
     </template>
     <p v-else class="muted">Nothing logged yet.</p>
   </main>

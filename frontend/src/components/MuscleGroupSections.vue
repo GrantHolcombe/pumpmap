@@ -1,46 +1,48 @@
 <script lang="ts">
-// Which sections are open, per list, for the rest of the visit (survives going into an exercise
-// and Back, which remounts the screen; a reload starts closed).
-const openSections = new Map<string, Set<string>>();
+// Which sections were tapped away from how their list starts, for the rest of the visit (survives
+// going into an exercise and Back, which remounts the screen; a reload starts over).
+const flippedSections = new Map<string, Set<string>>();
 </script>
 
 <script setup lang="ts" generic="T extends ListExercise">
-// Exercises in collapsed muscle-group sections, "Legs (26)": Browse all, and the Favorites and
-// Recent screens. The `row` slot draws one exercise; rows are only rendered while their section
-// is open.
+// Exercises in muscle-group sections, "Legs (26)": Browse all (closed at first) and the Recent
+// screen (open). The `row` slot draws one exercise; rows are only rendered while their section is
+// open.
 import { ref } from "vue";
 import type { ListExercise, Section } from "../lib/exercise-list";
 
-const props = defineProps<{
+const { listKey, startOpen = false } = defineProps<{
   sections: Section<T>[];
   /** Remembers open sections per list for the visit. */
   listKey: string;
+  /** For a short list: sections are open until tapped. */
+  startOpen?: boolean;
 }>();
 defineSlots<{ row(props: { exercise: T }): unknown }>();
 
-if (!openSections.has(props.listKey)) openSections.set(props.listKey, new Set());
-const open = ref(new Set(openSections.get(props.listKey)));
+const flipped = ref(new Set(flippedSections.get(listKey)));
+const isOpen = (group: string) => flipped.value.has(group) !== startOpen;
 
 function toggled(group: string, event: Event) {
-  const isOpen = (event.target as HTMLDetailsElement).open;
-  if (isOpen === open.value.has(group)) return;
-  const next = new Set(open.value);
-  if (isOpen) next.add(group);
+  const nowOpen = (event.target as HTMLDetailsElement).open;
+  if (nowOpen === isOpen(group)) return;
+  const next = new Set(flipped.value);
+  if (nowOpen !== startOpen) next.add(group);
   else next.delete(group);
-  open.value = next;
-  openSections.set(props.listKey, next);
+  flipped.value = next;
+  flippedSections.set(listKey, next);
 }
 </script>
 
 <template>
   <ul class="list sections">
     <li v-for="s in sections" :key="s.group">
-      <details :open="open.has(s.group)" @toggle="toggled(s.group, $event)">
+      <details :open="isOpen(s.group)" @toggle="toggled(s.group, $event)">
         <summary class="list-row section-row">
           <span class="grow">{{ s.group }} <span class="muted">({{ s.exercises.length }})</span></span>
           <span aria-hidden="true" class="muted caret">›</span>
         </summary>
-        <ul v-if="open.has(s.group)" class="sub" :aria-label="s.group">
+        <ul v-if="isOpen(s.group)" class="sub" :aria-label="s.group">
           <li v-for="e in s.exercises" :key="e.id"><slot name="row" :exercise="e" /></li>
         </ul>
       </details>

@@ -27,7 +27,7 @@ const SEVEN = ["Back Squat", "Barbell Curl", "Barbell Row", "Bench Press", "Hip 
 
 const favorites = (page: Page) => page.getByRole("list", { name: "Favorites" });
 const recent = (page: Page) => page.getByRole("list", { name: "Recent" });
-/** A muscle group's row on a "View all" screen; tapping it opens or closes the group. */
+/** A muscle group's row on the Recent screen; tapping it closes or opens the group. */
 const group = (page: Page, name: string) => page.locator("summary").filter({ hasText: name });
 
 test("both summaries are always there; today's opens once something is logged today", async ({ page, signIn }) => {
@@ -62,19 +62,15 @@ test("View all opens every favorite, and Back returns there, then Home", async (
   await expect(favorites(page).getByRole("link").first()).toHaveAccessibleName(/^Back Squat/);
   await page.getByRole("link", { name: "View all 7 favorites" }).click();
   await expect(page).toHaveURL("/favorites");
-  // By muscle group, closed like Browse all.
-  await expect(page.locator("summary")).toContainText(["Chest (1)", "Back (1)", "Shoulders (1)", "Arms (1)", "Legs (3)"]);
-  await expect(favorites(page).getByRole("link")).toHaveCount(0);
+  await expect(favorites(page).getByRole("listitem")).toHaveCount(7);
 
   await page.getByRole("button", { name: "Barbell", exact: true }).click();
   await expect(page).toHaveURL("/favorites?equipment=Barbell");
-  await group(page, "Legs").click();
   await favorites(page).getByRole("link", { name: /^Romanian Deadlift/ }).click();
   await expect(page.getByRole("heading", { name: "Romanian Deadlift" })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL("/favorites?equipment=Barbell");
   await expect(page.getByRole("button", { name: "Barbell", exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(favorites(page).getByRole("link", { name: /^Romanian Deadlift/ })).toBeVisible(); // still open
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL("/");
 });
@@ -87,13 +83,16 @@ test("Recent shows the latest 5, and View all the rest of the week by muscle gro
   await expect(recent(page).getByRole("link").first()).toHaveAccessibleName(/^Romanian Deadlift/);
   await page.getByRole("link", { name: "View all recent exercises" }).click();
   await expect(page).toHaveURL("/recent");
-  await group(page, "Legs (3)").click();
-  // Latest first within a group.
-  await expect(recent(page).getByRole("link")).toHaveText([/Romanian Deadlift/, /Hip Thrust/, /Back Squat/]);
+  // Every group starts open, latest first within each.
+  await expect(recent(page).getByRole("link")).toHaveCount(7);
+  await expect(page.getByRole("list", { name: "Legs" }).getByRole("link")).toHaveText([/Romanian Deadlift/, /Hip Thrust/, /Back Squat/]);
+  await group(page, "Chest").click();
+  await expect(recent(page).getByRole("link")).toHaveCount(6);
   await recent(page).getByRole("link", { name: /^Back Squat/ }).click();
   await expect(page.getByRole("heading", { name: "Back Squat" })).toBeVisible();
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL("/recent");
+  await expect(recent(page).getByRole("link")).toHaveCount(6); // Chest is still closed
   await page.getByRole("button", { name: "Back" }).click();
   await expect(page).toHaveURL("/");
 });
@@ -176,7 +175,6 @@ test("Recent and its View all cover the last 7 days, today included", async ({ p
   await page.reload();
   await page.getByRole("link", { name: "View all recent exercises" }).click();
   await expect(page.locator("summary")).toContainText(["Chest (1)", "Back (1)", "Shoulders (1)", "Arms (1)", "Legs (2)"]);
-  await group(page, "Legs").click();
   await expect(recent(page).getByRole("link", { name: /^Hip Thrust/ })).toBeVisible();
   await expect(recent(page)).not.toContainText("Back Squat"); // 7 days ago
 });

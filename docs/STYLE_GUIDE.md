@@ -188,8 +188,9 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   nothing logged. Weekly summary never is.
 - **Section heads** (`.section-head`, `.section-link`): a list's heading with one ghost link on the
   right ("View all"), which costs no extra row. A short list shows 5 and links to a screen of its own.
-  Those screens (Favorites, Recent) group by muscle group, closed at first like Browse all (Grant,
-  2026-12-28; `components/MuscleGroupSections.vue` draws all three), keeping most used or latest first in each.
+  Favorites' screen is one flat list, most used first: muscle groups hid that order, so they were tried
+  and undone. Recent's groups by muscle group, latest first in each and all open at first, since a week
+  is short (Grant, 2026-12-28; `components/MuscleGroupSections.vue`, shared with Browse all).
 - **Day view:** the segmented **Last 7 days / Today** above Home's Recent. The second tab shows one day and
   is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). The first is
   rolling, so it isn't empty on a Monday; "View all" covers the same 7 days, and shows only when there are more than 5. When

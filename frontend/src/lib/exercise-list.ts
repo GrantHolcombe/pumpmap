@@ -149,7 +149,7 @@ export interface Section<T> {
 const GROUP_ORDER = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Full body", "Cardio"];
 
 /** One section per muscle group, in GROUP_ORDER (unknown groups after it, A–Z), each ours first, then
- * imported. With "given", each keeps the order it came in (most used, latest). */
+ * imported. With "given", each keeps the order it came in (Recent: latest). */
 export function sectionsOf<T extends ListExercise>(exercises: T[], order: "browse" | "given" = "browse"): Section<T>[] {
   const groups = new Map<string, T[]>();
   for (const e of exercises) {
