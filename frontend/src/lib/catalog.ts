@@ -13,15 +13,19 @@ export interface MyExercises {
   custom: Exercise[];
   /** Entries this user logged per catalog exercise, by id (a JSON key, so a string). */
   logged: Record<string, number>;
+  /** On how many of the last 90 days each exercise was logged, custom ones too. Missing from an API
+   * older than this app (a deploy in progress, a copy kept offline). */
+  days?: Record<string, number>;
 }
 
-/** Every catalog exercise with this user's `logged` count, plus their custom ones, by name. */
+/** Every catalog exercise with this user's `logged` and `days` counts, plus their custom ones, by name. */
 export function mergeCatalog(catalog: Exercise[], mine: MyExercises): Exercise[] {
   const list: Exercise[] = catalog.map((e) => ({
     ...e,
     logged: mine.logged[String(e.id)] ?? 0,
   }));
-  list.push(...mine.custom);
+  list.push(...mine.custom.map((e) => ({ ...e })));
+  for (const e of list) e.days = mine.days?.[String(e.id)] ?? 0;
   return list.sort(
     (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }) || a.id - b.id,
   );

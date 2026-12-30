@@ -3,7 +3,7 @@ sign-in, cached for a year under a versioned URL, ETag and 304), and GET /api/ex
 carries only what's per user. Together they must give the app exactly what GET /api/exercises
 did."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 from sqlalchemy import update
 
@@ -121,3 +121,41 @@ def test_mine_plus_catalog_is_what_the_old_list_sent(client, signed_in):
 
 def test_mine_needs_a_sign_in(client):
     assert client.get("/api/exercises/mine").status_code == 401
+
+
+def test_days_counts_local_days_in_the_last_90(client, signed_in):
+    h = signed_in()
+    other = signed_in("other@example.com")
+    pull_up = _catalog_id(client, h, "Pull-Up")
+    squat = _catalog_id(client, h, "Back Squat")
+    custom = client.post(
+        "/api/exercises",
+        json={"name": "Hammer Strength Row", "equipment": "Machine", "muscle_group": "Back"},
+        headers=h,
+    ).json()["id"]
+    california = timezone(timedelta(hours=-8))
+    today = datetime.now(california).replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def log(exercise, days_ago, hour, who=h):
+        at = today - timedelta(days=days_ago) + timedelta(hours=hour)
+        res = client.post(
+            f"/api/exercises/{exercise}/logs",
+            json={"weight": 20, "reps": 5, "sets": 1, "performed_at": at.isoformat()},
+            headers=who,
+        )
+        assert res.status_code == 201, res.text
+
+    # One evening, either side of midnight UTC (4 pm in California), then the day before.
+    log(pull_up, 3, 15.5)
+    log(pull_up, 3, 16.5)
+    log(pull_up, 4, 12)
+    log(custom, 89, 0.5)  # the first of the 90 days
+    log(squat, 90, 23.5)  # the day before that
+    log(squat, 1, 12, other)
+
+    mine = client.get("/api/exercises/mine?utc_offset=-480", headers=h).json()
+    assert mine["days"] == {str(pull_up): 2, str(custom): 1}
+    assert mine["logged"][str(squat)] == 1  # still all-time
+    # Without the offset, days are UTC's: the evening is split in two.
+    assert _mine(client, h)["days"][str(pull_up)] == 3
+    assert client.get("/api/exercises/mine?utc_offset=9999", headers=h).status_code == 422

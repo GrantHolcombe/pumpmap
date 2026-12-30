@@ -11,6 +11,8 @@ export interface ListExercise {
   custom: boolean;
   /** Entries this user has logged against it (GET /api/exercises). */
   logged?: number;
+  /** On how many of the last 90 days they logged it. */
+  days?: number;
   /** Added by the free-exercise-db import. */
   imported?: boolean;
 }
@@ -130,14 +132,21 @@ export function rankSearch<T extends ListExercise>(
     .map((h) => h.e);
 }
 
-/** Everything you've logged, most used first (ties A–Z). */
+/** Everything you've logged, by days in the last 90 (Grant, 2026-12-30: what you do now, not an old
+ * routine or an import), then all-time entries, then A–Z. */
 export function favorites<T extends ListExercise>(exercises: T[]): T[] {
   return exercises
     .filter((e) => (e.logged ?? 0) > 0)
-    .sort((a, b) => (b.logged ?? 0) - (a.logged ?? 0) || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        (b.days ?? 0) - (a.days ?? 0) ||
+        (b.logged ?? 0) - (a.logged ?? 0) ||
+        a.name.localeCompare(b.name),
+    );
 }
 
-/** How many of Favorites show before "View all" (Grant, 2026-12-28, after a beta trial). */
+/** How many of Favorites are ever listed in one run, on every screen (Grant, 2026-12-28 and 30: no long
+ * ungrouped lists to scroll). Past this they're in muscle groups. */
 export const FAVORITES_SHOWN = 5;
 
 export interface Section<T> {
@@ -149,7 +158,7 @@ export interface Section<T> {
 const GROUP_ORDER = ["Chest", "Back", "Shoulders", "Arms", "Legs", "Core", "Full body", "Cardio"];
 
 /** One section per muscle group, in GROUP_ORDER (unknown groups after it, A–Z), each ours first, then
- * imported. With "given", each keeps the order it came in (Recent: latest). */
+ * imported. With "given", each keeps the order it came in (latest, most used). */
 export function sectionsOf<T extends ListExercise>(exercises: T[], order: "browse" | "given" = "browse"): Section<T>[] {
   const groups = new Map<string, T[]>();
   for (const e of exercises) {

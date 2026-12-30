@@ -1,19 +1,14 @@
-<script lang="ts">
-// Lists where "Show all" was tapped, for the rest of the visit.
-const shownAll = new Set<string>();
-</script>
-
 <script setup lang="ts">
 // The one exercise list (Home and the routine editor): search and equipment chips; while
 // searching, one flat ranked list of hits; otherwise Favorites (logged before, most used
-// first; the top 5, then "View all" on its own screen or "Show all" in place) and every exercise in
+// first; the top 5, with "View all" on its own screen) and every exercise in
 // collapsed muscle-group sections. Rows are links to the exercise (mode "link") or buttons that
 // emit `pick` (mode "pick"). Logic lives in lib/exercise-list.ts.
 //
 // Slots: the default sits under the chips; `recent` between Favorites and Browse all (or
 // above both with `recentFirst`); `create` beside the Browse all and search headings; `empty` when
 // a search finds nothing.
-import { computed, nextTick, ref } from "vue";
+import { computed } from "vue";
 import type { Exercise } from "../lib/api";
 import {
   chipsFor,
@@ -35,7 +30,7 @@ const props = withDefaults(
     inputId: string;
     label: string;
     placeholder?: string;
-    /** The screen with all of Favorites. Without it, "Show all" opens the rest in place. */
+    /** The screen with all of Favorites. Without it, the rest are in the sections below. */
     viewAll?: string;
     recentFirst?: boolean;
   }>(),
@@ -55,23 +50,11 @@ const hits = computed(() => (searching.value ? rankSearch(query.value, filtered.
 const mine = computed(() => favorites(filtered.value));
 const sections = computed(() => sectionsOf(filtered.value));
 
-const expanded = ref(shownAll.has(props.listKey));
-const mineShown = computed(() => (expanded.value ? mine.value : mine.value.slice(0, FAVORITES_SHOWN)));
+const mineShown = computed(() => mine.value.slice(0, FAVORITES_SHOWN));
 // The full screen opens on the same chip, so it holds the number "View all" promised.
 const viewAllLink = computed(() =>
   props.viewAll && chip.value ? { path: props.viewAll, query: { equipment: chip.value } } : props.viewAll,
 );
-const mineList = ref<HTMLUListElement>();
-
-async function showAll() {
-  const firstNew = mineShown.value.length;
-  shownAll.add(props.listKey);
-  expanded.value = true;
-  await nextTick();
-  // The button is gone: carry on from the first exercise it revealed, not the top of the page.
-  mineList.value?.children[firstNew]?.querySelector<HTMLElement>("a, button")?.focus({ preventScroll: true });
-}
-
 function toggleChip(type: string) {
   chip.value = chip.value === type ? null : type;
 }
@@ -150,7 +133,7 @@ function enter() {
           View all {{ mine.length }}
         </RouterLink>
       </div>
-      <ul ref="mineList" class="list" aria-label="Favorites">
+      <ul class="list" aria-label="Favorites">
         <li v-for="e in mineShown" :key="e.id">
           <RouterLink v-if="mode === 'link'" :to="`/exercise/${e.id}`" class="list-row">
             <span class="grow">{{ e.name }}<small><span v-if="e.custom" class="tag">Custom</span>{{ e.equipment }} · {{ e.muscle_group }}</small></span>
@@ -162,14 +145,6 @@ function enter() {
           </button>
         </li>
       </ul>
-      <button
-        v-if="!viewAll && mineShown.length < mine.length"
-        type="button"
-        class="btn btn-ghost btn-block"
-        @click="showAll"
-      >
-        Show all {{ mine.length }}
-      </button>
     </template>
 
     <slot v-if="!recentFirst" name="recent" />

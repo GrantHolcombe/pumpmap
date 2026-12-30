@@ -98,6 +98,8 @@ export interface Exercise {
   retired: boolean;
   /** Entries this user logged against it; only api.exercises() fills it in. */
   logged?: number;
+  /** On how many of the last 90 days this user logged it: what ranks Favorites. As `logged`. */
+  days?: number;
   /** Share of body weight one rep moves (Pull-Up 100, Push-Up 64); null for weighted exercises. */
   body_weight_pct?: number | null;
   /** The logged weight is help (Assisted Pull-Up): load = body weight share − assist. */
@@ -335,7 +337,7 @@ export const api = {
     request<void>(`/api/exercises/${id}/demo-request`, { method: "PUT", keepalive: true, timeoutMs: 8000 }),
   /** The catalog plus your custom exercises, with your counts (lib/catalog.ts). */
   exercises: async () => {
-    const mine = await request<MyExercises>("/api/exercises/mine");
+    const mine = await request<MyExercises>(`/api/exercises/mine?utc_offset=${-new Date().getTimezoneOffset()}`);
     const catalog = await request<Exercise[]>(`/api/catalog/${mine.catalog}`, { signedOut: true });
     return mergeCatalog(catalog, mine);
   },
