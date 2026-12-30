@@ -299,11 +299,13 @@ class ExerciseListOut(ExerciseOut):
 
 class MyExercisesOut(BaseModel):
     """GET /api/exercises/mine: the catalog version to fetch, this user's custom exercises and
-    their entry counts for catalog exercises (exercise id as a string, the way JSON keys are)."""
+    their entry counts for catalog exercises (exercise id as a string, the way JSON keys are).
+    `days` covers both kinds: on how many of the last 90 days each was logged, if any."""
 
     catalog: str
     custom: list[ExerciseListOut]
     logged: dict[str, int]
+    days: dict[str, int]
 
 
 # Share of body weight one rep moves (Pull-Up 100, Push-Up 64), as in the catalog CSV.

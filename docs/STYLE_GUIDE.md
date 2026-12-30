@@ -144,8 +144,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   button names a non-today date ("Log for Fri, Nov 20"), and a ghost "Today" button resets it.
 - **Exercise list** (`components/ExerciseBrowser.vue`, logic in `lib/exercise-list.ts`; Home and
   the routine editor): search and equipment chips on top; **Favorites** (the 5
-  you've logged most; Home's "View all 33" opens them all on their own screen, the editor's ghost
-  "Show all 33" in place, so unsaved changes stay); Home's Recent; and every exercise in
+  you've logged on the most days in the last 90; Home's "View all 33" opens them all on their own screen;
+  the editor has just the 5); Home's Recent; and every exercise in
   collapsed muscle-group sections, native `<details>`/`<summary>` rows reading "Legs (26)" with a
   › that turns down when open. Chips narrow the sections and their counts. Open sections are
   remembered per list until a reload, and a closed section renders no rows. Typing switches to one
@@ -188,8 +188,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   nothing logged. Weekly summary never is.
 - **Section heads** (`.section-head`, `.section-link`): a list's heading with one ghost link on the
   right ("View all"), which costs no extra row. A short list shows 5 and links to a screen of its own.
-  Favorites' screen is one flat list, most used first: muscle groups hid that order, so they were tried
-  and undone. Recent's groups by muscle group, latest first in each and all open at first, since a week
+  No long ungrouped lists (Grant, 2026-12-30): Favorites' screen is the top 5 in order, then "More
+  you've logged" in closed muscle groups (grouping all of it hid the order). Recent's groups by muscle group, latest first in each and all open at first, since a week
   is short (Grant, 2026-12-28; `components/MuscleGroupSections.vue`, shared with Browse all).
 - **Day view:** the segmented **Last 7 days / Today** above Home's Recent. The second tab shows one day and
   is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). The first is

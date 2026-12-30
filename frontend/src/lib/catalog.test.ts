@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Exercise } from "./api";
-import { mergeCatalog } from "./catalog";
+import { mergeCatalog, type MyExercises } from "./catalog";
 
 const ex = (id: number, name: string, custom = false): Exercise => ({
   id,
@@ -27,6 +27,13 @@ describe("mergeCatalog", () => {
       [3, 0],
     ]);
     expect(list.find((e) => e.id === 90)?.custom).toBe(true);
+  });
+
+  it("adds the days in the last 90, custom exercises too", () => {
+    const mine = { catalog: "v", custom: [{ ...ex(90, "Cable Kickback", true), logged: 4 }], logged: { "1": 7 } };
+    const days = (m: MyExercises) => mergeCatalog([ex(1, "Back Squat"), ex(3, "Deadlift")], m).map((e) => [e.id, e.days]);
+    expect(days({ ...mine, days: { "1": 5, "90": 2 } })).toEqual([[1, 5], [90, 2], [3, 0]]);
+    expect(days(mine)).toEqual([[1, 0], [90, 0], [3, 0]]); // from an older API
   });
 
   it("leaves the cached catalog rows untouched", () => {

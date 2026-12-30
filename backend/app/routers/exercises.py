@@ -1,9 +1,10 @@
 import hashlib
 import json
 from datetime import UTC, datetime, timedelta
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi import APIRouter, HTTPException, Query, Request, Response, status
 from pydantic import AwareDatetime
 from sqlalchemy import and_, delete, func, literal, or_, select
 from sqlalchemy.dialects.postgresql import aggregate_order_by, distinct_on
@@ -129,19 +130,43 @@ def _json(body) -> bytes:
     return json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+# How far back Favorites looks (Grant, 2026-12-30), so an old routine or a big import doesn't
+# outrank what someone does now.
+FAVORITE_DAYS = 90
+
+
 @router.get("/exercises/mine", response_model=MyExercisesOut)
-def my_exercises(user: CurrentUser, db: DB) -> Response:
+def my_exercises(
+    user: CurrentUser,
+    db: DB,
+    utc_offset: Annotated[int, Query(ge=-14 * 60, le=14 * 60)] = 0,
+) -> Response:
     """What the exercise list needs that's this user's own: the catalog version to fetch from
     GET /api/catalog/{version} (the same for everyone, cached at the edge), this user's custom
     exercises (with `logged`) and how many entries they logged per catalog exercise. Small and
-    never cached at the edge."""
-    counts = dict(
-        db.execute(
-            select(LogEntry.exercise_id, func.count())
-            .where(LogEntry.user_id == user.id)
-            .group_by(LogEntry.exercise_id)
-        ).all()
-    )
+    never cached at the edge.
+
+    `days` ranks Favorites: on how many of the last 90 days each exercise was logged, today
+    included. Days are the phone's (`utc_offset`, minutes ahead of UTC), or an evening workout in
+    California would count as two."""
+    offset = timedelta(minutes=utc_offset)
+    local_today = (datetime.now(UTC) + offset).replace(hour=0, minute=0, second=0, microsecond=0)
+    since = local_today - timedelta(days=FAVORITE_DAYS - 1) - offset
+    local_day = func.date(func.timezone("UTC", LogEntry.performed_at) + offset)
+    counts: dict[int, int] = {}
+    days: dict[str, int] = {}
+    for exercise_id, entries, recent_days in db.execute(
+        select(
+            LogEntry.exercise_id,
+            func.count(),
+            func.count(local_day.distinct()).filter(LogEntry.performed_at >= since),
+        )
+        .where(LogEntry.user_id == user.id)
+        .group_by(LogEntry.exercise_id)
+    ):
+        counts[exercise_id] = entries
+        if recent_days:
+            days[str(exercise_id)] = recent_days
     custom = [
         {**dict(zip(CATALOG_FIELDS, row, strict=True)), "logged": counts.pop(row[0], 0)}
         for row in db.execute(
@@ -153,7 +178,7 @@ def my_exercises(user: CurrentUser, db: DB) -> Response:
     # Left in counts: catalog exercises (retired ones too; the app only shows what's listed).
     logged = {str(exercise_id): n for exercise_id, n in counts.items()}
     return Response(
-        _json({"catalog": catalog_version(db), "custom": custom, "logged": logged}),
+        _json({"catalog": catalog_version(db), "custom": custom, "logged": logged, "days": days}),
         media_type="application/json",
     )
 

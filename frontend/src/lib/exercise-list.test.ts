@@ -158,6 +158,13 @@ describe("favorites", () => {
       "Row",
     ]);
   });
+  it("puts days in the last 90 before all-time entries", () => {
+    const old = ex("Old Routine", { logged: 300, days: 0 });
+    const now = ex("Now", { logged: 12, days: 12 });
+    const busy = ex("Twice A Day", { logged: 20, days: 10 });
+    const older = ex("Older", { logged: 40 });
+    expect(favorites([older, old, busy, now]).map((x) => x.name)).toEqual(["Now", "Twice A Day", "Old Routine", "Older"]);
+  });
 });
 
 describe("sectionsOf", () => {

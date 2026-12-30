@@ -147,26 +147,18 @@ describe("ExerciseBrowser", () => {
       return list;
     };
     const mine = (w: W) => w.findAll('ul[aria-label="Favorites"] > li');
-    const showAll = (w: W) => w.findAll("button").find((b) => b.text().startsWith("Show all"));
     const viewAll = (w: W) => rows(w).find((r) => r.text().startsWith("View all"));
 
-    it("shows 5, then the rest in place", async () => {
+    it("shows only 5 when there's no screen with the rest", () => {
       const w = mountIt({}, logged(33));
       expect(mine(w)).toHaveLength(5);
       expect(viewAll(w)).toBeUndefined();
-      expect(showAll(w)!.text()).toBe("Show all 33");
-      await showAll(w)!.trigger("click");
-      expect(mine(w)).toHaveLength(33);
-      expect(showAll(w)).toBeUndefined();
-      // Focus moves to the first one revealed, since the button is gone.
-      await w.vm.$nextTick();
-      expect(document.activeElement?.textContent).toContain("Lift 005");
+      expect(w.findAll("button").some((b) => b.text().startsWith("Show"))).toBe(false);
     });
 
     it("links to the screen with all of them when there is one", () => {
       const w = mountIt({ viewAll: "/favorites" }, logged(33));
       expect(mine(w)).toHaveLength(5);
-      expect(showAll(w)).toBeUndefined();
       expect(viewAll(w)!.text()).toBe("View all 33");
       expect(viewAll(w)!.props("to")).toBe("/favorites");
     });
@@ -177,19 +169,10 @@ describe("ExerciseBrowser", () => {
       expect(viewAll(w)!.props("to")).toEqual({ path: "/favorites", query: { equipment: "Cable" } });
     });
 
-    it("offers neither when they all fit", () => {
-      expect(showAll(mountIt({}, logged(5)))).toBeUndefined();
+    it("has no link when they all fit", () => {
       const w = mountIt({ viewAll: "/favorites" }, logged(5));
       expect(mine(w)).toHaveLength(5);
       expect(viewAll(w)).toBeUndefined();
-    });
-
-    it("stays open for the visit, per list", async () => {
-      const first = mountIt({ listKey: "length" }, logged(33));
-      await showAll(first)!.trigger("click");
-      first.unmount();
-      expect(mine(mountIt({ listKey: "length" }, logged(33)))).toHaveLength(33);
-      expect(mine(mountIt({ listKey: "length-elsewhere" }, logged(33)))).toHaveLength(5);
     });
 
     it("search still covers the ones past the fifth", async () => {

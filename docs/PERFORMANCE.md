@@ -315,7 +315,8 @@ import; the other routes moved by up to 10 ms, which is noise.
 The exercise list now comes in two parts, so the big, shared part can be cached:
 
 - `GET /api/exercises/mine` (signed in, never cached at the edge): the catalog's current version,
-  your custom exercises and how many entries you logged per catalog exercise. A few hundred
+  your custom exercises, how many entries you logged per catalog exercise and, since 2026-12-30, on
+  how many of the last 90 days you logged each (ranks Favorites; same query). A few hundred
   bytes for most people, 4 queries (`test_query_counts.py`).
 - `GET /api/catalog/{version}` (no sign-in, the same for everyone): the 727 catalog rows with
   `Cache-Control: public, max-age=31536000, s-maxage=31536000, immutable` and the version as its
