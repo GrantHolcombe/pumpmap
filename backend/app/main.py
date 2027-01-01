@@ -16,6 +16,7 @@ from app.routers import (
     imports,
     passkeys,
     push,
+    recap,
     shares,
     workouts,
 )
@@ -64,6 +65,7 @@ app.include_router(passkeys.router)
 app.include_router(body_stats.router)
 app.include_router(exercises.router)
 app.include_router(imports.router)
+app.include_router(recap.router)
 app.include_router(workouts.router)
 app.include_router(shares.router)
 app.include_router(push.router)

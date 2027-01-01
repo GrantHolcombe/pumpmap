@@ -22,6 +22,7 @@ PINNED = {
     "/api/routines": 4,
     "/api/exercises": 3,
     "/api/exercises/mine": 4,
+    "/api/recap": 4,
 }
 
 EXERCISES = ["Back Squat", "Bench Press", "Deadlift", "Overhead Press", "Barbell Row"]
@@ -61,6 +62,13 @@ def _run(client, h, name, exercise_ids):
         _log(client, h, e, {"workout_id": w.json()["id"], "set_details": sets})
 
 
+def _recap(today):
+    """A week either side of today (tests can run near midnight), and the month before that."""
+    days = {"before_start": -37, "before_end": -8, "start": -7, "end": 7}
+    dates = {k: (today + timedelta(days=n)).isoformat() for k, n in days.items()}
+    return urlencode({**dates, "tz": "UTC"})
+
+
 def _urls():
     now = datetime.now(UTC)
     day = urlencode(
@@ -76,6 +84,7 @@ def _urls():
         "/api/routines": "/api/routines",
         "/api/exercises": "/api/exercises",
         "/api/exercises/mine": "/api/exercises/mine",
+        "/api/recap": f"/api/recap?{_recap(now.date())}",
     }
 
 
@@ -94,6 +103,7 @@ def test_list_routes_do_not_grow_with_the_data(client, signed_in, queries):
     assert len(big["/api/workouts"][1]) == 5 > len(small["/api/workouts"][1])
     assert len(big["/api/exercises/recent"][1]) == 5 > len(small["/api/exercises/recent"][1])
     assert len(big["/api/logs"][1]) > len(small["/api/logs"][1])
+    assert len(big["/api/recap"][1]["exercises"]) == 5 > len(small["/api/recap"][1]["exercises"])
     assert (
         len(big["/api/exercises/mine"][1]["logged"])
         == 5

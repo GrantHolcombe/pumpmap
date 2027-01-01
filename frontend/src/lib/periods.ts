@@ -21,6 +21,12 @@ export interface Period {
 const parts = (day: string) => day.split("-").map(Number) as [number, number, number];
 const key = (y: number, m: number, d: number) => dayKey(new Date(y, m, d, 12).toISOString());
 
+/** A month's (YYYY-MM) last day. */
+export function lastDayOf(month: string): string {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return key(y, m, 0);
+}
+
 /** The week (Monday to Sunday), month or year a day falls in. */
 export function periodOf(view: PeriodView, day: string): Period {
   const [y, m] = parts(day);

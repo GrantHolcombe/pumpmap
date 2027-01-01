@@ -1,6 +1,7 @@
 // Draws docs/NAVIGATION.md's screen map from routes.ts and the views, so it can't drift:
 // `npm run nav:diagram` rewrites it, and routes.test.ts fails when it's out of date.
-// Forward links are the app paths each view's source mentions; Back edges are meta.back.
+// Forward links are the app paths each view's source mentions, or its panels' (components named
+// SomethingPanel, each a part of one screen); Back edges are meta.back.
 import fs from "node:fs";
 import path from "node:path";
 import type { RouteRecordRaw } from "vue-router";
@@ -57,8 +58,15 @@ export function linksIn(source: string, all: Screen[]): string[] {
   return [...found];
 }
 
-export function diagram(all: Screen[] = screens(), read = (view: string) =>
-  fs.readFileSync(path.join(frontend, "src", "views", `${view}.vue`), "utf8")): string {
+function readView(view: string): string {
+  const source = fs.readFileSync(path.join(frontend, "src", "views", `${view}.vue`), "utf8");
+  const panels = [...source.matchAll(/components\/(\w+Panel)\.vue/g)].map((m) =>
+    fs.readFileSync(path.join(frontend, "src", "components", `${m[1]}.vue`), "utf8"),
+  );
+  return [source, ...panels].join("\n");
+}
+
+export function diagram(all: Screen[] = screens(), read = readView): string {
   const byPath = new Map(all.map((s) => [s.path, s]));
   const rows = all.map((s) => {
     const back = s.parents.length

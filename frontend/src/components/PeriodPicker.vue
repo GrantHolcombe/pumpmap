@@ -2,10 +2,11 @@
 // Week / Month / Year, and ‹ › to step one period at a time. The day it holds (v-model:day) is
 // any day in the period, so changing the view stays around the same dates. › stops at the
 // current period, and ‹ at the one holding `first`, the earliest day with something to show.
+// `steps-only` leaves out the Week / Month / Year choice, for a page with its own.
 import { computed } from "vue";
 import { formatPeriod, inPeriod, PERIOD_VIEWS, periodOf, stepPeriod, type PeriodView } from "../lib/periods";
 
-const props = defineProps<{ first: string; now: string }>();
+const props = defineProps<{ first: string; now: string; stepsOnly?: boolean }>();
 const view = defineModel<PeriodView>("view", { required: true });
 const day = defineModel<string>("day", { required: true });
 
@@ -15,7 +16,7 @@ const canGoBack = computed(() => props.first < period.value.start);
 </script>
 
 <template>
-  <div class="segmented" role="group" aria-label="Period">
+  <div v-if="!stepsOnly" class="segmented" role="group" aria-label="Period">
     <button v-for="v in PERIOD_VIEWS" :key="v.value" type="button" :aria-pressed="view === v.value" @click="view = v.value">
       {{ v.label }}
     </button>

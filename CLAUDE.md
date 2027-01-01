@@ -236,6 +236,12 @@ name. Everything was renamed at once (repo, AWS, Neon, Cloudflare, Resend, stora
   exercise without one, except those kept to their steps for safety (`canRequestDemo` in
   `lib/demos.ts`). `python -m app.demo_requests` lists the most asked for; once a demo is live,
   `python -m app.demo_requests clear "<exercise>"` deletes its requests.
+- **Recaps** (Grant, 2026-12-31): the training summary's Month and Year tabs, Free. `GET /api/recap`
+  (`app/recap.py`) adds everything up in SQL, by the same rules as `lifting.ts`, `summary.ts` and
+  `body-weight.ts`. A change to how volume, records, warm-ups or body weight count goes in both, with a
+  case in `backend/tests/data/recap_cases.json`, which pytest and vitest both check. The phone sends its
+  time zone with the request; it isn't stored. An unfinished period compares with the same days of the
+  one before (`recapRange` in `src/lib/recap.ts`). Nothing is cached (docs/PERFORMANCE.md).
 - **Importing a log** (migration 0030, Grant 2026-12-28): Settings > Your data > Import from another app;
   Strong, Hevy and FitNotes CSVs, Free. The phone reads the file (`src/lib/import-file.ts`), matches names
   (`import-match.ts`: only sure matches, plus the `KNOWN` list) and sends entries, which `app/imports.py`

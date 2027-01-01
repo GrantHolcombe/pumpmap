@@ -10,6 +10,7 @@ import type { ImportEntry, ImportSource } from "./import-file";
 import type { ImportExercise } from "./import-run";
 import type { BodyStat, BodyStatKind, BodyStatUnit } from "./body-stats";
 import type { JsonOptions } from "./passkeys";
+import type { Recap, RecapRange } from "./recap";
 import { session, signOut, type BodyShape, type LogMode, type User } from "./session";
 import { mergeCatalog, type MyExercises } from "./catalog";
 
@@ -353,6 +354,17 @@ export const api = {
   logsBetween: (start: string, end: string) =>
     request<(LogEntry & { exercise: Exercise })[]>(
       `/api/logs?${new URLSearchParams({ start, end })}`,
+    ),
+  /** A month or year against the one before (lib/recap.ts). Days are this phone's. */
+  recap: (ask: RecapRange) =>
+    request<Recap>(
+      `/api/recap?${new URLSearchParams({
+        start: ask.start,
+        end: ask.end,
+        before_start: ask.beforeStart,
+        before_end: ask.beforeEnd,
+        tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+      })}`,
     ),
   logs: (exerciseId: number) => request<LogEntry[]>(`/api/exercises/${exerciseId}/logs`),
   /**
