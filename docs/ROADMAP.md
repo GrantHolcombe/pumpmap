@@ -36,7 +36,8 @@ billing in Phase 2:
 3. [x] Weekly training summary (2026-11-27; Free since 2026-12-10): "Weekly summary" (was "This week") on the home screen opens
    `/summary`, with days trained, sets, volume and exercises, plus sets and volume per muscle
    group, each against the week before. Weeks run Monday to Sunday; ‹ › steps back through past
-   weeks. The math is in `lib/summary.ts` for the heat map to reuse.
+   weeks. The math is in `lib/summary.ts` for the heat map to reuse. Its Month and Year tabs
+   (2026-12-31, Free) are recaps: totals, new records, most-used exercises and muscles trained.
 4. [x] Muscle-group heat map (2026-12-01; Free since 2026-12-10): "Acute load" in the week
    and day summaries, a front/back body outline (original SVG, `components/BodyMap.vue`) with each group
    shaded by its sets relative to the most-trained group. Same scope as the page it's on (Grant,
@@ -114,7 +115,7 @@ privacy law).
 | Progress chart: top weight, all time | ✅ | ✅ |
 | Custom exercises | Up to 5, plus any that came in with an import | Unlimited |
 | Charts: est. 1RM and volume, date ranges, compare exercises | — | ✅ |
-| Day and week summaries, volume by muscle group | ✅ | ✅ |
+| Day and week summaries, monthly and yearly recaps, volume by muscle group | ✅ | ✅ |
 | Muscle-group heat map (body outline shaded by recency) | ✅ | ✅ |
 | Muscle group trends (last 7 days vs your usual) | — | ✅ |
 | View any past day's logs | ✅ | ✅ |

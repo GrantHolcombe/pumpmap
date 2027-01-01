@@ -410,6 +410,22 @@ it's off. 404s are kept too (an inactive link never becomes active); a 429 or a 
   handled three times that, so raising `ReservedConcurrency` is the first step if traffic grows.
   (Raised to 10 on 2026-12-25, so 100 a second, because the two queues can use 4 copies.)
 
+### Monthly and yearly recaps, 2026-12-31
+
+Measured before deciding whether `GET /api/recap` needs a cache or saved totals. On a PC against the
+local test database, four per-set lifting days a week; the server's own times for one request, after
+the first. Not Neon's numbers: check the route in the timing logs once it's live.
+
+| History | Database, first version | Database, now | Response |
+| --- | --- | --- | --- |
+| 1 year (1,254 entries, 5,016 sets) | 21 ms | 15 ms | 15 KB |
+| 5 years (6,258 entries, 25,032 sets) | 180 to 220 ms | 45 to 50 ms | 14 KB |
+
+- **A month costs the same as a year**, because records need every earlier entry of each exercise.
+- **The slow part was matching entries to weigh-ins** with a join on a range of days: 1.6 million
+  comparisons for 5 years. Carrying each weigh-in forward by day first makes it a plain equality join.
+- **No cache.** Saved totals would also have to be redone whenever an old entry or weigh-in changes.
+
 ### Cold starts, 2026-12-24
 
 Production, from CloudWatch: Dec 17 up to the deploys that took boto3 out (PRs 147 and 148), against

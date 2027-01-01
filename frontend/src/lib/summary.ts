@@ -71,7 +71,7 @@ export function formatWeek(start: string): string {
     : `${month(start)} ${date(start)} – ${month(end)} ${date(end)}`;
 }
 
-const empty = (): Totals => ({ days: 0, sets: 0, reps: 0, volume: 0, cardioSeconds: 0, exercises: [] });
+export const empty = (): Totals => ({ days: 0, sets: 0, reps: 0, volume: 0, cardioSeconds: 0, exercises: [] });
 
 export function totals(entries: SummaryEntry[], unit: Unit): Totals {
   const t = empty();
@@ -156,24 +156,29 @@ export function groupRows(entries: SummaryEntry[], before: SummaryEntry[], unit:
   const now = byGroup(entries);
   const then = byGroup(before);
   const names = new Set<string>([...MAIN_GROUPS, ...now.keys(), ...then.keys()]);
+  return inGroupOrder(
+    [...names].map((group) => ({
+      group,
+      ...totals(now.get(group) ?? [], unit),
+      previous: totals(then.get(group) ?? [], unit),
+    })),
+  );
+}
+
+/** Most sets first, untrained main groups last in body order, then Cardio. */
+export function inGroupOrder(rows: GroupRow[]): GroupRow[] {
   const order = (g: string) => {
     if (g === CARDIO) return MAIN_GROUPS.length + 1;
     const i = (MAIN_GROUPS as readonly string[]).indexOf(g);
     return i === -1 ? MAIN_GROUPS.length : i;
   };
-  return [...names]
-    .map((group) => ({
-      group,
-      ...totals(now.get(group) ?? [], unit),
-      previous: totals(then.get(group) ?? [], unit),
-    }))
-    .sort(
-      (a, b) =>
-        Number(a.group === CARDIO) - Number(b.group === CARDIO) ||
-        b.sets - a.sets ||
-        order(a.group) - order(b.group) ||
-        a.group.localeCompare(b.group),
-    );
+  return [...rows].sort(
+    (a, b) =>
+      Number(a.group === CARDIO) - Number(b.group === CARDIO) ||
+      b.sets - a.sets ||
+      order(a.group) - order(b.group) ||
+      a.group.localeCompare(b.group),
+  );
 }
 
 /** "+3", "−2" or "" for no change, for "vs last week" labels. */
@@ -250,8 +255,19 @@ interface Tally {
 }
 const tally = (): Tally => ({ sets: 0, weighted: 0, last: "" });
 
+/** Working sets of one exercise on a day. A recap has only an exercise's total for the period, and
+ *  no day (lib/recap.ts). */
+export interface SetWork {
+  exercise: MuscleFields;
+  sets: number;
+  day: string;
+}
+
+const workOf = (entries: SummaryEntry[]): SetWork[] =>
+  entries.map((e) => ({ exercise: e.exercise, sets: workingSets(setsOf(e)).length, day: dayKey(e.performed_at) }));
+
 /** Sets per group and per region, as muscleLoad describes. */
-function tallies(entries: SummaryEntry[], asOf?: string) {
+function tallies(work: SetWork[], asOf?: string) {
   const groups = new Map<string, Tally & { own: boolean }>();
   const regions = new Map<Region, Tally>();
   const count = (into: Tally, sets: number, fresh: number, weight: number, day: string) => {
@@ -259,11 +275,9 @@ function tallies(entries: SummaryEntry[], asOf?: string) {
     into.weighted += sets * fresh * weight;
     if (day > into.last) into.last = day;
   };
-  for (const entry of entries) {
-    const day = dayKey(entry.performed_at);
-    const sets = workingSets(setsOf(entry)).length;
+  for (const { exercise, sets, day } of work) {
     const fresh = asOf ? freshness(daysBetween(day, asOf)) : 1;
-    const w = exerciseWeights(entry.exercise);
+    const w = exerciseWeights(exercise);
     for (const [group, weight] of w.groups) {
       const into = groups.get(group) ?? { ...tally(), own: false };
       count(into, sets, fresh, weight, day);
@@ -291,7 +305,12 @@ function tallies(entries: SummaryEntry[], asOf?: string) {
  * single day, so it passes no `asOf`.
  */
 export function muscleLoad(entries: SummaryEntry[], asOf?: string): GroupLoad[] {
-  const { groups, regions } = tallies(entries, asOf);
+  return loadOf(workOf(entries), asOf);
+}
+
+/** muscleLoad, from sets already added up per exercise. */
+export function loadOf(work: SetWork[], asOf?: string): GroupLoad[] {
+  const { groups, regions } = tallies(work, asOf);
   const rows = MAIN_GROUPS.map((group) => {
     const g = groups.get(group);
     const muscles = REGIONS.filter((r) => GROUP_OF[r] === group && regions.get(r)?.sets)
@@ -313,7 +332,12 @@ export function muscleLoad(entries: SummaryEntry[], asOf?: string): GroupLoad[] 
 /** The body map's shading: each region's (freshness-weighted) sets against the most-loaded
  *  region's, 0 to 1, counted as muscleLoad counts them. */
 export function regionHeat(entries: SummaryEntry[], asOf?: string): Record<Region, number> {
-  const { regions } = tallies(entries, asOf);
+  return heatOf(workOf(entries), asOf);
+}
+
+/** regionHeat, from sets already added up per exercise. */
+export function heatOf(work: SetWork[], asOf?: string): Record<Region, number> {
+  const { regions } = tallies(work, asOf);
   const max = Math.max(0, ...[...regions.values()].map((r) => r.weighted));
   return Object.fromEntries(REGIONS.map((r) => [r, max ? (regions.get(r)?.weighted ?? 0) / max : 0])) as Record<
     Region,

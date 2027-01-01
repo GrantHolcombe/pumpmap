@@ -137,6 +137,12 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   for the week shown over a thin `--border` bar for the week before, on one shared scale. The six
   main groups always show ("Not trained" in muted text), so a skipped group stands out. The
   numbers are always written out; the bars are decoration (`aria-hidden`).
+- **Recaps** (`components/RecapPanel.vue`, Grant 2026-12-31): the training summary's Month and Year tabs,
+  beside Week in one segmented control. Same cards as the week, plus "New records" and "Most used",
+  each 5 rows at most (records unfold with "Show all 12"). An unfinished period says "So far" and
+  compares with the same days of the one before, never with the whole of it. With nothing before to
+  compare with, it says so once and drops every "vs" line. The body map is "Muscles trained", not
+  "Acute load": nothing in it is weighted by day.
 - **Dates:** `components/DateField.vue`, a native date input that never allows a day after
   today. `max` greys out future days on Chrome/Android; iOS Safari's picker ignores `max`, so a
   future pick snaps back to today with a short note. It also undoes iOS's wide intrinsic width

@@ -31,9 +31,10 @@ export const routes: RouteRecordRaw[] = [
     meta: {
       screen: "Exercise",
       // Opened from Home (search, a day, a routine's progress), one of its "View all" screens, or
-      // a day summary (?day=2026-12-10, also set while following a routine). Opened directly, back to Home's view of that day.
+      // a day summary (?day=2026-12-10, also set while following a routine), or a month's or year's
+      // recap in the training summary. Opened directly, back to Home's view of that day.
       back: {
-        parents: ["/", "/favorites", "/recent", "/day/:date"],
+        parents: ["/", "/favorites", "/recent", "/day/:date", "/summary"],
         fallback: (route) => (isDay(route.query.day) ? `/?day=${route.query.day}` : "/"),
       },
     },
@@ -86,7 +87,8 @@ export const routes: RouteRecordRaw[] = [
   {
     path: "/summary",
     component: () => import("./views/SummaryView.vue"),
-    meta: { screen: "Week summary", back: { parents: ["/"] } },
+    // Week, or a month's or year's recap (?view=month&day=2026-11-30).
+    meta: { screen: "Training summary", back: { parents: ["/"] } },
   },
   {
     path: "/settings",

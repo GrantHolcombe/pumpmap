@@ -47,13 +47,13 @@ likely cause of Home staying blank on iPhone after Back (`frontend/src/lib/leave
 | Home | `/` | `HomeView.vue` | none |
 | Favorites | `/favorites` | `FavoritesView.vue` | Home (default Home) |
 | Recent | `/recent` | `RecentView.vue` | Home (default Home) |
-| Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Favorites, Recent, Day summary (default depends on the page; see routes.ts) |
+| Exercise | `/exercise/:id` | `ExerciseView.vue` | Home, Favorites, Recent, Day summary, Training summary (default depends on the page; see routes.ts) |
 | Progress chart | `/exercise/:id/progress` | `ProgressView.vue` | Exercise (default Exercise) |
-| Day summary | `/day/:date` | `DayView.vue` | Home, Week summary (default Home) |
+| Day summary | `/day/:date` | `DayView.vue` | Home, Training summary (default Home) |
 | Routines | `/routines` | `RoutinesView.vue` | Home (default Home) |
 | Routine editor | `/routines/:id` | `RoutineEditView.vue` | Routines (default Routines) |
 | Shared routine | `/r/:token` | `SharedRoutineView.vue` | Home (default Home) |
-| Week summary | `/summary` | `SummaryView.vue` | Home (default Home) |
+| Training summary | `/summary` | `SummaryView.vue` | Home (default Home) |
 | Settings | `/settings` | `SettingsView.vue` | Home (default Home) |
 | Import history | `/import` | `ImportView.vue` | Settings (default Settings) |
 | Body stats | `/body` | `BodyView.vue` | Home, Settings (default Home) |
@@ -71,7 +71,7 @@ flowchart TD
   routines["Routines<br/>/routines"]
   routine_editor["Routine editor<br/>/routines/:id"]
   shared_routine["Shared routine<br/>/r/:token"]
-  week_summary["Week summary<br/>/summary"]
+  training_summary["Training summary<br/>/summary"]
   settings["Settings<br/>/settings"]
   import_history["Import history<br/>/import"]
   body_stats["Body stats<br/>/body"]
@@ -83,7 +83,7 @@ flowchart TD
   home --> body_stats
   home --> settings
   home --> favorites
-  home --> week_summary
+  home --> training_summary
   home --> day_summary
   home --> recent
   home --> home
@@ -100,7 +100,8 @@ flowchart TD
   shared_routine --> sign_in
   shared_routine --> routine_editor
   shared_routine --> home
-  week_summary --> day_summary
+  training_summary --> exercise
+  training_summary --> day_summary
   settings --> body_stats
   settings --> sign_in
   settings --> go_pro
@@ -112,13 +113,14 @@ flowchart TD
   exercise -. Back .-> favorites
   exercise -. Back .-> recent
   exercise -. Back .-> day_summary
+  exercise -. Back .-> training_summary
   progress_chart -. Back .-> exercise
   day_summary -. Back .-> home
-  day_summary -. Back .-> week_summary
+  day_summary -. Back .-> training_summary
   routines -. Back .-> home
   routine_editor -. Back .-> routines
   shared_routine -. Back .-> home
-  week_summary -. Back .-> home
+  training_summary -. Back .-> home
   settings -. Back .-> home
   import_history -. Back .-> settings
   body_stats -. Back .-> home

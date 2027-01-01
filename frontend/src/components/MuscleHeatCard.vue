@@ -13,12 +13,15 @@
 // trained. The week can pass `trend` too: each group's last 7 days against its own usual (Pro;
 // lib/summary.ts groupTrends), in words, or "locked" on Free. `rolling`: the entries are the last
 // 7 days up to today (the current week), rather than a past week.
+//
+// A monthly or yearly recap passes `totals` instead of entries: each exercise's sets for the whole
+// period, named by `period` ("this month"). Nothing is weighted by day, so it isn't called load.
 import { computed, ref } from "vue";
 import BodyMap from "./BodyMap.vue";
 import { today } from "../lib/lifting";
 import { session } from "../lib/session";
 import { askPro } from "../lib/pro";
-import { loadLabel, muscleLoad, regionHeat, setCount, TREND_LABELS, trendOf, type GroupTrends, type SummaryEntry, type Trend } from "../lib/summary";
+import { heatOf, loadLabel, loadOf, muscleLoad, regionHeat, setCount, type SetWork, TREND_LABELS, trendOf, type GroupTrends, type SummaryEntry, type Trend } from "../lib/summary";
 
 // Show or hide the body map (the list always shows); remembered on this device.
 const SHOW_KEY = "pumpmap.heatmap";
@@ -39,7 +42,14 @@ function toggle() {
   }
 }
 
-const props = defineProps<{ entries: SummaryEntry[]; asOf?: string; rolling?: boolean; trend?: GroupTrends | "locked" | null }>();
+const props = defineProps<{
+  entries?: SummaryEntry[];
+  asOf?: string;
+  rolling?: boolean;
+  trend?: GroupTrends | "locked" | null;
+  totals?: SetWork[];
+  period?: string;
+}>();
 
 const ARROWS: Record<Trend, string> = { "well-below": "↓↓", below: "↓", about: "=", above: "↑", "well-above": "↑↑" };
 const trends = computed(() => (props.trend && props.trend !== "locked" ? props.trend : null));
@@ -48,14 +58,14 @@ function trendFor(group: keyof GroupTrends["ratios"]): Trend | null {
   return ratio === undefined ? null : trendOf(ratio);
 }
 
-const load = computed(() => muscleLoad(props.entries, props.asOf));
+const load = computed(() => (props.totals ? loadOf(props.totals) : muscleLoad(props.entries ?? [], props.asOf)));
 /** "today" or "last Tue", for "6 sets · last Tue". */
 function lastLabel(day: string | null) {
   if (!day) return "";
   if (day === today()) return "today";
   return `last ${new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" })}`;
 }
-const shading = computed(() => regionHeat(props.entries, props.asOf));
+const shading = computed(() => (props.totals ? heatOf(props.totals) : regionHeat(props.entries ?? [], props.asOf)));
 /** ["Quads 6", "Glutes 2.5"], for groups drawn as more than one region; full body alone shades
  *  them all the same, so it says nothing. */
 function musclesOf(h: (typeof load.value)[number]) {
@@ -67,9 +77,9 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
 </script>
 
 <template>
-  <section v-if="entries.length" class="card heat" aria-labelledby="heat-title">
+  <section v-if="(totals ?? entries)?.length" class="card heat" aria-labelledby="heat-title">
     <div class="head">
-      <h2 id="heat-title">Acute load</h2>
+      <h2 id="heat-title">{{ totals ? "Muscles trained" : "Acute load" }}</h2>
       <button
         type="button"
         class="toggle"
@@ -107,7 +117,9 @@ const rows = computed(() => [...load.value].sort((a, b) => b.sets - a.sets));
     <!-- One line here; the knowledge base (pages/help/acute-load.html) explains the rest. -->
     <p class="note">
       {{
-        rolling
+        totals
+          ? `Shaded by sets ${period}.`
+          : rolling
           ? "Shaded by sets over the last 7 days, weighted toward the most recent."
           : asOf
             ? "Shaded by sets, weighted toward the last few days."

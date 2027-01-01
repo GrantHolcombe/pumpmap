@@ -1,0 +1,61 @@
+{
+  "about": [
+    "Example logs that a recap is worked out from twice: in SQL (backend/app/recap.py) and with the app's own",
+    "rules (frontend/src/lib). Both must give `expected`. tests/test_recap.py and lib/recap.test.ts read this.",
+    "Everything is made up. Times are UTC; days are Los Angeles days."
+  ],
+  "tz": "America/Los_Angeles",
+  "period": ["2026-12-01", "2026-12-31"],
+  "before": ["2026-11-01", "2026-11-30"],
+  "weigh_ins": [
+    {"at": "2026-11-01T15:00:00Z", "value": 80, "unit": "kg"},
+    {"at": "2026-12-05T16:00:00Z", "value": 81, "unit": "kg"},
+    {"at": "2026-12-05T23:00:00Z", "value": 82, "unit": "kg"},
+    {"at": "2027-01-03T16:00:00Z", "value": 176, "unit": "lb"}
+  ],
+  "exercises": [
+    {"name": "Bench", "muscle_group": "Chest", "measure": "reps", "body_weight_pct": null, "assisted": false},
+    {"name": "Pull-Up", "muscle_group": "Back", "measure": "reps", "body_weight_pct": 100, "assisted": false},
+    {"name": "Assisted Dip", "muscle_group": "Chest", "measure": "reps", "body_weight_pct": 95, "assisted": true},
+    {"name": "Plank", "muscle_group": "Core", "measure": "time", "body_weight_pct": null, "assisted": false},
+    {"name": "Carry", "muscle_group": "Full body", "measure": "distance", "body_weight_pct": null, "assisted": false},
+    {"name": "Run", "muscle_group": "Cardio", "measure": "time", "body_weight_pct": null, "assisted": false},
+    {"name": "Curl", "muscle_group": "Arms", "measure": "reps", "body_weight_pct": null, "assisted": false}
+  ],
+  "entries": [
+    {"why": "Older than both periods: the baseline, and the best to beat", "exercise": "Bench", "at": "2026-09-10T18:00:00Z", "unit": "lb", "weight": 185, "reps": 5, "sets": 3},
+    {"why": "Only old entries, so it isn't in the recap at all", "exercise": "Curl", "at": "2026-09-10T18:30:00Z", "unit": "lb", "weight": 30, "reps": 10, "sets": 3},
+    {"why": "No records: lighter than September", "exercise": "Bench", "at": "2026-11-05T18:00:00Z", "unit": "lb", "weight": 175, "reps": 5, "sets": 3},
+    {"why": "11 pm on Nov 30 in Los Angeles is already December in UTC: November's", "exercise": "Bench", "at": "2026-12-01T07:00:00Z", "unit": "lb", "weight": 135, "reps": 10, "sets": 1},
+    {"why": "Half past midnight in Los Angeles on Dec 1: December's first", "exercise": "Bench", "at": "2026-12-01T08:30:00Z", "unit": "lb", "weight": 155, "reps": 8, "sets": 2},
+    {"why": "Warm-up heavier than it should be (never counts), a top set and a drop set", "exercise": "Bench", "at": "2026-12-03T18:00:00Z", "unit": "lb", "set_details": [{"weight": 225, "reps": 1, "kind": "warmup"}, {"weight": 195, "reps": 5}, {"weight": 155, "reps": 10, "kind": "drop"}]},
+    {"why": "88.45 kg is the same lift as 195 lb to within 10 g, so a tie; more reps is a new 1RM and volume", "exercise": "Bench", "at": "2026-12-10T18:00:00Z", "unit": "kg", "weight": 88.45, "reps": 6, "sets": 4},
+    {"why": "Before any weigh-in: uses the first one (Nov 1, 80 kg)", "exercise": "Pull-Up", "at": "2026-10-20T17:00:00Z", "unit": "lb", "weight": 0, "reps": 8, "sets": 3},
+    {"why": "Nov 20: still 80 kg", "exercise": "Pull-Up", "at": "2026-11-20T17:00:00Z", "unit": "lb", "weight": 0, "reps": 9, "sets": 3},
+    {"why": "Dec 5, before that day's weigh-ins: the day's last one (82 kg) counts for the whole day", "exercise": "Pull-Up", "at": "2026-12-05T15:00:00Z", "unit": "lb", "weight": 10, "reps": 6, "sets": 3},
+    {"why": "After December: December's records still compare at this entry's body weight", "exercise": "Pull-Up", "at": "2027-01-04T17:00:00Z", "unit": "lb", "weight": 0, "reps": 5, "sets": 1},
+    {"why": "Baseline assist", "exercise": "Assisted Dip", "at": "2026-11-08T17:00:00Z", "unit": "kg", "weight": 40, "reps": 8, "sets": 2},
+    {"why": "Less help is a record", "exercise": "Assisted Dip", "at": "2026-12-08T17:00:00Z", "unit": "kg", "set_details": [{"weight": 35, "reps": 8}, {"weight": 30, "reps": 6}]},
+    {"why": "More help than body weight: no load, not a negative one", "exercise": "Assisted Dip", "at": "2026-12-12T17:00:00Z", "unit": "kg", "weight": 120, "reps": 10, "sets": 1},
+    {"why": "A hold: sets, but no reps or volume", "exercise": "Plank", "at": "2026-11-12T17:00:00Z", "unit": "lb", "weight": 0, "seconds": 60, "sets": 3},
+    {"why": "Longer, then heavier", "exercise": "Plank", "at": "2026-12-12T17:00:00Z", "unit": "lb", "set_details": [{"weight": 0, "seconds": 75}, {"weight": 25, "seconds": 40}]},
+    {"why": "40 m in kg", "exercise": "Carry", "at": "2026-11-15T17:00:00Z", "unit": "kg", "weight": 30, "distance": 40, "sets": 2},
+    {"why": "45 yd is further than 40 m, and 70 lb is heavier than 30 kg", "exercise": "Carry", "at": "2026-12-15T17:00:00Z", "unit": "lb", "weight": 70, "distance": 45, "sets": 2},
+    {"why": "No distance: nothing for a later distance or pace to beat", "exercise": "Run", "at": "2026-11-16T17:00:00Z", "unit": "lb", "duration": 1800},
+    {"why": "First distance: a longer time is the only record", "exercise": "Run", "at": "2026-12-02T17:00:00Z", "unit": "kg", "duration": 1860, "cardio_distance": 5},
+    {"why": "3.11 mi is 5 km again (rounding), and faster", "exercise": "Run", "at": "2026-12-09T17:00:00Z", "unit": "lb", "duration": 1500, "cardio_distance": 3.11},
+    {"why": "Further, but slower", "exercise": "Run", "at": "2026-12-16T17:00:00Z", "unit": "kg", "duration": 3600, "cardio_distance": 8}
+  ],
+  "expected": {
+    "total": {"days": 10, "sets": 18, "reps": 97, "volume_kg": 6581.2764, "cardio_seconds": 6960, "exercises": 6, "records": 9},
+    "before": {"days": 7, "sets": 14, "reps": 68, "volume_kg": 4539.0297, "cardio_seconds": 1800, "exercises": 6, "records": 1},
+    "exercises": {
+      "Bench": {"total": {"days": 3, "sets": 8, "reps": 55, "volume_kg": 4393.0298, "cardio_seconds": 0, "exercises": 1, "records": 2}, "before": {"days": 2, "sets": 4, "reps": 25, "volume_kg": 1803.0297, "cardio_seconds": 0, "exercises": 1, "records": 0}, "records": ["e1rm", "volume", "weight"]},
+      "Pull-Up": {"total": {"days": 1, "sets": 3, "reps": 18, "volume_kg": 1557.6466, "cardio_seconds": 0, "exercises": 1, "records": 1}, "before": {"days": 1, "sets": 3, "reps": 27, "volume_kg": 2160, "cardio_seconds": 0, "exercises": 1, "records": 1}, "records": ["weight"]},
+      "Assisted Dip": {"total": {"days": 2, "sets": 3, "reps": 24, "volume_kg": 630.6, "cardio_seconds": 0, "exercises": 1, "records": 1}, "before": {"days": 1, "sets": 2, "reps": 16, "volume_kg": 576, "cardio_seconds": 0, "exercises": 1, "records": 0}, "records": ["e1rm", "volume", "weight"]},
+      "Plank": {"total": {"days": 1, "sets": 2, "reps": 0, "volume_kg": 0, "cardio_seconds": 0, "exercises": 1, "records": 1}, "before": {"days": 1, "sets": 3, "reps": 0, "volume_kg": 0, "cardio_seconds": 0, "exercises": 1, "records": 0}, "records": ["hold", "weight"]},
+      "Carry": {"total": {"days": 1, "sets": 2, "reps": 0, "volume_kg": 0, "cardio_seconds": 0, "exercises": 1, "records": 1}, "before": {"days": 1, "sets": 2, "reps": 0, "volume_kg": 0, "cardio_seconds": 0, "exercises": 1, "records": 0}, "records": ["distance", "weight"]},
+      "Run": {"total": {"days": 3, "sets": 0, "reps": 0, "volume_kg": 0, "cardio_seconds": 6960, "exercises": 1, "records": 3}, "before": {"days": 1, "sets": 0, "reps": 0, "volume_kg": 0, "cardio_seconds": 1800, "exercises": 1, "records": 0}, "records": ["farthest", "pace", "time"]}
+    }
+  }
+}

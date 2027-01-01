@@ -19,6 +19,9 @@ const maxSets = computed(() =>
   Math.max(1, ...props.groups.flatMap((g) => [g.sets, props.compare ? g.previous.sets : 0])),
 );
 const pct = (sets: number) => `${(sets / maxSets.value) * 100}%`;
+// A month or a year can have dozens: name the first few.
+const named = (list: string[]) =>
+  list.length > 5 ? `${list.slice(0, 4).join(", ")} and ${list.length - 4} more` : list.join(", ");
 const plural = (n: number) => `${n} ${n === 1 ? "set" : "sets"}`;
 const lifts = computed(() => props.groups.filter((g) => g.group !== CARDIO));
 const cardio = computed(() => props.groups.find((g) => g.group === CARDIO));
@@ -44,7 +47,7 @@ const minutesDiff = (g: GroupRow) =>
         <span class="bar now" :style="{ width: pct(g.sets) }" />
         <span v-if="compare" class="bar before" :style="{ width: pct(g.previous.sets) }" />
       </div>
-      <small v-if="g.sets" class="detail">{{ compact(g.volume) }} {{ unit }} · {{ g.exercises.join(", ") }}</small>
+      <small v-if="g.sets" class="detail">{{ compact(g.volume) }} {{ unit }} · {{ named(g.exercises) }}</small>
       <small v-else-if="compare && g.previous.sets" class="detail">
         {{ plural(g.previous.sets) }} {{ compare.beforeText }}
       </small>
@@ -60,7 +63,7 @@ const minutesDiff = (g: GroupRow) =>
           </small>
         </span>
       </div>
-      <small v-if="cardio.cardioSeconds" class="detail">{{ cardio.exercises.join(", ") }}</small>
+      <small v-if="cardio.cardioSeconds" class="detail">{{ named(cardio.exercises) }}</small>
       <small v-else-if="compare && cardio.previous.cardioSeconds" class="detail">
         {{ formatDuration(cardio.previous.cardioSeconds) }} {{ compare.beforeText }}
       </small>

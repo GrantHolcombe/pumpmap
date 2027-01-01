@@ -13,8 +13,8 @@ Logging and your own data stay free. What the API limits is what it stores for P
 - Routines: Pro only. Lapsed Pro can still see and delete theirs, not edit or start them.
   Sharing one by link is Pro; one received from a link is free to keep and start, but read-only
   like a lapsed Pro's (app/routers/shares.py).
-Charts, summaries and the heat map are drawn on the phone from logs the user already owns, so
-they're gated in the app.
+Charts, day and week summaries and the heat map are drawn on the phone from logs the user already
+owns, so they're gated in the app. Monthly and yearly recaps (app/recap.py) are free.
 """
 
 from typing import Annotated, Protocol

@@ -1,4 +1,4 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -650,6 +650,38 @@ class LogWithExercise(LogOut):
 class RecentExercise(BaseModel):
     exercise: ExerciseOut
     last: LogOut
+
+
+class RecapTotals(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    days: int
+    sets: int
+    reps: int
+    volume_kg: float
+    cardio_seconds: int
+    exercises: int
+    # Entries that set at least one record when they were logged.
+    records: int
+
+
+class RecapExercise(BaseModel):
+    exercise: ExerciseOut
+    total: RecapTotals
+    before: RecapTotals
+    # The best of each record set in the period, by kind (app/recap.py KINDS): kg, seconds,
+    # meters, or seconds per km.
+    records: dict[str, float]
+
+
+class RecapOut(BaseModel):
+    """GET /api/recap: a month or year, and the one before. Exercises are in the order used most,
+    with those only done in the period before at the end."""
+
+    # The first day anything was logged, so the app knows how far back recaps go.
+    first_day: date | None
+    total: RecapTotals
+    before: RecapTotals
+    exercises: list[RecapExercise]
 
 
 # Workouts and routines ------------------------------------------------------------------------
