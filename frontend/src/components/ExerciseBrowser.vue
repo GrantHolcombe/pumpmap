@@ -5,9 +5,9 @@
 // collapsed muscle-group sections. Rows are links to the exercise (mode "link") or buttons that
 // emit `pick` (mode "pick"). Logic lives in lib/exercise-list.ts.
 //
-// Slots: the default sits under the chips; `recent` between Favorites and Browse all (or
-// above both with `recentFirst`); `create` beside the Browse all and search headings; `empty` when
-// a search finds nothing.
+// Slots: the default sits under the chips; `recent` above Favorites (Grant, 2026-12-31, after
+// trying it below them); `create` beside the Browse all and search headings; `empty` when a search
+// finds nothing.
 import { computed } from "vue";
 import type { Exercise } from "../lib/api";
 import {
@@ -32,7 +32,6 @@ const props = withDefaults(
     placeholder?: string;
     /** The screen with all of Favorites. Without it, the rest are in the sections below. */
     viewAll?: string;
-    recentFirst?: boolean;
   }>(),
   { placeholder: "Bench, squat, cable, legs…", viewAll: undefined },
 );
@@ -119,7 +118,7 @@ function enter() {
   </template>
 
   <template v-else>
-    <slot v-if="recentFirst" name="recent" />
+    <slot name="recent" />
 
     <template v-if="mine.length">
       <div class="section-head">
@@ -146,8 +145,6 @@ function enter() {
         </li>
       </ul>
     </template>
-
-    <slot v-if="!recentFirst" name="recent" />
 
     <div class="section-head">
       <h2>{{ mine.length ? "Browse all" : "All exercises" }}</h2>

@@ -186,9 +186,9 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   ahead of time (`npm run celebration`), fetched when the form says "New PR if you log this"; if it
   isn't there in time, the text stands alone. Reduced motion: no confetti, the mannequin holds its
   last pose, the text fades in.
-- **Home's order** (Grant, 2026-12-28): search and chips, **Weekly summary** and
-  **Today's summary** side by side, Favorites, Recent, Browse all with "+ New custom exercise" beside it. The
-  summaries and the top 5 should fit an iPhone's first screen (`e2e/home.spec.ts` checks), so think
+- **Home's order** (Grant, 2026-12-28; Recent back above Favorites 2026-12-31, after trying it the other way): search and chips, **Weekly summary** and
+  **Today's summary** side by side, Recent, Favorites, Browse all with "+ New custom exercise" beside it. The
+  summaries and Recent's 5 should fit an iPhone's first screen (`e2e/home.spec.ts` checks), so think
   twice before adding anything above them. The second button follows the day picked
   below ("Dec 26 summary"), so there's never a second summary link; it's disabled while that day has
   nothing logged. Weekly summary never is.
@@ -199,9 +199,8 @@ Built for one hand, between sets, in a dim gym. Tokens live in `frontend/src/sty
   is short (Grant, 2026-12-28; `components/MuscleGroupSections.vue`, shared with Browse all).
 - **Day view:** the segmented **Last 7 days / Today** above Home's Recent. The second tab shows one day and
   is named for it ("Sat, Dec 26"; date field plus ‹ › arrows, › disabled on today). The first is
-  rolling, so it isn't empty on a Monday; "View all" covers the same 7 days, and shows only when there are more than 5. When
-  Home opens on a day (a routine just started, Back from an exercise), that section comes before Your
-  exercises, so the routine's Next is on the first screen. The day is
+  rolling, so it isn't empty on a Monday; "View all" covers the same 7 days, and shows only when there are more than 5. It's
+  the first list, so a routine's Next is on the first screen. The day is
   in the URL (`/?day=2026-11-21`), and the exercise page's ‹ goes *back* rather than home, so
   leaving an exercise returns to the same day. Use `hide-label` on a DateField when a heading
   already names it (`.sr-only` keeps it for screen readers).

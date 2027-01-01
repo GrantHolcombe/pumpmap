@@ -182,23 +182,19 @@ describe("ExerciseBrowser", () => {
     });
   });
 
-  it("puts Recent between Favorites and Browse all, or first when asked", () => {
+  it("puts Recent above Favorites and Browse all", () => {
     const list = bigCatalog();
     list[0]!.logged = 1;
-    const headings = (recentFirst: boolean) => {
-      const w = mount(ExerciseBrowser, {
-        props: { exercises: list, mode: "link", listKey: "r", inputId: "s", label: "Find", recentFirst },
-        slots: { recent: "<h2>Recent</h2>" },
-        global: { stubs: { RouterLink: RouterLinkStub } },
-        attachTo: document.body,
-      });
-      // From the page, in order: findAll lists a many-rooted component's own roots first.
-      const texts = [...document.querySelectorAll("h2")].map((h) => h.textContent);
-      w.unmount();
-      return texts;
-    };
-    expect(headings(false)).toEqual(["Favorites", "Recent", "Browse all"]);
-    expect(headings(true)).toEqual(["Recent", "Favorites", "Browse all"]);
+    const w = mount(ExerciseBrowser, {
+      props: { exercises: list, mode: "link", listKey: "r", inputId: "s", label: "Find" },
+      slots: { recent: "<h2>Recent</h2>" },
+      global: { stubs: { RouterLink: RouterLinkStub } },
+      attachTo: document.body,
+    });
+    // From the page, in order: findAll lists a many-rooted component's own roots first.
+    const headings = [...document.querySelectorAll("h2")].map((h) => h.textContent);
+    w.unmount();
+    expect(headings).toEqual(["Recent", "Favorites", "Browse all"]);
   });
 
   it("in pick mode, rows are buttons and Enter picks the top match", async () => {
