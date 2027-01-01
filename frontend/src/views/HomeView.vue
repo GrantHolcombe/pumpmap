@@ -88,10 +88,6 @@ const viewDay = computed(() => {
   const day = route.query.day;
   return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) && day <= today() ? day : null;
 });
-// Opened on a day (starting a routine, or Back from an exercise in one), the day leads and Your
-// exercises comes after it, so the routine's Next is on the first screen. Fixed until Home is opened
-// again: switching tabs mustn't move the tabs.
-const dayFirst = viewDay.value !== null;
 const dayEntries = ref<(LogEntry & { exercise: Exercise })[]>([]);
 // Routines run that day, with their progress (components/RoutineProgress.vue).
 const dayRuns = ref<Workout[]>([]);
@@ -226,7 +222,6 @@ const searching = computed(() => query.value.trim() !== "" || equipment.value !=
       input-id="search"
       label="Find an exercise"
       view-all="/favorites"
-      :recent-first="dayFirst"
     >
       <nav class="summaries" aria-label="Summaries">
         <RouterLink to="/summary" class="btn">Weekly summary</RouterLink>

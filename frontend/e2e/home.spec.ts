@@ -1,8 +1,8 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
-// Home's first screen (Grant, 2026-12-28): the two summaries and the top 5 exercises, then a short
-// Recent, each list with a "View all" screen of its own.
+// Home's first screen (Grant, 2026-12-28): the two summaries and a short Recent, then (since
+// 2026-12-31) the top 5 exercises, each list with a "View all" screen of its own.
 
 /** Logs each exercise once through the API, in order, `daysAgo` days back. */
 async function logAll(page: Page, names: string[], daysAgo = 0) {
@@ -44,14 +44,14 @@ test("both summaries are always there; today's opens once something is logged to
   await expect(page.getByRole("link", { name: /^Bench Press/ })).toBeVisible();
 });
 
-test("the summaries and the top 5 fit on a phone's first screen", async ({ page, signIn }) => {
+test("the summaries and Recent's 5 fit on a phone's first screen", async ({ page, signIn }) => {
   await page.setViewportSize({ width: 402, height: 780 }); // iPhone 16 Pro, less its status bar and home bar
   await signIn();
   await logAll(page, SEVEN);
   await page.reload();
   await expect(page.getByRole("link", { name: "Today's summary" })).toBeInViewport({ ratio: 1 });
-  await expect(favorites(page).getByRole("listitem")).toHaveCount(5);
-  await expect(favorites(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  await expect(recent(page).getByRole("listitem")).toHaveCount(5);
+  await expect(recent(page).getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
 });
 
 test("View all opens every favorite, and Back returns there, then Home", async ({ page, signIn }) => {
@@ -111,17 +111,17 @@ test("Recent shows the latest 5, and View all the rest of the week by muscle gro
   await expect(page).toHaveURL("/");
 });
 
-test("Home opened on a day leads with it; switching tabs moves nothing", async ({ page, signIn }) => {
+test("Recent leads, whichever tab is open", async ({ page, signIn }) => {
   await signIn();
   await logAll(page, SEVEN);
   await page.reload();
   const headings = page.getByRole("heading", { level: 2 });
-  await expect(headings).toHaveText(["Favorites", "Recent", "Browse all"]);
+  await expect(headings).toHaveText(["Recent", "Favorites", "Browse all"]);
   await page.getByRole("button", { name: "Today", exact: true }).click();
   await expect(page).toHaveURL(/\/\?day=/);
-  await expect(headings.first()).toHaveText("Favorites");
+  await expect(headings.first()).toHaveText("Recent");
   await page.reload();
-  await expect(headings.nth(1)).toHaveText("Favorites");
+  await expect(headings.first()).toHaveText("Recent");
   await expect(page.getByRole("button", { name: "Today", exact: true })).toHaveAttribute("aria-pressed", "true");
 });
 
